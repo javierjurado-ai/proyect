@@ -62,7 +62,22 @@ class CursoController extends Controller
         $codigoGrupo     = trim((string) $request->query('codigo_grupo', ''));
 
         // Consulta principal de cursos con filtros independientes (actualizada a la relación directa con empresa)
-        $cursos = Curso::query()
+        if ($rol == TipoRol::Coordinador->value) {
+            $cursos = Curso::query()
+                ->with(['formacion', 'empresa'])
+                ->whereIn('id', CursoContacto::where('persona_id', $personaId)->select('curso_id'))
+                ->when($fInicio !== '', fn($q) => $q->where('fecha_inicio', 'like', "%{$fInicio}%"))
+                ->when($fFin !== '', fn($q) => $q->where('fecha_fin', 'like', "%{$fFin}%"))
+                ->when($formacionNombre !== '', fn($q) => $q->whereHas('formacion', fn($sub) => $sub->where('nombre', 'like', "%{$formacionNombre}%")))
+                ->when($empresaCliente !== '', fn($q) => $q->whereHas('empresa', fn($sub) => $sub->where('nombre', 'like', "%{$empresaCliente}%")))
+                ->when($modalidad !== '', fn($q) => $q->where('modalidad', $modalidad))
+                ->when($codigoAccion !== '', fn($q) => $q->where('codigo_accion', 'like', "%{$codigoAccion}%"))
+                ->when($codigoGrupo !== '', fn($q) => $q->where('codigo_grupo', 'like', "%{$codigoGrupo}%"))
+                ->orderByDesc('fecha_inicio')
+                ->paginate(15)
+                ->withQueryString();
+        }else{
+            $cursos = Curso::query()
             ->with(['formacion', 'empresa'])
             ->when($fInicio !== '', fn($q) => $q->where('fecha_inicio', 'like', "%{$fInicio}%"))
             ->when($fFin !== '', fn($q) => $q->where('fecha_fin', 'like', "%{$fFin}%"))
@@ -74,6 +89,8 @@ class CursoController extends Controller
             ->orderByDesc('fecha_inicio')
             ->paginate(15)
             ->withQueryString();
+        }
+
 
         // Opciones para los datalists y selects (obteniendo empresas que tienen cursos asociados)
         $formacionesFiltro = Formacion::whereHas('cursos')->orderBy('nombre')->pluck('nombre');
@@ -83,12 +100,24 @@ class CursoController extends Controller
         $gruposFiltro      = Curso::whereNotNull('codigo_grupo')->distinct()->pluck('codigo_grupo', 'codigo_grupo');
 
         return view('curso.index', compact(
-            'cursos', 'rol', 'nombre',
-            'fInicio', 'fFin', 'formacionNombre', 'empresaCliente', 'modalidad', 'codigoAccion', 'codigoGrupo',
-            'formacionesFiltro', 'empresasFiltro', 'modalidadesFiltro', 'accionesFiltro', 'gruposFiltro'
+            'cursos',
+            'rol',
+            'nombre',
+            'fInicio',
+            'fFin',
+            'formacionNombre',
+            'empresaCliente',
+            'modalidad',
+            'codigoAccion',
+            'codigoGrupo',
+            'formacionesFiltro',
+            'empresasFiltro',
+            'modalidadesFiltro',
+            'accionesFiltro',
+            'gruposFiltro'
         ));
     }
-    
+
     public function visualizarCurso(Request $request, Curso $curso)
     {
         ['rol' => $rol, 'nombre' => $nombre] = $this->datosUsuario();
@@ -1041,7 +1070,7 @@ class CursoController extends Controller
         $acciones = Curso::whereNotNull('codigo_accion')->distinct()->pluck('codigo_accion', 'codigo_accion');
         $grupos = Curso::whereNotNull('codigo_grupo')->distinct()->pluck('codigo_grupo', 'codigo_grupo');
         $modalidades = Curso::whereNotNull('modalidad')->distinct()->pluck('modalidad', 'modalidad');
-        
+
         // Empresas clientes vinculadas a través de los centros que tienen cursos
         $empresas = Empresa::whereIn(
             'id',
