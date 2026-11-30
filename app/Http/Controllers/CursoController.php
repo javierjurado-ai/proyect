@@ -229,13 +229,7 @@ class CursoController extends Controller
         return response()->json($persona->roles()->get(), 201);
     }
 
-    public function agregarRolAlumno($id)
-    {
-        $persona = Persona::findOrFail($id);
-        $persona->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Alumno)]);
-
-        return response()->json($persona->roles()->get(), 201);
-    }
+   
 
     /////////////////////Alumnos y docentes del curso///////////////////////////
     // Antes tenían curso_id = 3 fijo y solo enviaban curso_id/persona_id;
@@ -697,7 +691,7 @@ class CursoController extends Controller
         ]);
 
         return redirect()
-            ->route('curso.mostrar', $curso)
+            ->route('curso.visualizar', $curso)
             ->with('ok', 'Productos enviados correctamente.');
     }
     // Actualiza el aula en la base de datos
