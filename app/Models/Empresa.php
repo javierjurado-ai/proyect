@@ -89,17 +89,16 @@ class Empresa extends Model
         return $this->belongsToMany(Rol::class, 'rol_empresa', 'empresa_id', 'rol_id');
     }
 
-    // $empresa->tieneRol(RolEmpresa::Proveedor)
+    public function scopeConRol(Builder $query, RolEmpresa $rol): Builder
+    {
+        return $query->whereHas('roles', fn($q) => $q->where('rol.rol_empresa', $rol->value));
+    }
+
     public function tieneRol(RolEmpresa $rol): bool
     {
         return $this->roles()->where('rol.rol_empresa', $rol->value)->exists();
     }
 
-    // Empresa::conRol(RolEmpresa::Cliente)->get()
-    public function scopeConRol(Builder $query, RolEmpresa $rol): Builder
-    {
-        return $query->whereHas('roles', fn (Builder $q) => $q->where('rol.rol_empresa', $rol->value));
-    }
 
     // --- Qué empresas ve cada rol de persona ---
     //   ADMINISTRADOR: todas (también las que no tienen tipo)
@@ -116,7 +115,7 @@ class Empresa extends Model
     public static function tiposVisiblesPara(?string $rol): array
     {
         if ($rol === 'ADMINISTRADOR') {
-            return array_map(fn (RolEmpresa $r) => $r->value, RolEmpresa::cases());
+            return array_map(fn(RolEmpresa $r) => $r->value, RolEmpresa::cases());
         }
 
         return self::TIPOS_POR_ROL[$rol] ?? [];
@@ -132,7 +131,7 @@ class Empresa extends Model
         $tipos = self::tiposVisiblesPara($rol);
 
         return $tipos
-            ? $query->whereHas('roles', fn (Builder $q) => $q->whereIn('rol.rol_empresa', $tipos))
+            ? $query->whereHas('roles', fn(Builder $q) => $q->whereIn('rol.rol_empresa', $tipos))
             : $query->whereRaw('1 = 0'); // sin rol conocido no ve ninguna
     }
 
