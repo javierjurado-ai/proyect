@@ -1,6 +1,13 @@
-<x-tabla.tabla vacio="Todavía no hay centros guardados." :columnas="['Nombre', 'Tipo', 'Empresa', 'Municipio', 'Provincia', 'Teléfono', 'Email', ['Aulas', 'right'], ['Acciones', 'center']]">
+<x-tabla.tabla vacio="Todavía no hay centros guardados." :columnas="[['Acciones', 'center'],'Nombre', 'Tipo', 'Empresa', 'Municipio', 'Provincia', 'Teléfono', 'Email', ['Aulas', 'right']]">
     @foreach ($centros as $centro)
         <x-tabla.fila class="cursor-pointer hover:bg-stone-50 transition-colors" onclick="window.location='{{ route('centro.visualizar', $centro->id) }}'">
+            {{-- CELDA DE ACCIONES (con stopPropagation para que los botones sigan funcionando independientes) --}}
+            <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
+                <div class="inline-flex items-center gap-2">
+                    <x-tabla.boton-editar :href="route('centro.edit', $centro->id)" />
+                    <x-tabla.boton-eliminar :action="route('centro.destroy', $centro->id)" />
+                </div>
+            </td>
             <x-tabla.celda tipo="destacado">
                 <span class="font-semibold text-marca-900">
                     {{ $centro->nombre }}
@@ -16,13 +23,7 @@
             <x-tabla.celda :valor="$centro->email" />
             <x-tabla.celda tipo="numero" :valor="$centro->numero_total_aula" />
 
-            {{-- CELDA DE ACCIONES (con stopPropagation para que los botones sigan funcionando independientes) --}}
-            <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
-                <div class="inline-flex items-center gap-2">
-                    <x-tabla.boton-editar :href="route('centro.edit', $centro->id)" />
-                    <x-tabla.boton-eliminar :action="route('centro.destroy', $centro->id)" />
-                </div>
-            </td>
+            
         </x-tabla.fila>
     @endforeach
 </x-tabla.tabla>

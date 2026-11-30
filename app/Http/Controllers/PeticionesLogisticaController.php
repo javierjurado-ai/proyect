@@ -7,6 +7,7 @@ use App\Models\Almacen;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
 use App\Models\Curso;
+use App\Models\Enums\Estado;
 use App\Models\PeticionesLogistica;
 use App\Models\Enums\EstadoLogistica;
 use App\Models\Enums\EstadoSerie;
@@ -26,17 +27,13 @@ class PeticionesLogisticaController extends Controller
 {
     use Concerns\DatosUsuario;
 
-    public function __construct(private AlmacenService $almacenService)
-    {
-    }
+    public function __construct(private AlmacenService $almacenService) {}
 
-    public function index(Request $request){
+    public function index(Request $request)
+    {
         $personaId = Auth::user()->persona_id;
-        $rol     = Rol::principal($personaId);
-        $personas = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
-        $nombre = collect([$personas->nombre, $personas->primer_apellido, $personas->segundo_apellido])
-            ->filter()
-            ->implode(' ');
+        $rol       = Rol::principal($personaId);
+        $personas  = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
 
         if (! $rol || ! $personas) {
             Auth::logout();
@@ -47,9 +44,37 @@ class PeticionesLogisticaController extends Controller
                 ->route('login')
                 ->withErrors(['usuario' => 'No tienes acceso a la página.']);
         }
-        $logistica = PeticionesLogistica::all();
 
-        return view('logistica.index', compact('logistica', 'rol', 'nombre','personas'));
+        $nombre = collect([$personas->nombre, $personas->primer_apellido, $personas->segundo_apellido])
+            ->filter()
+            ->implode(' ');
+
+        $pendientes = PeticionesLogistica::where('estado', Estado::Pendiente)
+            ->orderBy('fecha')
+            ->get();
+
+        $esUrgente = fn($p) => $p->fecha && $p->fecha->lte(now()->addDays(2));
+
+        $peticiones = $pendientes->take(5)->map(fn($p) => [
+            'id'       => $p->id,
+            'etiqueta' => $esUrgente($p) ? 'Urgente' : 'Pendiente',
+            'color'    => $esUrgente($p) ? 'rojo' : 'gris',
+            'titulo'   => 'Petición #' . $p->id,
+            'detalle'  => 'Para el ' . $p->fecha?->format('d/m/Y'),
+        ])->all();
+
+        return view('logistica.index', [
+            'rol'                   => $rol,
+            'nombre'                => $nombre,
+            'primerNombre'          => $personas->nombre,
+            'porServir'             => $pendientes->count(),
+            'urgentes'              => $pendientes->filter($esUrgente)->count(),
+            'peticiones'            => $peticiones,
+            'materialFuera'         => 0,
+            'devolucionesAtrasadas' => 0,
+            'traspasosPorEnviar'    => 0,
+            'bajoMinimo'            => collect(),
+        ]);
     }
 
     /* =========================================================
@@ -60,11 +85,11 @@ class PeticionesLogisticaController extends Controller
     public function listarPeticionesLogistica(Request $request)
     {
         $peticiones = PeticionesLogistica::with(['curso.formacion', 'almacen', 'centro', 'peticionProductos.articulo'])
-            ->when($request->filled('estado'), fn ($q) => $q->where('estado', $request->estado))
-            ->when($request->filled('curso_id'), fn ($q) => $q->where('curso_id', $request->curso_id))
-            ->when($request->filled('almacen_id'), fn ($q) => $q->where('almacen_id', $request->almacen_id))
-            ->when($request->tipo === 'traspaso', fn ($q) => $q->whereNotNull('almacen_destino_id'))
-            ->when($request->tipo === 'curso', fn ($q) => $q->whereNull('almacen_destino_id'))
+            ->when($request->filled('estado'), fn($q) => $q->where('estado', $request->estado))
+            ->when($request->filled('curso_id'), fn($q) => $q->where('curso_id', $request->curso_id))
+            ->when($request->filled('almacen_id'), fn($q) => $q->where('almacen_id', $request->almacen_id))
+            ->when($request->tipo === 'traspaso', fn($q) => $q->whereNotNull('almacen_destino_id'))
+            ->when($request->tipo === 'curso', fn($q) => $q->whereNull('almacen_destino_id'))
             ->orderBy('fecha_necesaria')
             ->get();
 
@@ -74,8 +99,12 @@ class PeticionesLogisticaController extends Controller
     public function obtenerPeticionLogisticaPorID($id)
     {
         $peticion = PeticionesLogistica::with([
-            'curso.formacion', 'solicitante', 'almacen', 'centro',
-            'peticionProductos.articulo', 'movimientos.lineas.unidad',
+            'curso.formacion',
+            'solicitante',
+            'almacen',
+            'centro',
+            'peticionProductos.articulo',
+            'movimientos.lineas.unidad',
         ])->findOrFail($id);
 
         return response()->json($peticion, 200);
@@ -193,8 +222,8 @@ class PeticionesLogisticaController extends Controller
             [$lineasMov, $porLinea] = $this->prepararLineas(
                 $peticion,
                 $datos['lineas'] ?? null,
-                fn ($p) => $p->cantidad - $p->cantidad_servida,
-                fn ($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
+                fn($p) => $p->cantidad - $p->cantidad_servida,
+                fn($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
                     ->where('almacen_id', $peticion->almacen_id)
                     ->where('estado', EstadoSerie::Disponible->value)
                     ->orderBy('id')->limit($cantidad)->pluck('id')->all(),
@@ -231,8 +260,11 @@ class PeticionesLogisticaController extends Controller
             return $peticion;
         });
 
-        return $this->ok($request, $peticion->fresh(['peticionProductos.articulo', 'movimientos']),
-            $peticion->esTraspaso() ? 'Traspaso enviado: el material ya está en el almacén de destino.' : 'Material servido.');
+        return $this->ok(
+            $request,
+            $peticion->fresh(['peticionProductos.articulo', 'movimientos']),
+            $peticion->esTraspaso() ? 'Traspaso enviado: el material ya está en el almacén de destino.' : 'Material servido.'
+        );
     }
 
     // Devuelve el material retornable: crea una DEVOLUCION_CURSO.
@@ -263,8 +295,8 @@ class PeticionesLogisticaController extends Controller
             [$lineasMov, $porLinea] = $this->prepararLineas(
                 $peticion,
                 $datos['lineas'] ?? null,
-                fn ($p) => $p->articulo?->retornable === LOPD::Si ? $p->cantidad_servida - $p->cantidad_devuelta : 0,
-                fn ($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
+                fn($p) => $p->articulo?->retornable === LOPD::Si ? $p->cantidad_servida - $p->cantidad_devuelta : 0,
+                fn($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
                     ->where('curso_id', $peticion->curso_id)
                     ->where('estado', EstadoSerie::Prestado->value)
                     ->orderBy('id')->limit($cantidad)->pluck('id')->all(),
@@ -287,7 +319,7 @@ class PeticionesLogisticaController extends Controller
             // DEVUELTA cuando ya no queda nada retornable fuera
             $quedaFuera = $peticion->peticionProductos()
                 ->whereColumn('cantidad_devuelta', '<', 'cantidad_servida')
-                ->whereHas('articulo', fn ($q) => $q->where('retornable', LOPD::Si->value))
+                ->whereHas('articulo', fn($q) => $q->where('retornable', LOPD::Si->value))
                 ->exists();
             if (! $quedaFuera) {
                 $peticion->estado = EstadoLogistica::Devuelta;
@@ -317,9 +349,9 @@ class PeticionesLogisticaController extends Controller
         ];
 
         $base = PeticionesLogistica::whereNull('almacen_destino_id')
-            ->when($request->filled('almacen_id'), fn ($q) => $q->where('almacen_id', $request->almacen_id));
+            ->when($request->filled('almacen_id'), fn($q) => $q->where('almacen_id', $request->almacen_id));
 
-        $contar = fn (array $estados) => (clone $base)->whereIn('estado', $estados)->count();
+        $contar = fn(array $estados) => (clone $base)->whereIn('estado', $estados)->count();
         $pestanas = [
             'servir'   => ['Por servir', $contar($grupos['servir'])],
             'fuera'    => ['Material fuera', $contar($grupos['fuera'])],
@@ -329,7 +361,7 @@ class PeticionesLogisticaController extends Controller
 
         $peticiones = (clone $base)
             ->with(['curso.formacion', 'centro', 'almacen', 'peticionProductos.articulo'])
-            ->when(isset($grupos[$filtro]), fn ($q) => $q->whereIn('estado', $grupos[$filtro]))
+            ->when(isset($grupos[$filtro]), fn($q) => $q->whereIn('estado', $grupos[$filtro]))
             ->orderByRaw('fecha_necesaria IS NULL, fecha_necesaria')
             ->get();
 
@@ -345,8 +377,15 @@ class PeticionesLogisticaController extends Controller
         [$rol, $nombre] = $this->rolYNombre();
 
         $peticion = PeticionesLogistica::with([
-            'curso.formacion', 'centro', 'almacen', 'almacenDestino', 'solicitante',
-            'peticionProductos.articulo', 'movimientos.persona', 'movimientos.lineas.articulo', 'movimientos.lineas.unidad',
+            'curso.formacion',
+            'centro',
+            'almacen',
+            'almacenDestino',
+            'solicitante',
+            'peticionProductos.articulo',
+            'movimientos.persona',
+            'movimientos.lineas.articulo',
+            'movimientos.lineas.unidad',
         ])->findOrFail($id);
 
         // Stock en el almacén de la petición y en los demás, por artículo
@@ -357,7 +396,7 @@ class PeticionesLogisticaController extends Controller
             $enAlmacen = (int) optional($stock->get($p->articulo_id)?->firstWhere('almacen_id', $peticion->almacen_id))->cantidad;
             $porServir = max(0, $p->cantidad - $p->cantidad_servida);
             $otros = ($stock->get($p->articulo_id) ?? collect())
-                ->filter(fn ($s) => $s->almacen_id != $peticion->almacen_id && $s->cantidad > 0)
+                ->filter(fn($s) => $s->almacen_id != $peticion->almacen_id && $s->cantidad > 0)
                 ->values();
 
             return [
@@ -366,7 +405,7 @@ class PeticionesLogisticaController extends Controller
                 'porServir'     => $porServir,
                 'falta'         => max(0, $porServir - $enAlmacen),
                 'porDevolver'   => $p->articulo?->retornable === LOPD::Si ? max(0, $p->cantidad_servida - $p->cantidad_devuelta) : 0,
-                'otrosAlmacenes'=> $otros,
+                'otrosAlmacenes' => $otros,
             ];
         });
 
@@ -385,7 +424,7 @@ class PeticionesLogisticaController extends Controller
         $almacen = $misAlmacenes->firstWhere('id', (int) $request->query('almacen_id')) ?? $misAlmacenes->first();
         $lado = $request->query('lado') === 'pedido' ? 'pedido' : 'mepiden';
 
-        $consulta = fn () => PeticionesLogistica::whereNotNull('almacen_destino_id')
+        $consulta = fn() => PeticionesLogistica::whereNotNull('almacen_destino_id')
             ->with(['almacen', 'almacenDestino', 'curso.formacion', 'solicitante', 'peticionProductos.articulo']);
 
         $mePiden = $almacen ? $consulta()->where('almacen_id', $almacen->id)->orderByRaw("estado = 'COMPLETADA', fecha_necesaria")->get() : collect();
@@ -408,7 +447,7 @@ class PeticionesLogisticaController extends Controller
         $destino = (int) $request->query('destino', $this->misAlmacenes()->first()?->id);
         $origen = (int) $request->query('origen', $almacenes->firstWhere('id', '!=', $destino)?->id);
         $articulos = Articulo::where('activo', true)->orderBy('nombre')->get();
-        $stock = Stock::all()->groupBy('articulo_id')->map(fn ($filas) => $filas->pluck('cantidad', 'almacen_id'));
+        $stock = Stock::all()->groupBy('articulo_id')->map(fn($filas) => $filas->pluck('cantidad', 'almacen_id'));
         $cursos = Curso::with('formacion')->whereDate('fecha_fin', '>=', today())->orderBy('fecha_inicio')->get();
 
         $inicial = [
@@ -426,7 +465,7 @@ class PeticionesLogisticaController extends Controller
         // Quita las filas vacías del formulario
         $request->merge(['productos' => array_values(array_filter(
             $request->input('productos', []),
-            fn ($p) => ! empty($p['articulo_id']) && (int) ($p['cantidad'] ?? 0) > 0
+            fn($p) => ! empty($p['articulo_id']) && (int) ($p['cantidad'] ?? 0) > 0
         ))]);
 
         $datos = $request->validate([
@@ -509,7 +548,7 @@ class PeticionesLogisticaController extends Controller
         if (! is_array($request->input('lineas'))) {
             return null;
         }
-        $lineas = array_values(array_filter($request->input('lineas'), fn ($l) => (int) ($l['cantidad'] ?? 0) > 0));
+        $lineas = array_values(array_filter($request->input('lineas'), fn($l) => (int) ($l['cantidad'] ?? 0) > 0));
         if (empty($lineas)) {
             return $this->error($request, 'Indica la cantidad de al menos un artículo', 422);
         }
@@ -570,8 +609,8 @@ class PeticionesLogisticaController extends Controller
 
         // Sin líneas: todo lo pendiente
         if ($lineas === null) {
-            $lineas = $productos->map(fn ($p) => ['peticion_producto_id' => $p->id, 'cantidad' => $pendienteDe($p)])
-                ->filter(fn ($l) => $l['cantidad'] > 0)->values()->all();
+            $lineas = $productos->map(fn($p) => ['peticion_producto_id' => $p->id, 'cantidad' => $pendienteDe($p)])
+                ->filter(fn($l) => $l['cantidad'] > 0)->values()->all();
         }
 
         if (empty($lineas)) {

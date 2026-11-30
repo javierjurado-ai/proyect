@@ -32,7 +32,7 @@ class CreditoFormativoController extends Controller
 
         // Una fila por crédito, ordenadas por lo que le queda a cada empresa (oportunidades arriba)
         $filas = $creditos
-            ->map(fn (CreditoFormativo $c) => $this->fila($c, $imputado))
+            ->map(fn(CreditoFormativo $c) => $this->fila($c, $imputado))
             ->sortByDesc('disponible')
             ->values();
 
@@ -45,7 +45,7 @@ class CreditoFormativoController extends Controller
 
         // Años para el selector: los que tienen créditos + el actual y el siguiente
         $anios = CreditoFormativo::query()->distinct()->pluck('año')
-            ->map(fn ($a) => (int) $a)
+            ->map(fn($a) => (int) $a)
             ->merge([$anioActual, $anioActual + 1, $anio])
             ->unique()->sortDesc()->values();
 
@@ -62,7 +62,13 @@ class CreditoFormativoController extends Controller
         $resumen['porcentaje'] = $resumen['total'] > 0 ? round(100 * $resumen['consumido'] / $resumen['total']) : 0;
 
         return view('credito.index', compact(
-            'anio', 'anioActual', 'anios', 'filas', 'empresasSinCredito', 'diasParaCaducar', 'resumen'
+            'anio',
+            'anioActual',
+            'anios',
+            'filas',
+            'empresasSinCredito',
+            'diasParaCaducar',
+            'resumen'
         ));
     }
 
@@ -220,11 +226,15 @@ class CreditoFormativoController extends Controller
     {
         $datos = $request->validate([
             'empresa_id'        => ['required', 'integer', Rule::exists('empresa', 'id')],
-            'anio'              => ['required', 'integer', 'between:2000,2100',
+            'anio'              => [
+                'required',
+                'integer',
+                'between:2000,2100',
                 // Un solo crédito por empresa y año
                 Rule::unique('credito_formativo', 'año')
-                    ->where(fn ($q) => $q->where('empresa_id', $request->input('empresa_id')))
-                    ->ignore($id)],
+                    ->where(fn($q) => $q->where('empresa_id', $request->input('empresa_id')))
+                    ->ignore($id)
+            ],
             'importe_total'     => 'required|numeric|min:0|max:99999999.99|decimal:0,2',
             'importe_consumido' => 'nullable|numeric|min:0|max:99999999.99|decimal:0,2|lte:importe_total',
         ], [
@@ -252,7 +262,7 @@ class CreditoFormativoController extends Controller
         return Coste::query()
             ->join('curso', 'curso.id', '=', 'coste.curso_id')
             ->whereYear('curso.fecha_inicio', $anio)
-            ->when($empresaId, fn ($q) => $q->where('coste.empresa_id', $empresaId))
+            ->when($empresaId, fn($q) => $q->where('coste.empresa_id', $empresaId))
             ->groupBy('coste.empresa_id')
             ->selectRaw('coste.empresa_id,
                 SUM(coste.directos + coste.indirectos + coste.organizacion + coste.salariales) AS importe_cursos,
@@ -298,15 +308,22 @@ class CreditoFormativoController extends Controller
     }
 
     // Empresas cliente activas para el desplegable (y la del crédito, aunque ya no lo sea)
-    private function opcionesEmpresas(?Empresa $incluir = null): array
+    private function opcionesEmpresas(?Empresa $incluir = null, ?int $anio = null): array
     {
-        $empresas = Empresa::conRol(RolEmpresa::Cliente)->where('activo', true)->orderBy('nombre')->get();
+        $anio ??= now()->year;
 
+        $empresas = Empresa::conRol(RolEmpresa::Cliente)
+            ->where('activo', true)
+            ->whereDoesntHave('creditosFormativos', fn($q) => $q->where('año', $anio))
+            ->orderBy('nombre')
+            ->get();
+
+        // Al editar, la empresa del crédito tiene ya crédito, así que se añade a mano
         if ($incluir && ! $empresas->contains('id', $incluir->id)) {
             $empresas->push($incluir);
         }
 
-        return $empresas->mapWithKeys(fn ($e) => [$e->id => $e->nombre . ' (' . $e->cif . ')'])->all();
+        return $empresas->mapWithKeys(fn($e) => [$e->id => $e->nombre . ' (' . $e->cif . ')'])->all();
     }
 
     private function euros(float $n): string
