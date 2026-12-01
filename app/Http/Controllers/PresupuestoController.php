@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CreditoFormativo;
 use App\Models\Empresa;
 use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\TipoRol;
@@ -69,10 +70,13 @@ class PresupuestoController extends Controller
     public function create()
     {
         $formaciones      = Formacion::orderBy('nombre')->pluck('nombre', 'id');
-        $empresas         = Empresa::clientes()->orderBy('nombre')->pluck('nombre', 'id');
+        $empresas         = Empresa::clientes()
+            ->where('activo', true)
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id');
         $horasFormaciones = Formacion::pluck('horas_totales', 'id');
 
-        return view('presupuesto.formulario', compact('formaciones', 'horasFormaciones','empresas'));
+        return view('presupuesto.formulario', compact('formaciones', 'horasFormaciones', 'empresas'));
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
@@ -241,9 +245,47 @@ class PresupuestoController extends Controller
             return back()->with('error', 'Solo se pueden pagar presupuestos aceptados.');
         }
 
-        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Pagado]);
+        if (! $presupuesto->empresa_id) {
+            return back()->with('error', 'El presupuesto no tiene empresa asignada.');
+        }
 
-        return back()->with('ok', 'Presupuesto marcado como pagado.');
+        // Año del crédito: el de la fecha de bonificación, o el actual si no tiene
+        $anio    = $presupuesto->fecha_bonificado?->year ?? now()->year;
+        $importe = (float) $presupuesto->importe_bonificado;
+
+        $error = DB::transaction(function () use ($presupuesto, $anio, $importe) {
+            // Bloquea el presupuesto para evitar que se pague dos veces a la vez
+            $presupuesto = Presupuesto::lockForUpdate()->find($presupuesto->id);
+            if (! $presupuesto->estado_presupuesto?->puedePagarse()) {
+                return 'Este presupuesto ya no se puede pagar.';
+            }
+
+            // Crédito de la empresa para ese año, bloqueado mientras se actualiza
+            $credito = CreditoFormativo::where('empresa_id', $presupuesto->empresa_id)
+                ->where('año', $anio)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $credito) {
+                return "La empresa no tiene crédito formativo registrado para {$anio}.";
+            }
+
+            $disponible = (float) $credito->importe_total - (float) $credito->importe_consumido;
+            if ($importe > $disponible) {
+                return 'Crédito insuficiente: quedan ' . number_format($disponible, 2, ',', '.') . ' € disponibles.';
+            }
+
+            $credito->increment('importe_consumido', $importe);
+            $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Pagado]);
+
+            return null;
+        });
+
+        if ($error) {
+            return back()->with('error', $error);
+        }
+
+        return back()->with('ok', 'Presupuesto pagado y descontado del crédito de la empresa.');
     }
 
     public function cancelar(Presupuesto $presupuesto)
