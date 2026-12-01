@@ -38,6 +38,7 @@ class Curso extends Model
         'presupuesto_id',
         'formacion_id',
         'empresa_id',
+        'estado_curso',
         //eliminar cuando se elimine la columna curso.peticiones_logistica_id
         'peticiones_logistica_id',
     ];
@@ -50,6 +51,7 @@ class Curso extends Model
         'horas_presenciales'  => 'decimal:2',
         'horas_teleformacion' => 'decimal:2',
         'nivel_formacion'     => 'integer',
+        'estado_curso'        => EstadoCurso::class,
     ];
 
     // --- Relaciones "pertenece a" ---

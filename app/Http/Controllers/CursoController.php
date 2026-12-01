@@ -61,8 +61,10 @@ class CursoController extends Controller
         $fInicio         = trim((string) $request->query('fecha_inicio', ''));
         $fFin            = trim((string) $request->query('fecha_fin', ''));
         $formacionNombre = trim((string) $request->query('formacion_nombre', ''));
+        $empresaFormadora = trim((string) $request->query('empresa_formadora', ''));
+        $estadoCurso      = EstadoCurso::tryFrom((string) $request->query('estado_curso', ''))?->value ?? '';
         $empresaCliente  = trim((string) $request->query('empresa_cliente', ''));
-        $modalidad       = $request->query('modalidad', '');
+        $modalidad       = $request->query('modalidad', '');        
         $codigoAccion    = trim((string) $request->query('codigo_accion', ''));
         $codigoGrupo     = trim((string) $request->query('codigo_grupo', ''));
 
@@ -104,15 +106,19 @@ class CursoController extends Controller
             ->orderBy('ec.nombre')
             ->paginate(15)
             ->withQueryString();
-        }
 
 
         // Opciones para los datalists y selects (obteniendo empresas que tienen cursos asociados)
+        $empresasFiltro = Empresa::whereHas('cursos')->orderBy('nombre')->pluck('nombre'); // formadoras
+        $clientesFiltro = Empresa::whereIn('id', DB::table('curso_alumno')->whereNotNull('empresa_id')->select('empresa_id'))->orderBy('nombre')->pluck('nombre'); // clientes
+        $estadosFiltro  = EstadoCurso::opciones();
         $formacionesFiltro = Formacion::whereHas('cursos')->orderBy('nombre')->pluck('nombre');
-        $empresasFiltro    = Empresa::whereHas('cursos')->orderBy('nombre')->pluck('nombre');
         $modalidadesFiltro = collect(Modalidad::cases())->mapWithKeys(fn($m) => [$m->value => ucfirst(strtolower($m->value))]);
         $accionesFiltro    = Curso::whereNotNull('codigo_accion')->distinct()->pluck('codigo_accion', 'codigo_accion');
         $gruposFiltro      = Curso::whereNotNull('codigo_grupo')->distinct()->pluck('codigo_grupo', 'codigo_grupo');
+
+        // Definimos la variable que controla los permisos de gestión según el rol actual
+        $puedeGestionar = in_array($rol, ['Administrador', 'Coordinador']);
 
         return view('curso.index', compact(
             'cursos',
@@ -124,6 +130,8 @@ class CursoController extends Controller
             'empresaFormadora',
             'empresaCliente',
             'modalidad',
+            'estadoCurso',
+            'clientesFiltro',
             'codigoAccion',
             'codigoGrupo',
             'formacionesFiltro',
@@ -132,7 +140,8 @@ class CursoController extends Controller
             'estadosFiltro',
             'totalCursos',
             'accionesFiltro',
-            'gruposFiltro'
+            'gruposFiltro',
+            'puedeGestionar'
         ));
     }
 
