@@ -9,9 +9,14 @@ use App\Models\Enums\Genero;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\TipoRol;
 use App\Models\Rol;
+use App\Models\RolPersona;
+use App\Models\Usuario;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class PersonaController extends Controller
 {
@@ -72,7 +77,7 @@ class PersonaController extends Controller
         // [id => nombre] de las empresas que ve su rol, para el desplegable
         $empresas = Empresa::visiblesPara($rol)->orderBy('nombre')->pluck('nombre', 'id');
         $volver = $request->old('volver', url()->previous());
-        return view('persona.formulario', compact('generos', 'empresas', 'lopd', 'rol', 'nombre','volver'));
+        return view('persona.formulario', compact('generos', 'empresas', 'lopd', 'rol', 'nombre', 'volver'));
     }
 
     // Guarda lo enviado desde el formulario y vuelve con mensaje
@@ -80,19 +85,53 @@ class PersonaController extends Controller
     {
         $this->normalizarDocumento($request);
 
-        $datos = $request->validate($this->reglas(), $this->mensajes());
+        // Solo el administrador puede dar acceso a la aplicación
+        $esAdmin = Rol::principal(Auth::user()->persona_id) === TipoRol::Administrador->value;
+        if (! $esAdmin) {
+            $request->merge(['es_usuario' => 0]);
+        }
 
-        Persona::create($datos);
+        $datos = $request->validate(
+            array_merge($this->reglas(), $this->reglasUsuario()),
+            array_merge($this->mensajes(), [
+                'usuario.unique'       => 'Ese nombre de usuario ya existe.',
+                'contrasena.confirmed' => 'Las contraseñas no coinciden.',
+            ])
+        );
+
+        DB::transaction(function () use ($datos, $request) {
+            $persona = Persona::create(Arr::except($datos, array_keys($this->reglasUsuario())));
+
+            if ($request->boolean('es_usuario')) {
+                Usuario::crearParaPersona($persona, $datos['usuario'], $datos['contrasena'], $datos['rol_usuario']);
+            }
+        });
 
         return redirect()
             ->route('persona.create')
-            ->with('ok', 'Persona guardada correctamente.');
+            ->with('ok', $request->boolean('es_usuario')
+                ? 'Persona y usuario guardados correctamente.'
+                : 'Persona guardada correctamente.');
     }
 
     // Muestra el formulario con los datos de la persona para editarla
     public function editarFormulario(Request $request, $id)
     {
-        $persona = Persona::findOrFail($id);
+        // Datos de quien está conectado (para el layout y los permisos)
+        $personaConectada = Auth::user()->persona_id;
+        $rol     = Rol::principal($personaConectada);
+        $yo      = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaConectada);
+        $nombre  = collect([$yo?->nombre, $yo?->primer_apellido, $yo?->segundo_apellido])->filter()->implode(' ');
+        $esAdmin = $rol === TipoRol::Administrador->value;
+
+        // Persona que se edita, con su usuario si lo tiene
+        $persona = Persona::with('usuario')->findOrFail($id);
+
+        $usuarioActual = $persona->usuario;
+        $rolUsuario    = Rol::principal($persona->id);
+
+        // Si la persona editada es administradora, su acceso no se toca desde aquí
+        $editandoAdmin = $rolUsuario === TipoRol::Administrador->value;
 
         $generos = collect(Genero::cases())
             ->mapWithKeys(fn($g) => [$g->value => ucfirst(strtolower($g->value))]);
@@ -102,23 +141,129 @@ class PersonaController extends Controller
         // Al volver de un error de validación se conserva a dónde había que regresar
         $volver = $request->old('volver', url()->previous());
 
-        return view('persona.formulario', compact('persona', 'generos', 'lopd', 'volver'));
+        return view('persona.formulario', compact(
+            'persona',
+            'generos',
+            'lopd',
+            'volver',
+            'rol',
+            'nombre',
+            'esAdmin',
+            'usuarioActual',
+            'rolUsuario',
+            'editandoAdmin'
+        ));
     }
 
     // Guarda los cambios del formulario de edición y vuelve a donde estaba
     public function update(Request $request, $id)
     {
-        $persona = Persona::findOrFail($id);
+        $persona       = Persona::with('usuario')->findOrFail($id);
+        $usuarioActual = $persona->usuario;
 
         $this->normalizarDocumento($request);
 
-        $datos = $request->validate($this->reglas(), $this->mensajes());
+        // Solo el administrador gestiona el acceso, y nunca el de otro administrador
+        $esAdmin        = Rol::principal(Auth::user()->persona_id) === TipoRol::Administrador->value;
+        $editandoAdmin  = Rol::principal($persona->id) === TipoRol::Administrador->value;
+        $gestionaAcceso = $esAdmin && ! $editandoAdmin;
 
-        $persona->update($datos);
+        // Roles que se pueden asignar (todos los de acceso menos administrador)
+        $rolesAsignables = array_values(array_diff(Rol::ROLES_DE_ACCESO, [TipoRol::Administrador->value]));
+
+        // Reglas del bloque de usuario: solo se aplican si es_usuario = 1
+        $reglasUsuario = $gestionaAcceso ? [
+            'es_usuario'  => ['nullable', 'boolean'],
+            'usuario'     => [
+                'exclude_unless:es_usuario,1',
+                'required',
+                'string',
+                'max:45',
+                Rule::unique('usuario', 'usuario')->ignore($usuarioActual?->id)
+            ],
+            // Si ya tiene usuario, la contraseña es opcional (vacía = se mantiene)
+            'contrasena'  => [
+                'exclude_unless:es_usuario,1',
+                $usuarioActual ? 'nullable' : 'required',
+                'string',
+                'min:8',
+                'confirmed'
+            ],
+            'rol_usuario' => ['exclude_unless:es_usuario,1', 'required', Rule::in($rolesAsignables)],
+        ] : [];
+
+        $datos = $request->validate(
+            array_merge($this->reglas(), $reglasUsuario),
+            array_merge($this->mensajes(), [
+                'usuario.unique'       => 'Ese nombre de usuario ya existe.',
+                'contrasena.confirmed' => 'Las contraseñas no coinciden.',
+            ])
+        );
+
+        $conUsuario = $gestionaAcceso && $request->boolean('es_usuario');
+
+        DB::transaction(function () use ($persona, $usuarioActual, $datos, $reglasUsuario, $gestionaAcceso, $conUsuario) {
+            // Datos de la persona, sin los del usuario
+            $persona->update(Arr::except($datos, array_keys($reglasUsuario)));
+
+            if (! $gestionaAcceso) {
+                return;
+            }
+
+            // Ids de los roles que dan acceso (DOCENTE y ALUMNO no se tocan)
+            $rolesAcceso = Rol::whereIn('rol', Rol::ROLES_DE_ACCESO)->pluck('id');
+
+            if ($conUsuario) {
+                $datosUsuario = ['usuario' => $datos['usuario']];
+                if (! empty($datos['contrasena'])) {
+                    $datosUsuario['contrasena'] = $datos['contrasena']; // el cast 'hashed' la cifra
+                }
+
+                Usuario::updateOrCreate(['persona_id' => $persona->id], $datosUsuario);
+
+                // Sustituye su rol de acceso por el elegido
+                RolPersona::where('persona_id', $persona->id)->whereIn('rol_id', $rolesAcceso)->delete();
+                RolPersona::create([
+                    'persona_id' => $persona->id,
+                    'rol_id'     => Rol::idDePersona($datos['rol_usuario']),
+                ]);
+            } elseif ($usuarioActual) {
+                // Ha pasado a "No": se le quita el acceso
+                $usuarioActual->delete();
+                RolPersona::where('persona_id', $persona->id)->whereIn('rol_id', $rolesAcceso)->delete();
+            }
+        });
 
         return redirect($this->urlVolver($request, route('persona.index')))
             ->with('ok', 'Persona actualizada correctamente.');
     }
+    public function eliminarPersona($id)
+{
+    $persona = Persona::findOrFail($id);
+
+    // No puede eliminarse a sí mismo
+    if ($persona->id === Auth::user()->persona_id) {
+        return back()->with('error', 'No puedes eliminar tu propia persona.');
+    }
+
+    // Un administrador no se elimina desde aquí
+    if (Rol::principal($persona->id) === TipoRol::Administrador->value) {
+        return back()->with('error', 'No se puede eliminar a un administrador.');
+    }
+
+    try {
+        DB::transaction(function () use ($persona) {
+            $persona->usuario()?->delete();
+            RolPersona::where('persona_id', $persona->id)->delete();
+            $persona->delete();
+        });
+    } catch (QueryException $e) {
+        // Sigue enlazada a otras tablas (cursos, presupuestos...) con claves foráneas
+        return back()->with('error', 'No se puede eliminar: esta persona tiene cursos, presupuestos u otros datos asociados.');
+    }
+
+    return back()->with('ok', 'Persona eliminada correctamente.');
+}
     /* =========================================================
      *  API (JSON)
      * ========================================================= */
@@ -156,12 +301,53 @@ class PersonaController extends Controller
     {
         $this->normalizarDocumento($request);
 
-        $datos = $request->validate($this->reglas(), $this->mensajes());
+        // Solo el administrador puede dar acceso a la aplicación
+        $esAdmin = Rol::principal(Auth::user()->persona_id) === TipoRol::Administrador->value;
+        if (! $esAdmin) {
+            $request->merge(['es_usuario' => 0]);
+        }
 
-        Persona::create($datos);
+        // Roles que se pueden asignar (todos los de acceso menos administrador)
+        $rolesAsignables = array_values(array_diff(Rol::ROLES_DE_ACCESO, [TipoRol::Administrador->value]));
+
+        // Reglas del bloque de usuario: solo se aplican si es_usuario = 1
+        $reglasUsuario = [
+            'es_usuario'  => ['nullable', 'boolean'],
+            'usuario'     => ['exclude_unless:es_usuario,1', 'required', 'string', 'max:45', Rule::unique('usuario', 'usuario')],
+            'contrasena'  => ['exclude_unless:es_usuario,1', 'required', 'string', 'min:8', 'confirmed'],
+            'rol_usuario' => ['exclude_unless:es_usuario,1', 'required', Rule::in($rolesAsignables)],
+        ];
+
+        $datos = $request->validate(
+            array_merge($this->reglas(), $reglasUsuario),
+            array_merge($this->mensajes(), [
+                'usuario.unique'       => 'Ese nombre de usuario ya existe.',
+                'contrasena.confirmed' => 'Las contraseñas no coinciden.',
+            ])
+        );
+
+        $conUsuario = $request->boolean('es_usuario');
+
+        DB::transaction(function () use ($datos, $reglasUsuario, $conUsuario) {
+            // Persona sin los campos del usuario
+            $persona = Persona::create(Arr::except($datos, array_keys($reglasUsuario)));
+
+            if ($conUsuario) {
+                Usuario::create([
+                    'usuario'    => $datos['usuario'],
+                    'contrasena' => $datos['contrasena'], // el cast 'hashed' la cifra
+                    'persona_id' => $persona->id,
+                ]);
+
+                RolPersona::create([
+                    'persona_id' => $persona->id,
+                    'rol_id'     => Rol::idDePersona($datos['rol_usuario']),
+                ]);
+            }
+        });
 
         return redirect($this->urlVolver($request, route('persona.index')))
-            ->with('ok', 'Persona guardada correctamente.');
+            ->with('ok', $conUsuario ? 'Persona y usuario guardados correctamente.' : 'Persona guardada correctamente.');
     }
     public function agregarPersonaPorAlumno(Request $request, Curso $curso)
     {
@@ -188,14 +374,6 @@ class PersonaController extends Controller
         return response()->json($persona, 200);
     }
 
-    public function eliminarPersona($id)
-    {
-        $persona = Persona::findOrFail($id);
-
-        $persona->delete();
-
-        return response()->json(['mensaje' => 'Persona eliminada'], 200);
-    }
 
     /* =========================================================
      *  AUXILIARES (compartidos por formulario y API)
@@ -244,7 +422,15 @@ class PersonaController extends Controller
             'LOPD'                    => ['required', Rule::enum(LOPD::class)],
         ];
     }
-
+    private function reglasUsuario(): array
+    {
+        return [
+            'es_usuario'  => ['nullable', 'boolean'],
+            'usuario'     => ['exclude_unless:es_usuario,1', 'required', 'string', 'max:45', Rule::unique('usuario', 'usuario')],
+            'contrasena'  => ['exclude_unless:es_usuario,1', 'required', 'string', 'min:8', 'confirmed'],
+            'rol_usuario' => ['exclude_unless:es_usuario,1', 'required', Rule::in(Usuario::rolesAsignables())],
+        ];
+    }
     private function mensajes(): array
     {
         return [

@@ -1,5 +1,5 @@
 <x-tabla.tabla vacio="Todavía no hay presupuestos guardados."
-    :columnas="[['Acciones', 'center'],'Formación', 'Ubicación', ['Alumnos', 'right'], ['Horas', 'right'], ['Importe bonificado', 'right'], 'Fecha bonificación', 'Estado']">
+    :columnas="[['Acciones', 'center'],'Formación','Empresa Bonificada', 'Ubicación', ['Alumnos', 'right'], ['Horas', 'right'], ['Importe bonificado', 'right'], 'Fecha bonificación', 'Estado']">
     @foreach ($presupuestos as $p)
         @php
             $estado = $p->estado_presupuesto->value ?? $p->estado_presupuesto;
@@ -19,6 +19,7 @@
                 </div>
             </td>
             <td class="px-4 py-3 font-medium text-slate-800">{{ $p->formacion->nombre ?? '—' }}</td>
+            <td class="px-4 py-3 font-medium text-slate-800">{{ $p->empresa->nombre ?? '—' }}</td>
             <td class="px-4 py-3 text-slate-700">{{ $p->ubicacion_formacion ?? '—' }}</td>
             <td class="px-4 py-3 text-right text-slate-700">{{ $p->numero_alumnos ?? '—' }}</td>
             <td class="px-4 py-3 text-right text-slate-700">{{ $p->horas_totales ?? '—' }}</td>

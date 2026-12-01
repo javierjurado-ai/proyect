@@ -1,67 +1,73 @@
 @php
     $total = method_exists($cursos, 'total') ? $cursos->total() : $cursos->count();
-    $hayFiltro = !empty($fInicio) || !empty($fFin) || !empty($formacionNombre) || !empty($empresaCliente) || !empty($modalidad) || !empty($codigoAccion) || !empty($codigoGrupo);
+    $hayFiltro =
+        !empty($fInicio) ||
+        !empty($fFin) ||
+        !empty($formacionNombre) ||
+        !empty($empresaCliente) ||
+        !empty($modalidad) ||
+        !empty($codigoAccion) ||
+        !empty($codigoGrupo);
+
+    $puedeGestionar = in_array(
+        $rol,
+        [\App\Models\Enums\TipoRol::Administrador->value, \App\Models\Enums\TipoRol::Coordinador->value],
+        true,
+    );
 @endphp
 
 <x-interfaz.layout.app titulo="Cursos" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
 
-    <x-interfaz.panel.cabecera titulo="Cursos" subtitulo="{{ $total }} {{ $total === 1 ? 'curso registrado' : 'cursos registrados' }}{{ $hayFiltro ? ' con este filtro' : '' }}">
+    <x-interfaz.panel.cabecera titulo="Cursos"
+        subtitulo="{{ $total }} {{ $total === 1 ? 'curso registrado' : 'cursos registrados' }}{{ $hayFiltro ? ' con este filtro' : '' }}">
         <x-slot:acciones>
-            <a href="{{ route('curso.crearFormulario') }}"
-               class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                Nuevo curso
-            </a>
+            @if ($puedeGestionar)
+                <a href="{{ route('curso.crearFormulario') }}"
+                    class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
+                    Nuevo curso
+                </a>
+            @endif
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
     {{-- Formulario con 7 filtros independientes --}}
     {{-- Formulario compacto en una sola fila --}}
     <form id="filtros-cursos" method="GET" action="{{ route('curso.crearTablaCurso') }}"
-      class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
-        
+        class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
+
         {{-- 1. Fecha Inicio --}}
         <div class="w-36 shrink-0">
             <label for="fecha_inicio" class="mb-1 block text-xs font-medium text-slate-700">Fecha inicio</label>
             <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ $fInicio ?? '' }}"
-                   class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
 
         {{-- 2. Fecha Fin --}}
         <div class="w-36 shrink-0">
             <label for="fecha_fin" class="mb-1 block text-xs font-medium text-slate-700">Fecha fin</label>
             <input id="fecha_fin" name="fecha_fin" type="date" value="{{ $fFin ?? '' }}"
-                   class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
 
         {{-- 3. Nombre Formación --}}
         <div class="min-w-44 flex-1">
-            <x-formulario.buscador-desplegable
-                name="formacion_nombre"
-                label="Nombre Formación"
-                placeholder="Escribe o selecciona..."
-                texto-todos="-- Todas las formaciones --"
-                :options="$formacionesFiltro ?? []"
-                :value="$formacionNombre ?? ''"
-            />
+            <x-formulario.buscador-desplegable name="formacion_nombre" label="Nombre Formación"
+                placeholder="Escribe o selecciona..." texto-todos="-- Todas las formaciones --" :options="$formacionesFiltro ?? []"
+                :value="$formacionNombre ?? ''" />
         </div>
 
         {{-- 4. Empresa Cliente --}}
         <div class="min-w-40 flex-1">
-            <x-formulario.buscador-desplegable
-                name="empresa_cliente"
-                label="Empresa Cliente"
-                placeholder="Escribe o selecciona..."
-                texto-todos="-- Todas las empresas --"
-                :options="$empresasFiltro ?? []"
-                :value="$empresaCliente ?? ''"
-            />
+            <x-formulario.buscador-desplegable name="empresa_cliente" label="Empresa Cliente"
+                placeholder="Escribe o selecciona..." texto-todos="-- Todas las empresas --" :options="$empresasFiltro ?? []"
+                :value="$empresaCliente ?? ''" />
         </div>
 
         {{-- 5. Modalidad --}}
         <div class="w-36 shrink-0">
             <label for="modalidad" class="mb-1 block text-xs font-medium text-slate-700">Modalidad</label>
             <select id="modalidad" name="modalidad"
-                    class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
                 <option value="">Todas</option>
                 @foreach ($modalidadesFiltro ?? [] as $val => $text)
                     <option value="{{ $val }}" @selected(($modalidad ?? '') == $val)>{{ $text }}</option>
@@ -72,23 +78,26 @@
         {{-- 6. Código Acción --}}
         <div class="w-28 shrink-0">
             <label for="codigo_accion" class="mb-1 block text-xs font-medium text-slate-700">Cód. Acción</label>
-            <input id="codigo_accion" name="codigo_accion" type="search" value="{{ $codigoAccion ?? '' }}" placeholder="Código..."
-                   class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
+            <input id="codigo_accion" name="codigo_accion" type="search" value="{{ $codigoAccion ?? '' }}"
+                placeholder="Código..."
+                class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
 
         {{-- 7. Código Grupo --}}
         <div class="w-28 shrink-0">
             <label for="codigo_grupo" class="mb-1 block text-xs font-medium text-slate-700">Cód. Grupo</label>
-            <input id="codigo_grupo" name="codigo_grupo" type="search" value="{{ $codigoGrupo ?? '' }}" placeholder="Grupo..."
-                   class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
+            <input id="codigo_grupo" name="codigo_grupo" type="search" value="{{ $codigoGrupo ?? '' }}"
+                placeholder="Grupo..."
+                class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
 
         {{-- Botones de acción --}}
         <div class="flex shrink-0 items-center gap-2">
-            <button type="submit" class="rounded-lg bg-marca-800 px-4 py-1.5 text-sm font-semibold text-white hover:bg-marca-900">Buscar</button>
+            <button type="submit"
+                class="rounded-lg bg-marca-800 px-4 py-1.5 text-sm font-semibold text-white hover:bg-marca-900">Buscar</button>
             @if ($hayFiltro)
                 <a href="{{ route('curso.crearTablaCurso') }}" title="Quitar filtros"
-                   class="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-stone-100">Limpiar</a>
+                    class="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-stone-100">Limpiar</a>
             @endif
         </div>
     </form>
@@ -105,7 +114,7 @@
 
     <script>
         (() => {
-            const form    = document.getElementById('filtros-cursos');
+            const form = document.getElementById('filtros-cursos');
             const listado = document.getElementById('listado-cursos');
             let temporizador;
             let controlador;
@@ -113,7 +122,9 @@
             const recargarListado = async () => {
                 // Construye la query solo con los filtros que tienen valor
                 const params = new URLSearchParams(new FormData(form));
-                [...params.keys()].forEach(k => { if (!params.get(k)) params.delete(k); });
+                [...params.keys()].forEach(k => {
+                    if (!params.get(k)) params.delete(k);
+                });
                 const url = form.action + (params.toString() ? '?' + params : '');
 
                 // Cancela la petición anterior si el usuario sigue escribiendo
@@ -121,10 +132,12 @@
                 controlador = new AbortController();
 
                 try {
-                    const respuesta = await fetch(url, { signal: controlador.signal });
-                    const html      = await respuesta.text();
-                    const doc       = new DOMParser().parseFromString(html, 'text/html');
-                    const nuevo     = doc.getElementById('listado-cursos');
+                    const respuesta = await fetch(url, {
+                        signal: controlador.signal
+                    });
+                    const html = await respuesta.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nuevo = doc.getElementById('listado-cursos');
 
                     if (nuevo) {
                         listado.innerHTML = nuevo.innerHTML;

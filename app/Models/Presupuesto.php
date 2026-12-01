@@ -24,6 +24,7 @@ class Presupuesto extends Model
         'importe_bonificado',
         'fecha_bonificado',
         'estado_presupuesto',
+        'empresa_id'
     ];
 
     protected $casts = [
