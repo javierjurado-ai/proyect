@@ -61,7 +61,7 @@ class InicioController extends Controller
                 ['primerNombre' => $persona->nombre],
                 $this->datosComercial()
             )),
-            'LOGISTA' => view('logista.index', array_merge(
+            'LOGISTA' => view('logistica.index', array_merge(
                 compact('rol', 'nombre'),
                 ['primerNombre' => $persona->nombre],
                 $this->datosLogista($personaId)
