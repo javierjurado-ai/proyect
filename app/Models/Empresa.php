@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Enums\RolEmpresa;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -27,12 +28,21 @@ class Empresa extends Model
         'telefono',
         'total_trabajadores',
         'activo',
+        'sector',
+        'estado_comercial',
+        'comercial_id',
+        'encomienda_fecha',
+        'encomienda_documento',
+        'encomienda_baja',
     ];
 
     protected $casts = [
         'total_trabajadores' => 'integer',
         'dias_vencimiento'   => 'integer',
         'activo'             => 'boolean',
+        'estado_comercial' => \App\Models\Enums\EstadoComercial::class,
+        'encomienda_fecha' => 'date',
+        'encomienda_baja'  => 'date',
     ];
 
     // Atajo: Empresa::clientes()
@@ -97,6 +107,44 @@ class Empresa extends Model
     public function scopeConRol(Builder $query, RolEmpresa $rol): Builder
     {
         return $query->whereHas('roles', fn($q) => $q->where('rol.rol_empresa', $rol->value));
+    }
+
+    // --- Comercial ---
+
+    public function contactos(): HasMany
+    {
+        return $this->hasMany(EmpresaContacto::class, 'empresa_id', 'id')->orderByDesc('principal')->orderBy('nombre');
+    }
+
+    public function accionesComerciales(): HasMany
+    {
+        return $this->hasMany(AccionComercial::class, 'empresa_id', 'id');
+    }
+
+    public function presupuestos(): HasMany
+    {
+        return $this->hasMany(Presupuesto::class, 'empresa_id', 'id');
+    }
+
+    // Comercial que lleva la cuenta
+    public function comercial(): BelongsTo
+    {
+        return $this->belongsTo(Persona::class, 'comercial_id', 'id');
+    }
+
+    // Contrato de encomienda firmado y no rescindido
+    public function tieneEncomienda(): bool
+    {
+        return $this->encomienda_fecha !== null && ($this->encomienda_baja === null || $this->encomienda_baja->gt(today()));
+    }
+
+    // La empresa propia: emite facturas y albaranes y es dueña del material (config/empresa.php)
+    public static function propia(): ?self
+    {
+        $cif = config('empresa.cif');
+
+        return ($cif ? static::where('cif', $cif)->first() : null)
+            ?? static::conRol(RolEmpresa::Formadora)->orderBy('empresa.id')->first();
     }
 
     public function tieneRol(RolEmpresa $rol): bool

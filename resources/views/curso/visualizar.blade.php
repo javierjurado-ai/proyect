@@ -57,8 +57,14 @@
     :usuario="$nombre" :contadores="$contadores ?? []">
 
     <x-interfaz.panel.cabecera titulo="{{ $curso->formacion?->nombre ?? 'Curso' }}"
-        subtitulo="Acción {{ $curso->codigo_accion }} · Grupo {{ $curso->codigo_grupo }}">
+        subtitulo="Acción {{ $curso->codigo_accion }} · Grupo {{ $curso->codigo_grupo }} · {{ $curso->estado()->texto() }}">
         <x-slot:acciones>
+            @if (in_array($rol, ['ADMINISTRADOR', 'COORDINADOR'], true))
+                <a href="{{ route('materialAlumnos.ver', $curso) }}"
+                    class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-5 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">
+                    Material de alumnos
+                </a>
+            @endif
             <a href="{{ route('curso.crearTablaCurso') }}"
                 class="inline-flex items-center rounded-lg border border-slate-300 px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-50">
                 Volver
@@ -83,7 +89,41 @@
         </div>
     @endif
 
-    <x-interfaz.layout.pestanas :inicial="request('pestana') === 'calendario' ? 'calendario' : null">
+    @if ($curso->cancelado_at)
+        <div class="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+            Curso cancelado el {{ $curso->cancelado_at->format('d/m/Y') }}{{ $curso->motivo_cancelacion ? ': ' . $curso->motivo_cancelacion : '' }}.
+        </div>
+    @endif
+    @if ($coordinacion)
+        @php
+            $pendFundae = $coordinacion['comunicaciones']->reject->enviada();
+            $vencidaFundae = $pendFundae->first(fn ($c) => $c->fecha_limite && $c->fecha_limite->lte(today()->addDays(3)));
+        @endphp
+        @if ($pendFundae->isNotEmpty())
+            <a href="{{ route('curso.visualizar', [$curso, 'pestana' => 'fundae']) }}"
+               class="mb-4 block rounded-lg border px-4 py-3 text-sm {{ $vencidaFundae ? 'border-red-300 bg-red-50 text-red-800' : 'border-amber-300 bg-amber-50 text-amber-900' }}">
+                <strong>FUNDAE:</strong>
+                {{ $pendFundae->map(fn ($c) => $c->tipoTexto() . ' (' . mb_strtolower($c->situacion()[0]) . ')')->implode(' · ') }}
+                <span class="underline">Ir a comunicaciones</span>
+            </a>
+        @endif
+    @endif
+
+    @php $avisosEmpresas = $empresasCurso->filter(fn ($f) => $f['avisos']); @endphp
+    @if ($empresasCurso->isEmpty())
+        <div class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Este curso aún no tiene ninguna empresa cliente: añádela en la pestaña «Empresas y precio» para poder facturar y bonificar.
+        </div>
+    @elseif ($avisosEmpresas->isNotEmpty())
+        <div class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p class="font-semibold">Documentación FUNDAE pendiente</p>
+            @foreach ($avisosEmpresas as $f)
+                <p>{{ $f['empresa']->nombre }}: {{ implode(', ', $f['avisos']) }}.</p>
+            @endforeach
+        </div>
+    @endif
+
+    <x-interfaz.layout.pestanas :inicial="in_array(request('pestana'), ['informacion', 'alumnos', 'docentes', 'calendario', 'empresas', 'fundae', 'asistencia', 'cierre', 'expediente'], true) ? request('pestana') : null">
 
         {{-- Curso --}}
         <x-slot:informacion title="Información">
@@ -187,33 +227,15 @@
                     <p class="text-sm text-slate-500">Este curso no tiene una formación asociada.</p>
                 @endif
             </x-interfaz.panel.tarjeta>
-            <x-interfaz.panel.tarjeta titulo="Presupuesto">
+            <x-interfaz.panel.tarjeta titulo="Presupuesto" :enlace="$presupuesto ? route('presupuesto.ver', $presupuesto->id) : null" textoEnlace="Ver presupuesto">
                 @if ($presupuesto)
                     <dl class="grid grid-cols-2 gap-4 text-sm">
-                        <div>
-                            <dt class="text-slate-500">Nombre</dt>
-                            <dd class="font-semibold">{{ $presupuesto->nombre_formacion ?? '—' }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-slate-500">Número de alumnos</dt>
-                            <dd class="font-mono">{{ $presupuesto->numero_alumnos ?? '—' }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-slate-500">Horas totales</dt>
-                            <dd>{{ $presupuesto->horas_totales ?? '—' }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-slate-500">Ubicación de la formación</dt>
-                            <dd>{{ $presupuesto->ubicacion_formacion ?? '—' }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-slate-500">Importe bonificado</dt>
-                            <dd>{{ $presupuesto->importe_bonificado ?? '—' }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-slate-500">Fecha bonificada</dt>
-                            <dd>{{ $presupuesto->fecha_bonificado?->format('d/m/Y') ?? '—' }}</dd>
-                        </div>
+                        <div><dt class="text-slate-500">Número</dt><dd class="font-semibold">{{ $presupuesto->numero }}</dd></div>
+                        <div><dt class="text-slate-500">Empresa</dt><dd>{{ $presupuesto->empresa?->nombre ?? '—' }}</dd></div>
+                        <div><dt class="text-slate-500">Alumnos · horas</dt><dd>{{ $presupuesto->numero_alumnos ?? '—' }} · {{ $presupuesto->horas_totales ? (float) $presupuesto->horas_totales . ' h' : '—' }}</dd></div>
+                        <div><dt class="text-slate-500">Importe</dt><dd>{{ number_format((float) $presupuesto->importe_bonificado, 2, ',', '.') }} €</dd></div>
+                        <div><dt class="text-slate-500">Fecha bonificada</dt><dd>{{ $presupuesto->fecha_bonificado?->format('d/m/Y') ?? '—' }}</dd></div>
+                        <div><dt class="text-slate-500">Estado</dt><dd>{{ $presupuesto->estado_presupuesto?->texto() ?? '—' }}</dd></div>
                     </dl>
                 @else
                     <p class="text-sm text-slate-500">Este curso no tiene presupuesto.</p>
@@ -241,6 +263,19 @@
                     <p class="text-sm text-slate-500">Este curso no tiene petición de logística.</p>
                 @endif
             </x-interfaz.panel.tarjeta>
+            @endif
+            @if ($coordinacion && ! in_array($coordinacion['estado']->value, ['CERRADO', 'CANCELADO'], true))
+                <details class="rounded-xl border border-stone-200 bg-white p-5">
+                    <summary class="cursor-pointer text-sm font-semibold text-red-700">Cancelar el curso</summary>
+                    <form method="POST" action="{{ route('curso.cancelar', $curso) }}" class="mt-3 flex flex-wrap items-end gap-2"
+                          onsubmit="return confirm('¿Cancelar el curso? Si el inicio ya se comunicó, habrá que comunicar la cancelación a FUNDAE.')">
+                        @csrf
+                        <label class="flex-1 text-xs text-slate-600">Motivo
+                            <input name="motivo_cancelacion" required maxlength="200" class="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm">
+                        </label>
+                        <button class="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Cancelar curso</button>
+                    </form>
+                </details>
             @endif
         </x-slot:informacion>
 
@@ -378,60 +413,78 @@
         {{-- Carrito y pedidos de material: solo administrador y coordinador --}}
         @if ($puedePedirMaterial)
         <x-slot:carrito title="Carrito">
-            <x-interfaz.panel.tarjeta titulo="Peticiones de logística">
-                <div class="mb-4 flex items-center justify-between">
-                    <p class="text-sm text-slate-500">{{ $productos->count() }} productos</p>
+            <x-interfaz.panel.tarjeta titulo="Carrito de material">
+                <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-sm text-slate-500">
+                        {{ $productos->count() }} {{ $productos->count() === 1 ? 'artículo' : 'artículos' }} sin enviar
+                        @if ($carrito['almacen'] && $productos->isNotEmpty())
+                            · disponibilidad en {{ $carrito['almacen']->nombre }} del {{ $carrito['desde']->format('d/m') }} al {{ $carrito['hasta']->format('d/m/Y') }}
+                        @endif
+                    </p>
                     <a href="{{ route('curso.logistica.store', $curso) }}"
                         class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
-                        + Nueva petición
+                        + Añadir material
                     </a>
                 </div>
 
-                <form method="POST" action="{{ route('curso.logistica.enviar', $curso) }}">
-                    @csrf
+                <x-tabla.tabla vacio="El carrito está vacío. Añade el material que necesita el curso y envíalo a logística."
+                    :columnas="['Material', ['Cantidad', 'right'], 'Tipo', ['Disponible', 'right'], '']">
+                    @foreach ($productos as $linea)
+                        @php
+                            $libre = $linea->articulo_id ? ($carrito['libres'][$linea->articulo_id] ?? null) : null;
+                            $retornable = $linea->articulo?->retornable?->value === 'SI';
+                        @endphp
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-4 py-3 text-slate-700">
+                                {{ $linea->articulo?->nombre ?? $linea->producto }}
+                                @unless ($linea->articulo_id)
+                                    <p class="text-xs text-amber-700">No es del catálogo: logística lo identificará</p>
+                                @endunless
+                            </td>
+                            <td class="px-4 py-3 text-right font-semibold text-slate-700">{{ $linea->cantidad }}</td>
+                            <td class="px-4 py-3 text-xs text-slate-600">{{ $linea->articulo_id ? ($retornable ? 'Se devuelve' : 'Se lo quedan') : '—' }}</td>
+                            <td class="px-4 py-3 text-right">
+                                @if ($libre === null)
+                                    <span class="text-slate-400">—</span>
+                                @else
+                                    <span class="font-semibold {{ $libre >= $linea->cantidad ? 'text-emerald-700' : 'text-red-700' }}">{{ max(0, $libre) }}</span>
+                                    @if ($libre < $linea->cantidad)<p class="text-xs text-red-700">faltan {{ $linea->cantidad - max(0, $libre) }}</p>@endif
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 text-right">
+                                <form method="POST" action="{{ route('curso.logistica.quitar', [$curso, $linea->id]) }}">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="text-xs font-semibold text-red-700 hover:underline">Quitar</button>
+                                </form>
+                            </td>
+                        </tr>
+                    @endforeach
+                </x-tabla.tabla>
 
-                    <x-tabla.tabla vacio="Todavía no hay productos pendientes de petición en este curso."
-                        :columnas="['Nombre', 'Cantidad']">
-                        @foreach ($productos as $linea)
-                            <tr class="hover:bg-slate-50">
-                                <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ $linea->producto }}</td>
-                                <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ $linea->cantidad }}</td>
-                            </tr>
-                        @endforeach
-                    </x-tabla.tabla>
-
-                    @if ($productos->isNotEmpty())
-                        <div class="mt-4 flex flex-wrap items-end gap-4">
-                            <input type="hidden" name="direccion_envio"
-                                value="{{ $curso->centro->direccion ?? '' }}">
-
-                            <div class="min-w-[220px] flex-1">
-                                <label class="mb-1 block text-sm font-medium text-slate-700">Curso</label>
-                                <input type="text"
-                                    value="{{ $curso->codigo_accion ?? '' }} / {{ $curso->codigo_grupo ?? '' }} - {{ $curso->formacion->nombre ?? '' }}"
-                                    disabled
-                                    class="w-full cursor-not-allowed rounded-lg border border-stone-300 bg-stone-100 px-3 py-2 text-sm text-slate-600">
-                            </div>
-
-                            <div class="min-w-[220px] flex-1">
-                                <label class="mb-1 block text-sm font-medium text-slate-700">Dirección de
-                                    envío</label>
-                                <input type="text" value="{{ $curso->centro->direccion ?? '' }}" disabled
-                                    class="w-full cursor-not-allowed rounded-lg border border-stone-300 bg-stone-100 px-3 py-2 text-sm text-slate-600">
-                            </div>
-
-                            <div class="min-w-[220px] flex-1">
-                                <x-formulario.entrada name="fecha_necesaria" label="Fecha requerida" type="date"
-                                    :value="$fecha($peticion?->fecha_necesaria)" />
-                            </div>
-
-                            <button type="submit"
-                                class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
-                                Enviar productos
+                @if ($productos->isNotEmpty())
+                    <form method="POST" action="{{ route('curso.logistica.enviar', $curso) }}" class="mt-5 grid gap-4 rounded-lg border border-stone-200 bg-stone-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                        @csrf
+                        <div>
+                            <label for="almacen_id" class="mb-1 block text-sm font-medium text-slate-700">Sale del almacén *</label>
+                            <select id="almacen_id" name="almacen_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                                @foreach ($carrito['almacenes'] as $id => $nombreAlmacen)
+                                    <option value="{{ $id }}" @selected((string) old('almacen_id', $carrito['almacen']?->id) === (string) $id)>{{ $nombreAlmacen }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <x-formulario.entrada name="fecha_necesaria" label="Se necesita el *" type="date" :value="old('fecha_necesaria', $carrito['desde']?->toDateString())" />
+                        <x-formulario.entrada name="fecha_devolucion_prevista" label="Se devuelve el *" type="date" :value="old('fecha_devolucion_prevista', $carrito['hasta']?->toDateString())" />
+                        <x-formulario.entrada name="direccion_envio" label="Dirección de envío" maxlength="150" :value="old('direccion_envio', $curso->centro->direccion ?? '')" />
+                        <p class="text-xs text-slate-500 sm:col-span-2 lg:col-span-3">
+                            Por defecto, las fechas del curso. El material que se devuelve queda reservado para el curso entre esas dos fechas.
+                        </p>
+                        <div class="flex items-end justify-end">
+                            <button type="submit" class="w-full rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
+                                Enviar a logística
                             </button>
                         </div>
-                    @endif
-                </form>
+                    </form>
+                @endif
             </x-interfaz.panel.tarjeta>
         </x-slot:carrito>
 
@@ -456,7 +509,7 @@
                         <x-tabla.tabla vacio="Este pedido no tiene productos." :columnas="['Nombre', 'Cantidad']">
                             @foreach ($peticion->peticionProductos as $linea)
                                 <tr class="hover:bg-slate-50">
-                                    <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ $linea->producto }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ $linea->articulo?->nombre ?? $linea->producto }}</td>
                                     <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ $linea->cantidad }}</td>
                                 </tr>
                             @endforeach
@@ -474,6 +527,23 @@
                 @endforelse
             </x-interfaz.panel.tarjeta>
         </x-slot:pedidos>
+        @endif
+        <x-slot:empresas title="Empresas y precio">
+            @include('curso.partials.empresas')
+        </x-slot:empresas>
+        @if ($coordinacion)
+            <x-slot:fundae title="FUNDAE{{ $pendFundae->isNotEmpty() ? ' (' . $pendFundae->count() . ')' : '' }}">
+                @include('curso.partials.fundae')
+            </x-slot:fundae>
+            <x-slot:asistencia title="Asistencia">
+                @include('curso.partials.asistencia')
+            </x-slot:asistencia>
+            <x-slot:cierre title="Cierre y diplomas">
+                @include('curso.partials.cierre')
+            </x-slot:cierre>
+            <x-slot:expediente title="Expediente ({{ $coordinacion['progreso'][0] }}/{{ $coordinacion['progreso'][1] }})">
+                @include('curso.partials.expediente')
+            </x-slot:expediente>
         @endif
     </x-interfaz.layout.pestanas>
 </x-interfaz.layout.app>

@@ -126,6 +126,15 @@
         </div>
     </form>
 
+    @if (request('fundae') === 'pendientes')
+        <div class="mb-4 flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span>Cursos con alguna comunicación FUNDAE sin enviar. Entra en el curso → pestaña FUNDAE.</span>
+            <a href="{{ route('curso.crearTablaCurso') }}" class="font-semibold underline">Ver todos</a>
+        </div>
+    @else
+        <p class="mb-2 text-right text-sm"><a href="{{ route('curso.crearTablaCurso', ['fundae' => 'pendientes']) }}" class="font-semibold text-marca-800 hover:underline">Ver solo los que tienen comunicaciones FUNDAE pendientes</a></p>
+    @endif
+
     <div id="listado-cursos">
         <x-interfaz.panel.tarjeta titulo="Listado de cursos">
             @include('curso.tabla')

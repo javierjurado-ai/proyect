@@ -68,6 +68,8 @@
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-interfaz.panel.metrica titulo="Crédito asignado" :valor="$euros($resumen['total'])" :detalle="$filas->count() . ' ' . ($filas->count() === 1 ? 'empresa' : 'empresas') . ' con crédito'" />
         <x-interfaz.panel.metrica titulo="Consumido" :valor="$euros($resumen['consumido'])" />
+        <x-interfaz.panel.metrica titulo="Disponible" :valor="$euros($resumen['disponible'])"
+            :detalle="'Libre estimado ' . $euros($resumen['estimado']) . ($diasParaCaducar !== null ? ' · caduca el 31/12' : '')" :tono="$diasParaCaducar !== null ? 'aviso' : 'normal'" />
         <x-interfaz.panel.metrica titulo="Disponible" :valor="$euros($resumen['disponible'])" :detalle="$diasParaCaducar !== null ? 'caduca el 31/12' : null" :tono="$diasParaCaducar !== null ? 'aviso' : 'normal'" />
 
         <div class="rounded-xl border border-stone-200 bg-white p-5">
@@ -83,6 +85,10 @@
 
     {{-- Crédito por empresa --}}
     <x-interfaz.panel.tarjeta titulo="Crédito por empresa" class="mb-6">
+        <p class="-mt-2 mb-4 text-sm text-slate-500">Ordenadas por crédito libre estimado (disponible menos presupuestos aceptados aún sin curso): las de arriba son las que más pueden aprovechar.</p>
+
+        <x-tabla.tabla vacio="No hay créditos registrados en {{ $anio }}."
+            :columnas="['Empresa', ['Trab.', 'right'], ['Crédito', 'right'], ['Consumido', 'right'], ['Disponible', 'right'], ['Comprometido', 'right'], ['Libre estimado', 'right'], 'Uso', 'Estado', ['Acciones', 'center']]">
         <p class="-mt-2 mb-4 text-sm text-slate-500">Ordenadas por crédito disponible: las de arriba son las que más
             pueden aprovechar.</p>
 
@@ -117,6 +123,8 @@
                         class="whitespace-nowrap px-4 py-3 text-right font-semibold {{ $f->disponible > 0 ? 'text-emerald-700' : 'text-slate-500' }}">
                         {{ $euros($f->disponible) }}
                     </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600">{{ $f->comprometido > 0 ? $euros($f->comprometido) : '—' }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right font-bold {{ $f->estimado > 0 ? 'text-emerald-700' : 'text-slate-500' }}">{{ $euros($f->estimado) }}</td>
                     <td class="w-44 px-4 py-3">
                         <div class="flex items-center gap-2">
                             <div class="h-2 flex-1 overflow-hidden rounded-full bg-stone-200" role="img"
@@ -132,6 +140,9 @@
                     </td>
                     <td class="whitespace-nowrap px-4 py-3 text-center">
                         <div class="inline-flex items-center gap-2">
+                            @if ($f->estimado > 0)
+                                <a href="{{ route('presupuesto.create', ['empresa_id' => $f->credito->empresa_id]) }}"
+                                   class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-marca-950 hover:bg-stone-50">
                             @if ($puedePresupuestar && $f->disponible > 0)
                                 <a href="{{ route('presupuesto.create') }}"
                                     class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-marca-950 hover:bg-stone-50">
