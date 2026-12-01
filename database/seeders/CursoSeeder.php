@@ -136,12 +136,12 @@ class CursoSeeder extends Seeder
             $presupuestoId = null;
             if (! empty($c['presupuesto'])) {
                 $presupuestoId = $this->insertar('presupuesto', [
-                    'numero_alumnos'      => array_sum($c['empresas']),
-                    'nombre_formacion'    => mb_substr($formacion[0], 0, 45),
-                    'horas_totales'       => (float) $hp + (float) $ht,
-                    'ubicacion_formacion' => $this->ubicacion($c),
-                    'importe_bonificado'  => round(array_sum(array_map(fn ($k) => $k['directos'] + $k['indirectos'] + $k['organizacion'], $costes)), 2),
-                    'fecha_bonificado'    => $inicio->copy()->subDays(20)->toDateString(),
+                    'numero_alumnos'     => array_sum($c['empresas']),
+                    'formacion_id'       => $this->idDe('formacion', ['codigo_accion' => $c['accion']]),
+                    'horas_totales'      => (float) $hp + (float) $ht,
+                    'importe_bonificado' => round(array_sum(array_map(fn ($k) => $k['directos'] + $k['indirectos'] + $k['organizacion'], $costes)), 2),
+                    'fecha_bonificado'   => $inicio->copy()->subDays(20)->toDateString(),
+                    'estado_presupuesto' => 'ACEPTADO',
                 ]);
             }
 
@@ -252,13 +252,21 @@ class CursoSeeder extends Seeder
 
         // Presupuestos enviados que todavía no tienen curso
         DB::table('presupuesto')->insert([
-            ['numero_alumnos' => 12, 'nombre_formacion' => 'Ciberseguridad para usuarios', 'horas_totales' => 16,
-                'ubicacion_formacion' => 'Teleformación (campus virtual)', 'importe_bonificado' => 1440.00,
-                'fecha_bonificado' => $this->fecha(15)],
-            ['numero_alumnos' => 8, 'nombre_formacion' => 'Liderazgo y gestión de equipos', 'horas_totales' => 20,
-                'ubicacion_formacion' => 'Madrid - Aula Activa Sede Madrid', 'importe_bonificado' => 2080.00,
-                'fecha_bonificado' => $this->fecha(40)],
+            ['numero_alumnos' => 12, 'formacion_id' => $this->idDe('formacion', ['codigo_accion' => 1009]), 'horas_totales' => 16,
+                'importe_bonificado' => 1440.00, 'fecha_bonificado' => $this->fecha(15), 'estado_presupuesto' => 'ENVIADO'],
+            ['numero_alumnos' => 8, 'formacion_id' => $this->idDe('formacion', ['codigo_accion' => 1014]), 'horas_totales' => 20,
+                'importe_bonificado' => 2080.00, 'fecha_bonificado' => $this->fecha(40), 'estado_presupuesto' => 'PENDIENTE'],
         ]);
+
+        // Personas que llevan cada presupuesto: el comercial todos; el coordinador, además, los que ya tienen curso
+        $comercial = $this->personaId(PersonaSeeder::PERSONAL['comercial'][5]);
+        foreach (DB::table('presupuesto')->pluck('id') as $presupuestoId) {
+            DB::table('presupuesto_persona')->insert(['presupuesto_id' => $presupuestoId, 'persona_id' => $comercial]);
+
+            if (DB::table('curso')->where('presupuesto_id', $presupuestoId)->exists()) {
+                DB::table('presupuesto_persona')->insert(['presupuesto_id' => $presupuestoId, 'persona_id' => $coordinador]);
+            }
+        }
     }
 
     /** Coste bonificable de una empresa en un curso. */
@@ -272,16 +280,6 @@ class CursoSeeder extends Seeder
             'organizacion' => round($total * 0.15, 2),
             'salariales'   => round($alumnos * $hp * self::COSTE_SALARIAL_HORA, 2),
         ];
-    }
-
-    private function ubicacion(array $c): string
-    {
-        if (! $c['centro']) {
-            return $c['modalidad'] === 'TELEFORMACION' ? 'Teleformación (campus virtual)' : $c['aula'];
-        }
-        $centro = CentroSeeder::CENTROS[$c['centro']];
-
-        return $centro['municipio'] . ' - ' . $centro['nombre'];
     }
 
     private function matricular(int $cursoId, int $empresaId, string $clave, int $cuantos, int $indiceCurso, bool $terminado): void

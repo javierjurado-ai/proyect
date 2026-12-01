@@ -67,6 +67,7 @@
         <x-interfaz.layout.menu-seccion titulo="Gestión">
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="logistica.index" :contador="$contadores['logistica'] ?? null">Logística</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.index">Empresas</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="presupuesto.index" :contador="$contadores['presupuestos'] ?? null">Presupuestos</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.index">Créditos</x-interfaz.layout.menu-enlace>
         </x-interfaz.layout.menu-seccion>
     </nav>

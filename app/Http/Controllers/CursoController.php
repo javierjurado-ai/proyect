@@ -14,9 +14,11 @@ use App\Models\Enums\Categoria;
 use App\Models\Enums\CategoriaProfesional;
 use App\Models\Enums\EstadoAula;
 use App\Models\Enums\EstadoLogistica;
+use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelEstudio;
+use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoContrato;
 use App\Models\Enums\TipoRol;
 use App\Models\Enums\Turno;
@@ -25,6 +27,8 @@ use App\Models\Formacion;
 use App\Models\Persona;
 use App\Models\PeticionesLogistica;
 use App\Models\PeticionProducto;
+use App\Models\Presupuesto;
+use App\Models\PresupuestoPersona;
 use App\Models\Rol;
 use App\Services\CalendarioCursoService;
 use Illuminate\Database\QueryException;
@@ -62,18 +66,35 @@ class CursoController extends Controller
         $codigoGrupo     = trim((string) $request->query('codigo_grupo', ''));
 
         // Consulta principal de cursos con filtros independientes (actualizada a la relación directa con empresa)
-        $cursos = Curso::query()
-            ->with(['formacion', 'empresa'])
-            ->when($fInicio !== '', fn($q) => $q->where('fecha_inicio', 'like', "%{$fInicio}%"))
-            ->when($fFin !== '', fn($q) => $q->where('fecha_fin', 'like', "%{$fFin}%"))
+        if ($rol == TipoRol::Coordinador->value) {
+            $cursos = Curso::query()
+                ->with(['formacion', 'empresa'])
+                ->whereIn('id', CursoContacto::where('persona_id', $personaId)->select('curso_id'))
+                 ->when($fInicio, fn ($q) => $q->whereDate('fecha_fin', '>=', $fInicio))
+            ->when($fFin,    fn ($q) => $q->whereDate('fecha_inicio', '<=', $fFin))
             ->when($formacionNombre !== '', fn($q) => $q->whereHas('formacion', fn($sub) => $sub->where('nombre', 'like', "%{$formacionNombre}%")))
             ->when($empresaCliente !== '', fn($q) => $q->whereHas('empresa', fn($sub) => $sub->where('nombre', 'like', "%{$empresaCliente}%")))
             ->when($modalidad !== '', fn($q) => $q->where('modalidad', $modalidad))
             ->when($codigoAccion !== '', fn($q) => $q->where('codigo_accion', 'like', "%{$codigoAccion}%"))
             ->when($codigoGrupo !== '', fn($q) => $q->where('codigo_grupo', 'like', "%{$codigoGrupo}%"))
-            ->orderByDesc('fecha_inicio')
+            ->orderBy('fecha_inicio', 'asc')
             ->paginate(15)
             ->withQueryString();
+        } else {
+            $cursos = Curso::query()
+            ->with(['formacion', 'empresa'])
+            ->when($fInicio, fn ($q) => $q->whereDate('fecha_fin', '>=', $fInicio))
+            ->when($fFin,    fn ($q) => $q->whereDate('fecha_inicio', '<=', $fFin))
+            ->when($formacionNombre !== '', fn($q) => $q->whereHas('formacion', fn($sub) => $sub->where('nombre', 'like', "%{$formacionNombre}%")))
+            ->when($empresaCliente !== '', fn($q) => $q->whereHas('empresa', fn($sub) => $sub->where('nombre', 'like', "%{$empresaCliente}%")))
+            ->when($modalidad !== '', fn($q) => $q->where('modalidad', $modalidad))
+            ->when($codigoAccion !== '', fn($q) => $q->where('codigo_accion', 'like', "%{$codigoAccion}%"))
+            ->when($codigoGrupo !== '', fn($q) => $q->where('codigo_grupo', 'like', "%{$codigoGrupo}%"))
+            ->orderBy('fecha_inicio', 'asc')
+            ->paginate(15)
+            ->withQueryString();
+        }
+
 
         // Opciones para los datalists y selects (obteniendo empresas que tienen cursos asociados)
         $formacionesFiltro = Formacion::whereHas('cursos')->orderBy('nombre')->pluck('nombre');
@@ -83,12 +104,24 @@ class CursoController extends Controller
         $gruposFiltro      = Curso::whereNotNull('codigo_grupo')->distinct()->pluck('codigo_grupo', 'codigo_grupo');
 
         return view('curso.index', compact(
-            'cursos', 'rol', 'nombre',
-            'fInicio', 'fFin', 'formacionNombre', 'empresaCliente', 'modalidad', 'codigoAccion', 'codigoGrupo',
-            'formacionesFiltro', 'empresasFiltro', 'modalidadesFiltro', 'accionesFiltro', 'gruposFiltro'
+            'cursos',
+            'rol',
+            'nombre',
+            'fInicio',
+            'fFin',
+            'formacionNombre',
+            'empresaCliente',
+            'modalidad',
+            'codigoAccion',
+            'codigoGrupo',
+            'formacionesFiltro',
+            'empresasFiltro',
+            'modalidadesFiltro',
+            'accionesFiltro',
+            'gruposFiltro'
         ));
     }
-    
+
     public function visualizarCurso(Request $request, Curso $curso)
     {
         ['rol' => $rol, 'nombre' => $nombre] = $this->datosUsuario();
@@ -199,13 +232,7 @@ class CursoController extends Controller
         return response()->json($persona->roles()->get(), 201);
     }
 
-    public function agregarRolAlumno($id)
-    {
-        $persona = Persona::findOrFail($id);
-        $persona->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Alumno)]);
 
-        return response()->json($persona->roles()->get(), 201);
-    }
 
     /////////////////////Alumnos y docentes del curso///////////////////////////
     // Antes tenían curso_id = 3 fijo y solo enviaban curso_id/persona_id;
@@ -372,7 +399,7 @@ class CursoController extends Controller
     public function crearFormulario()
     {
         // Añadimos las aulas disponibles ordenadas por nombre
-        $aulas = \App\Models\Aula::select('id', 'centro_id', 'nombre_aula')->orderBy('nombre_aula')->get();
+        $aulas = Aula::select('id', 'centro_id', 'nombre_aula')->orderBy('nombre_aula')->get();
 
         return view('curso.formulario', array_merge(
             $this->datosDesplegables(),
@@ -667,7 +694,7 @@ class CursoController extends Controller
         ]);
 
         return redirect()
-            ->route('curso.mostrar', $curso)
+            ->route('curso.visualizar', $curso)
             ->with('ok', 'Productos enviados correctamente.');
     }
     // Actualiza el aula en la base de datos
@@ -886,10 +913,10 @@ class CursoController extends Controller
         $hora = 'required|date_format:H:i,H:i:s';
 
         return [
+            'presupuesto_id'            => 'nullable|integer|exists:presupuesto,id',
             'formacion_id'            => 'nullable|integer|exists:formacion,id',
             'codigo_accion'           => 'required|string|max:45',
             'codigo_grupo'            => ['required', 'string', 'max:45', $grupoUnico],
-            'empresa_formadora'       => 'required|string|max:50',
             'fecha_inicio'            => 'required|date',
             'fecha_fin'               => 'required|date|after_or_equal:fecha_inicio',
             'hora_inicio'             => $hora,
@@ -905,8 +932,8 @@ class CursoController extends Controller
             'horas_teleformacion'     => 'nullable|numeric|min:0|max:9999.99|required_if:modalidad,TELEFORMACION,MIXTA',
             'nivel_formacion'         => 'nullable|integer|min:0|max:3',  // niveles 0 a 3
             'peticiones_logistica_id' => 'nullable|integer|exists:peticiones_logistica,id',
-            'centro_id'               => 'nullable|integer|exists:centro,id',
-            'presupuesto_id'          => 'nullable|integer|exists:presupuesto,id',
+            'empresa_id'              => ['required', 'integer', Rule::exists('empresa', 'id')],
+            'centro_id'               => ['required', 'integer', Rule::exists('centro', 'id')->where('empresa_id', $request->input('empresa_id'))],
         ];
     }
 
@@ -984,19 +1011,52 @@ class CursoController extends Controller
     // Datos de los desplegables del formulario de curso
     private function datosDesplegables(): array
     {
-        $formaciones = Formacion::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id');
-        $centros     = Centro::orderBy('nombre')->pluck('nombre', 'id');
+        $personaId = Auth::user()->persona_id;
 
+        $formaciones = Formacion::where('activo', true)
+            ->whereIn('id', Presupuesto::whereIn(
+                'id',
+                PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')
+            )
+                ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->select('presupuesto_id'))
+                ->select('formacion_id'))
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id');
+
+        $empresas = Empresa::where('activo', true)
+            ->conRol(RolEmpresa::Formadora)
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id');
+        $centrosEmpresa = Centro::orderBy('nombre')->get(['id', 'nombre', 'empresa_id']);
         $turnos = collect(Turno::cases())->mapWithKeys(
             fn($turno) => [$turno->value => ucfirst(strtolower($turno->value))]
         );
-
+        $presupuestosFormacion = Presupuesto::whereIn(
+            'id',
+            PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')
+        )
+            ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->select('presupuesto_id'))
+            ->whereIn('estado_presupuesto', [
+                EstadoPresupuesto::Aceptado,
+                EstadoPresupuesto::Pagado,
+            ])
+            ->orderByDesc('fecha_bonificado')
+            ->get()
+            ->map(fn($p) => [
+                'id'           => $p->id,
+                'formacion_id' => $p->formacion_id,
+                'texto'        => '#' . $p->id
+                    . ' · ' . $p->numero_alumnos . ' alumnos'
+                    . ' · ' . $p->horas_totales . ' h'
+                    . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €',
+            ])
+            ->all();
         // La modalidad ahora va en el curso (antes estaba en formación)
         $modalidades = collect(Modalidad::cases())->mapWithKeys(
             fn($m) => [$m->value => ucfirst(strtolower($m->value))]
         );
 
-        return compact('formaciones', 'centros', 'turnos', 'modalidades');
+        return compact('formaciones', 'centrosEmpresa', 'presupuestosFormacion', 'turnos', 'modalidades', 'empresas');
     }
 
     // Texto identificativo del curso: "acción/grupo"
@@ -1041,7 +1101,7 @@ class CursoController extends Controller
         $acciones = Curso::whereNotNull('codigo_accion')->distinct()->pluck('codigo_accion', 'codigo_accion');
         $grupos = Curso::whereNotNull('codigo_grupo')->distinct()->pluck('codigo_grupo', 'codigo_grupo');
         $modalidades = Curso::whereNotNull('modalidad')->distinct()->pluck('modalidad', 'modalidad');
-        
+
         // Empresas clientes vinculadas a través de los centros que tienen cursos
         $empresas = Empresa::whereIn(
             'id',

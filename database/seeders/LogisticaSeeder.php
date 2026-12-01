@@ -146,13 +146,19 @@ class LogisticaSeeder extends Seeder
         $this->compraServicio(['empresa_id' => $this->empresaId('ITL')], 'ITL-' . $this->anio(-35) . '-118',
             -35, 'PAGADA', -10, $c4->id, 'Impartición del curso «Manejo seguro de carretillas elevadoras»', 1, 1600.00, 0);
 
-        // ---------------- Tickets de logística ----------------
-        $this->ticket($p5, $this->coordinador, -2, 'Recogida material Valencia',
-            'El curso de primeros auxilios de Valencia terminó hace semanas y todavía no han vuelto el proyector ni los dos portátiles. ¿Programamos la recogida?');
-        $this->ticket($p12, $this->logista, -1, 'Faltan 3 portátiles (RGPD)',
-            'He servido 3 portátiles y los ratones. Los otros 3 portátiles vuelven del curso de Getafe; los envío en cuanto lleguen.');
-        $this->ticket($p11, $this->coordinador, -1, 'Manuales de alérgenos',
-            'La papelería confirma que los manuales de alérgenos llegan mañana a primera hora. Enviadlos con los cuadernos.');
+        // ---------------- Tickets de logística (cada ticket es una conversación) ----------------
+        $this->ticket($p5, 'Recogida material Valencia', [
+            [$this->coordinador, -3, 'El curso de primeros auxilios de Valencia terminó hace semanas y todavía no han vuelto el proyector ni los dos portátiles. ¿Programamos la recogida?'],
+            [$this->logista, -2, 'Lo miro. He escrito a La Huerta para que lo tengan preparado; pido recogida a MRW para esta semana.'],
+            [$this->coordinador, -1, 'Perfecto, gracias. Avísame cuando tengas el número de seguimiento.'],
+        ]);
+        $this->ticket($p12, 'Faltan 3 portátiles (RGPD)', [
+            [$this->logista, -1, 'He servido 3 portátiles y los ratones. Los otros 3 vuelven del curso de Getafe; los envío en cuanto lleguen.'],
+            [$this->coordinador, 0, 'Vale. El curso empieza el jueves, con que lleguen el miércoles es suficiente.'],
+        ]);
+        $this->ticket($p11, 'Manuales de alérgenos', [
+            [$this->coordinador, -1, 'La papelería confirma que los manuales de alérgenos llegan mañana a primera hora. Enviadlos con los cuadernos.'],
+        ]);
     }
 
     /* =====================================================================
@@ -384,16 +390,23 @@ class LogisticaSeeder extends Seeder
             ->get();
     }
 
-    private function ticket(int $peticionId, int $personaId, int $dia, string $titulo, string $mensaje): void
+    /** Ticket de una petición con su conversación: $mensajes = [[persona_id, día, texto], …] */
+    private function ticket(int $peticionId, string $titulo, array $mensajes): void
     {
-        $mensajeId = $this->insertar('peticion_mensajes', [
-            'mensaje' => $mensaje, 'fecha_creada' => $this->fecha($dia), 'hora_creada' => sprintf('10:%02d:00', (10 + $peticionId * 7) % 60),
-            'persona_id' => $personaId,
+        $ticketId = $this->insertar('peticion_ticket', [
+            'peticiones_logistica_id' => $peticionId,
+            'titulo'                  => $titulo,
         ]);
 
-        DB::table('peticion_ticket')->insert([
-            'peticion_mensajes_id' => $mensajeId, 'peticiones_logistica_id' => $peticionId, 'titulo' => $titulo,
-        ]);
+        foreach ($mensajes as $n => [$personaId, $dia, $texto]) {
+            DB::table('peticion_mensajes')->insert([
+                'mensaje'            => $texto,
+                'fecha_creada'       => $this->fecha($dia),
+                'hora_creada'        => sprintf('%02d:%02d:00', 9 + $n * 2, (15 + $peticionId * 7) % 60),
+                'persona_id'         => $personaId,
+                'peticion_ticket_id' => $ticketId,
+            ]);
+        }
     }
 
     /* =====================================================================

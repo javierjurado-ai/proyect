@@ -16,8 +16,8 @@
 
     {{-- Formulario con 7 filtros independientes --}}
     {{-- Formulario compacto en una sola fila --}}
-    <form method="GET" action="{{ route('curso.crearTablaCurso') }}"
-          class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
+    <form id="filtros-cursos" method="GET" action="{{ route('curso.crearTablaCurso') }}"
+      class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
         
         {{-- 1. Fecha Inicio --}}
         <div class="w-36 shrink-0">
@@ -33,30 +33,28 @@
                    class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
 
-        {{-- 3. Nombre Formación (Buscador inteligente con datalist) --}}
+        {{-- 3. Nombre Formación --}}
         <div class="min-w-44 flex-1">
-            <label for="formacion_input" class="mb-1 block text-xs font-medium text-slate-700">Nombre Formación</label>
-            <input id="formacion_input" name="formacion_nombre" list="lista_formaciones" type="search" 
-                   value="{{ $formacionNombre ?? '' }}" placeholder="Escribe o selecciona..."
-                   class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
-            <datalist id="lista_formaciones">
-                @foreach ($formacionesFiltro ?? [] as $nombreForm)
-                    <option value="{{ $nombreForm }}">
-                @endforeach
-            </datalist>
+            <x-formulario.buscador-desplegable
+                name="formacion_nombre"
+                label="Nombre Formación"
+                placeholder="Escribe o selecciona..."
+                texto-todos="-- Todas las formaciones --"
+                :options="$formacionesFiltro ?? []"
+                :value="$formacionNombre ?? ''"
+            />
         </div>
 
-        {{-- 4. Empresa Cliente (Buscador inteligente con datalist) --}}
+        {{-- 4. Empresa Cliente --}}
         <div class="min-w-40 flex-1">
-            <label for="empresa_input" class="mb-1 block text-xs font-medium text-slate-700">Empresa Cliente</label>
-            <input id="empresa_input" name="empresa_cliente" list="lista_empresas" type="search" 
-                   value="{{ $empresaCliente ?? '' }}" placeholder="Escribe o selecciona..."
-                   class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
-            <datalist id="lista_empresas">
-                @foreach ($empresasFiltro ?? [] as $nombreEmp)
-                    <option value="{{ $nombreEmp }}">
-                @endforeach
-            </datalist>
+            <x-formulario.buscador-desplegable
+                name="empresa_cliente"
+                label="Empresa Cliente"
+                placeholder="Escribe o selecciona..."
+                texto-todos="-- Todas las empresas --"
+                :options="$empresasFiltro ?? []"
+                :value="$empresaCliente ?? ''"
+            />
         </div>
 
         {{-- 5. Modalidad --}}
@@ -95,12 +93,64 @@
         </div>
     </form>
 
-    <x-interfaz.panel.tarjeta titulo="Listado de cursos">
-        @include('curso.tabla')
+    <div id="listado-cursos">
+        <x-interfaz.panel.tarjeta titulo="Listado de cursos">
+            @include('curso.tabla')
 
-        @if (method_exists($cursos, 'links'))
-            <div class="mt-4">{{ $cursos->links() }}</div>
-        @endif
-    </x-interfaz.panel.tarjeta>
+            @if (method_exists($cursos, 'links'))
+                <div class="mt-4">{{ $cursos->links() }}</div>
+            @endif
+        </x-interfaz.panel.tarjeta>
+    </div>
+
+    <script>
+        (() => {
+            const form    = document.getElementById('filtros-cursos');
+            const listado = document.getElementById('listado-cursos');
+            let temporizador;
+            let controlador;
+
+            const recargarListado = async () => {
+                // Construye la query solo con los filtros que tienen valor
+                const params = new URLSearchParams(new FormData(form));
+                [...params.keys()].forEach(k => { if (!params.get(k)) params.delete(k); });
+                const url = form.action + (params.toString() ? '?' + params : '');
+
+                // Cancela la petición anterior si el usuario sigue escribiendo
+                controlador?.abort();
+                controlador = new AbortController();
+
+                try {
+                    const respuesta = await fetch(url, { signal: controlador.signal });
+                    const html      = await respuesta.text();
+                    const doc       = new DOMParser().parseFromString(html, 'text/html');
+                    const nuevo     = doc.getElementById('listado-cursos');
+
+                    if (nuevo) {
+                        listado.innerHTML = nuevo.innerHTML;
+                        history.replaceState(null, '', url); // la URL refleja el filtro actual
+                    }
+                } catch (error) {
+                    if (error.name !== 'AbortError') console.error(error);
+                }
+            };
+
+            // Espera 300 ms tras la última tecla antes de buscar
+            const programar = () => {
+                clearTimeout(temporizador);
+                temporizador = setTimeout(recargarListado, 300);
+            };
+
+            form.addEventListener('input', programar);
+            form.addEventListener('change', programar);
+
+            // El botón Buscar sigue funcionando, pero sin recargar la página
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                clearTimeout(temporizador);
+                recargarListado();
+            });
+        })();
+    </script>
 
 </x-interfaz.layout.app>
