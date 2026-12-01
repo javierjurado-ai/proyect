@@ -6,6 +6,10 @@
     $textoSubtitulo = $totalCursos . ' ' . ($totalCursos === 1 ? 'curso' : 'cursos')
         . ' · ' . $filas . ' ' . ($filas === 1 ? 'fila' : 'filas') . ' por clientes'
         . ($hayFiltro ? ' con este filtro' : '');
+    $puedeGestionar = in_array($rol, [
+        \App\Models\Enums\TipoRol::Administrador->value,
+        \App\Models\Enums\TipoRol::Coordinador->value,
+    ], true);
 @endphp
 
 <x-interfaz.layout.app titulo="Cursos" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
