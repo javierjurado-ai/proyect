@@ -24,8 +24,6 @@ class PresupuestoController extends Controller
     {
         $personaId = Auth::user()->persona_id;
 
-
-
         $rol     = Rol::principal($personaId);
         $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
 
@@ -43,23 +41,27 @@ class PresupuestoController extends Controller
             ->filter()
             ->implode(' ');
 
-        if ($rol == TipoRol::Coordinador->value) {
-            $presupuestos = Presupuesto::query()
-                ->with('formacion:id,nombre')
-                ->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id'))
-                ->orderByDesc('fecha_bonificado')
-                ->paginate(15)
-                ->withQueryString();
-        } else {
-            $presupuestos = Presupuesto::query()
-                ->with('formacion:id,nombre')
-                ->orderByDesc('fecha_bonificado')
-                ->paginate(15)
-                ->withQueryString();
-        }
+        $esCoordinador = $rol === TipoRol::Coordinador->value;
+        $esComercial   = $rol === TipoRol::Comercial->value;
 
+        $estadoFiltro = $request->query('estado', $esComercial ? EstadoPresupuesto::Pendiente->value : null);
+        $presupuestos = Presupuesto::query()
+            ->with(['formacion:id,nombre', 'personas:id,nombre,primer_apellido'])
+            // El coordinador solo ve los presupuestos en los que está asignado
+            ->when($esCoordinador, fn($q) => $q->whereIn(
+                'id',
+                PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')
+            ))
+            // Filtro por estado desde la URL (?estado=PENDIENTE); si no es válido, se ignora
+            ->when(
+                EstadoPresupuesto::tryFrom((string) $estadoFiltro),
+                fn($q, $estado) => $q->where('estado_presupuesto', $estado)
+            )
+            ->orderByDesc('fecha_bonificado')
+            ->paginate(15)
+            ->withQueryString();
 
-        return view('presupuesto.index', compact('presupuestos', 'rol', 'nombre'));
+        return view('presupuesto.index', compact('presupuestos', 'rol', 'nombre', 'esComercial', 'esCoordinador'));
     }
 
     // Muestra el formulario de alta
@@ -205,5 +207,52 @@ class PresupuestoController extends Controller
             'importe_bonificado.decimal'      => 'El importe puede tener como máximo 2 decimales.',
             'fecha_bonificado.after_or_equal' => 'La fecha de bonificación no puede ser anterior a hoy.',
         ];
+    }
+
+    private function soloComercial(): void
+    {
+        abort_unless(
+            Rol::principal(Auth::user()->persona_id) === TipoRol::Comercial->value,
+            403
+        );
+    }
+
+    public function aceptar(Presupuesto $presupuesto)
+    {
+        $this->soloComercial();
+
+        if (! $presupuesto->estado_presupuesto?->puedeAceptarse()) {
+            return back()->with('error', 'Solo se pueden aceptar presupuestos pendientes.');
+        }
+
+        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Aceptado]);
+
+        return back()->with('ok', 'Presupuesto aceptado.');
+    }
+
+    public function pagar(Presupuesto $presupuesto)
+    {
+        $this->soloComercial();
+
+        if (! $presupuesto->estado_presupuesto?->puedePagarse()) {
+            return back()->with('error', 'Solo se pueden pagar presupuestos aceptados.');
+        }
+
+        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Pagado]);
+
+        return back()->with('ok', 'Presupuesto marcado como pagado.');
+    }
+
+    public function cancelar(Presupuesto $presupuesto)
+    {
+        $this->soloComercial();
+
+        if (! $presupuesto->estado_presupuesto?->puedeCancelarse()) {
+            return back()->with('error', 'Este presupuesto ya no se puede cancelar.');
+        }
+
+        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Cancelado]);
+
+        return back()->with('ok', 'Presupuesto cancelado.');
     }
 }

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Enums\EstadoPresupuesto;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Presupuesto extends Model
@@ -50,4 +51,8 @@ class Presupuesto extends Model
     {
         return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
     }
+    public function personas(): BelongsToMany
+{
+    return $this->belongsToMany(Persona::class, 'presupuesto_persona', 'presupuesto_id', 'persona_id');
+}
 }
