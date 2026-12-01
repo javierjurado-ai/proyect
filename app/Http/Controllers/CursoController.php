@@ -43,7 +43,7 @@ class CursoController extends Controller
     {
         $personaId = Auth::user()->persona_id;
 
-        $rol     = Rol::principal($personaId);
+        $rol = Rol::principal($personaId);
         $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
 
         if (! $rol || ! $persona) {
@@ -51,22 +51,30 @@ class CursoController extends Controller
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('login')->withErrors(['usuario' => 'No tienes acceso a la página.']);
+            return redirect()->route('login')->withErrors([
+                'usuario' => 'No tienes acceso a la página.',
+            ]);
         }
 
-        $nombre = collect([$persona->nombre, $persona->primer_apellido, $persona->segundo_apellido])->filter()->implode(' ');
+        $nombre = collect([
+            $persona->nombre,
+            $persona->primer_apellido,
+            $persona->segundo_apellido,
+        ])->filter()->implode(' ');
 
-        // Capturamos cada filtro individualmente
-        $fInicio         = trim((string) $request->query('fecha_inicio', ''));
-        $fFin            = trim((string) $request->query('fecha_fin', ''));
+        // Filtros de búsqueda
+        $fInicio = trim((string) $request->query('fecha_inicio', ''));
+        $fFin = trim((string) $request->query('fecha_fin', ''));
         $formacionNombre = trim((string) $request->query('formacion_nombre', ''));
-        $empresaCliente  = trim((string) $request->query('empresa_cliente', ''));
-        $modalidad       = $request->query('modalidad', '');
-        $codigoAccion    = trim((string) $request->query('codigo_accion', ''));
-        $codigoGrupo     = trim((string) $request->query('codigo_grupo', ''));
+        $empresaFormadora = trim((string) $request->query('empresa_formadora', ''));
+        $estadoCurso = EstadoCurso::tryFrom((string) $request->query('estado_curso', ''))?->value ?? '';
+        $empresaCliente = trim((string) $request->query('empresa_cliente', ''));
+        $modalidad = $request->query('modalidad', '');
+        $codigoAccion = trim((string) $request->query('codigo_accion', ''));
+        $codigoGrupo = trim((string) $request->query('codigo_grupo', ''));
 
-        // Consulta principal de cursos con filtros independientes (actualizada a la relación directa con empresa)
-<<<<<<< HEAD
+        // Una fila por combinación de curso y empresa cliente.
+        // Así, varios alumnos de la misma empresa cuentan como una sola pareja.
         if ($rol == TipoRol::Coordinador->value) {
             $cursos = Curso::query()
                 ->with(['formacion', 'empresa'])
@@ -96,54 +104,89 @@ class CursoController extends Controller
             ->when($request->query('fundae') === 'pendientes', fn ($q) => $q->whereHas('comunicacionesFundae', fn ($c) => $c->whereNull('fecha_envio')))
             ->with(['comunicacionesFundae' => fn ($c) => $c->whereNull('fecha_envio')])
             ->orderBy('fecha_inicio', 'asc')
-=======
-                // Parejas únicas curso + empresa cliente (los 40 alumnos de una empresa cuentan como una)
         $parejas = DB::table('curso_alumno')
             ->select('curso_id', 'empresa_id')
             ->whereNotNull('empresa_id')
             ->distinct();
 
-       // Base común: joins y filtros (sirve para listar y para contar cursos)
+        // Consulta base compartida por el listado y el contador.
         $base = Curso::query()
             ->leftJoinSub($parejas, 'ca', 'ca.curso_id', '=', 'curso.id')
             ->leftJoin('empresa as ec', 'ec.id', '=', 'ca.empresa_id')
-            ->when($rol == TipoRol::Coordinador->value, fn ($q) => $q->whereIn(
-                'curso.id',
-                CursoContacto::where('persona_id', $personaId)->select('curso_id')
-            ))
+            ->when(
+                $rol == TipoRol::Coordinador->value,
+                fn ($q) => $q->whereIn(
+                    'curso.id',
+                    CursoContacto::where('persona_id', $personaId)->select('curso_id')
+                )
+            )
             ->when($fInicio !== '', fn ($q) => $q->whereDate('curso.fecha_fin', '>=', $fInicio))
             ->when($fFin !== '', fn ($q) => $q->whereDate('curso.fecha_inicio', '<=', $fFin))
-            ->when($formacionNombre !== '', fn ($q) => $q->whereHas('formacion', fn ($s) => $s->where('nombre', 'like', "%{$formacionNombre}%")))
-            ->when($empresaFormadora !== '', fn ($q) => $q->whereHas('empresa', fn ($s) => $s->where('nombre', 'like', "%{$empresaFormadora}%")))
+            ->when(
+                $formacionNombre !== '',
+                fn ($q) => $q->whereHas('formacion', fn ($s) => $s->where('nombre', 'like', "%{$formacionNombre}%"))
+            )
+            ->when(
+                $empresaFormadora !== '',
+                fn ($q) => $q->whereHas('empresa', fn ($s) => $s->where('nombre', 'like', "%{$empresaFormadora}%"))
+            )
             ->when($empresaCliente !== '', fn ($q) => $q->where('ec.nombre', 'like', "%{$empresaCliente}%"))
             ->when($modalidad !== '', fn ($q) => $q->where('curso.modalidad', $modalidad))
             ->when($codigoAccion !== '', fn ($q) => $q->where('curso.codigo_accion', 'like', "%{$codigoAccion}%"))
             ->when($codigoGrupo !== '', fn ($q) => $q->where('curso.codigo_grupo', 'like', "%{$codigoGrupo}%"))
-            ->when($estadoCurso !== '', fn ($q) => $q->where('curso.estado_curso', $estadoCurso));
+            ->when($estadoCurso !== '', fn ($q) => $q->where('curso.estado_curso', $estadoCurso))
+            ->when(
+                $request->query('fundae') === 'pendientes',
+                fn ($q) => $q->whereHas('comunicacionesFundae', fn ($c) => $c->whereNull('fecha_envio'))
+            );
 
-        // Cursos distintos con los mismos filtros (para el subtítulo)
+        // Número de cursos distintos que cumplen los filtros.
         $totalCursos = (clone $base)->distinct()->count('curso.id');
 
-        // Listado: una fila por curso + empresa cliente
+        // Listado: una fila por curso y empresa cliente.
         $cursos = (clone $base)
             ->select('curso.*', 'ec.id as cliente_id', 'ec.nombre as cliente_nombre')
             ->withCount(array_keys(Curso::RELACIONES_BLOQUEANTES))
             ->with(['formacion', 'empresa'])
+            ->with(['comunicacionesFundae' => fn ($q) => $q->whereNull('fecha_envio')])
             ->orderBy('curso.fecha_inicio', 'asc')
             ->orderBy('curso.id')
             ->orderBy('ec.nombre')
->>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
+             parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
             ->paginate(15)
             ->withQueryString();
         }
 
+        // Opciones para los filtros.
+        $empresasFiltro = Empresa::whereHas('cursos')
+            ->orderBy('nombre')
+            ->pluck('nombre');
 
-        // Opciones para los datalists y selects (obteniendo empresas que tienen cursos asociados)
-        $formacionesFiltro = Formacion::whereHas('cursos')->orderBy('nombre')->pluck('nombre');
-        $empresasFiltro    = Empresa::whereHas('cursos')->orderBy('nombre')->pluck('nombre');
-        $modalidadesFiltro = collect(Modalidad::cases())->mapWithKeys(fn($m) => [$m->value => ucfirst(strtolower($m->value))]);
-        $accionesFiltro    = Curso::whereNotNull('codigo_accion')->distinct()->pluck('codigo_accion', 'codigo_accion');
-        $gruposFiltro      = Curso::whereNotNull('codigo_grupo')->distinct()->pluck('codigo_grupo', 'codigo_grupo');
+        $clientesFiltro = Empresa::whereIn(
+            'id',
+            DB::table('curso_alumno')->whereNotNull('empresa_id')->select('empresa_id')
+        )
+            ->orderBy('nombre')
+            ->pluck('nombre');
+
+        $estadosFiltro = EstadoCurso::opciones();
+
+        $formacionesFiltro = Formacion::whereHas('cursos')
+            ->orderBy('nombre')
+            ->pluck('nombre');
+
+        $modalidadesFiltro = collect(Modalidad::cases())
+            ->mapWithKeys(fn ($m) => [$m->value => ucfirst(strtolower($m->value))]);
+
+        $accionesFiltro = Curso::whereNotNull('codigo_accion')
+            ->distinct()
+            ->pluck('codigo_accion', 'codigo_accion');
+
+        $gruposFiltro = Curso::whereNotNull('codigo_grupo')
+            ->distinct()
+            ->pluck('codigo_grupo', 'codigo_grupo');
+
+        $puedeGestionar = in_array($rol, ['Administrador', 'Coordinador'], true);
 
         return view('curso.index', compact(
             'cursos',

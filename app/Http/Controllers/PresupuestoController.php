@@ -2,14 +2,10 @@
 
 namespace App\Http\Controllers;
 
-<<<<<<< HEAD
 use App\Http\Controllers\Concerns\DatosUsuario;
 use App\Models\Empresa;
 use App\Models\EmpresaContacto;
-=======
-use App\Models\CreditoFormativo;
-use App\Models\Empresa;
->>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
+
 use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\TipoRol;
 use App\Models\Formacion;
@@ -75,18 +71,8 @@ class PresupuestoController extends Controller
     // Muestra el formulario de alta
     public function create()
     {
-<<<<<<< HEAD
         return view('presupuesto.formulario', $this->datosFormulario(null, $request->integer('empresa_id') ?: null));
-=======
-        $formaciones      = Formacion::orderBy('nombre')->pluck('nombre', 'id');
-        $empresas         = Empresa::clientes()
-            ->where('activo', true)
-            ->orderBy('nombre')
-            ->pluck('nombre', 'id');
-        $horasFormaciones = Formacion::pluck('horas_totales', 'id');
 
-        return view('presupuesto.formulario', compact('formaciones', 'horasFormaciones', 'empresas'));
->>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
@@ -150,6 +136,137 @@ class PresupuestoController extends Controller
     }
 
     /* =========================================================
+     *  ESTADOS (comercial y administrador)
+     * ========================================================= */
+
+    public function enviar(Presupuesto $presupuesto)
+    {
+        $this->soloComercial();
+        if (! $presupuesto->estado_presupuesto?->puedeEnviarse()) {
+            return back()->with('error', 'Solo se marca como enviado un presupuesto sin enviar.');
+        }
+        if (! $presupuesto->empresa_id) {
+            return back()->with('error', 'Indica antes a qué empresa va el presupuesto.');
+        }
+
+        $presupuesto->update([
+            'estado_presupuesto' => EstadoPresupuesto::Enviado,
+            'fecha_envio'        => today(),
+            'validez_hasta'      => $presupuesto->validez_hasta ?? today()->addDays((int) config('fundae.validez_dias')),
+        ]);
+
+        return back()->with('ok', 'Presupuesto marcado como enviado.');
+    }
+
+    public function aceptar(Presupuesto $presupuesto)
+    {
+        $this->soloComercial();
+
+        if (! $presupuesto->estado_presupuesto?->puedeAceptarse()) {
+            return back()->with('error', 'Solo se pueden aceptar presupuestos sin enviar o enviados.');
+        }
+
+        DB::transaction(function () use ($presupuesto) {
+            $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Aceptado, 'fecha_respuesta' => today()]);
+            // Un posible cliente que acepta pasa a cliente
+            if ($presupuesto->empresa && $presupuesto->empresa->estado_comercial?->value === 'POTENCIAL') {
+                $presupuesto->empresa->update(['estado_comercial' => 'CLIENTE']);
+            }
+        });
+
+        return back()->with('ok', 'Presupuesto aceptado. El coordinador asignado ya puede crear el curso desde él.');
+    }
+
+    public function rechazar(Request $request, Presupuesto $presupuesto)
+    {
+        $this->soloComercial();
+        $datos = $request->validate(['motivo_rechazo' => 'nullable|string|max:200']);
+
+        if (! $presupuesto->estado_presupuesto?->puedeRechazarse()) {
+            return back()->with('error', 'Solo se pueden rechazar presupuestos abiertos.');
+        }
+
+        $presupuesto->update([
+            'estado_presupuesto' => EstadoPresupuesto::Rechazado,
+            'fecha_respuesta'    => today(),
+            'motivo_rechazo'     => $datos['motivo_rechazo'] ?? null,
+        ]);
+
+        return back()->with('ok', 'Presupuesto marcado como rechazado.');
+    }
+
+    public function pagar(Presupuesto $presupuesto)
+    {
+        $this->soloComercial();
+
+        if (! $presupuesto->estado_presupuesto?->puedePagarse()) {
+            return back()->with('error', 'Solo se pueden pagar presupuestos aceptados.');
+        }
+
+        if (! $presupuesto->empresa_id) {
+            return back()->with('error', 'El presupuesto no tiene empresa asignada.');
+        }
+
+        // Año del crédito: el de la fecha de bonificación, o el actual si no tiene.
+        $anio = $presupuesto->fecha_bonificado?->year ?? now()->year;
+        $importe = (float) $presupuesto->importe_bonificado;
+
+        $error = DB::transaction(function () use ($presupuesto, $anio, $importe) {
+            // Bloquea el presupuesto para evitar que se pague dos veces a la vez.
+            $presupuestoBloqueado = Presupuesto::lockForUpdate()->findOrFail($presupuesto->id);
+
+            if (! $presupuestoBloqueado->estado_presupuesto?->puedePagarse()) {
+                return 'Este presupuesto ya no se puede pagar.';
+            }
+
+            // Crédito de la empresa para ese año, bloqueado mientras se actualiza.
+            $credito = CreditoFormativo::where('empresa_id', $presupuestoBloqueado->empresa_id)
+                ->where('año', $anio)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $credito) {
+                return "La empresa no tiene crédito formativo registrado para {$anio}.";
+            }
+
+            $disponible = (float) $credito->importe_total - (float) $credito->importe_consumido;
+
+            if ($importe > $disponible) {
+                return 'Crédito insuficiente: quedan ' . number_format($disponible, 2, ',', '.') . ' € disponibles.';
+            }
+
+            $credito->increment('importe_consumido', $importe);
+            $presupuestoBloqueado->update([
+                'estado_presupuesto' => EstadoPresupuesto::Pagado,
+            ]);
+
+            return null;
+        });
+
+        if ($error !== null) {
+            return back()->with('error', $error);
+        }
+
+        return back()->with('ok', 'Presupuesto pagado y descontado del crédito de la empresa.');
+    }
+
+    public function cancelar(Presupuesto $presupuesto)
+    {
+        $this->soloComercial();
+
+        if (! $presupuesto->estado_presupuesto?->puedeCancelarse()) {
+            return back()->with('error', 'Este presupuesto ya no se puede cancelar.');
+        }
+        if ($presupuesto->cursos()->exists()) {
+            return back()->with('error', 'Ya hay un curso creado desde este presupuesto.');
+        }
+
+        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Cancelado]);
+
+        return back()->with('ok', 'Presupuesto cancelado.');
+    }
+
+    /* =========================================================
      *  API (JSON)
      * ========================================================= */
 
@@ -199,11 +316,8 @@ class PresupuestoController extends Controller
     private function reglas(bool $creando = true): array
     {
         return [
-<<<<<<< HEAD
+            'empresa_id'         => ['required', 'integer', 'exists:empresa,id'],
             'empresa_id'         => ['nullable', 'integer', 'exists:empresa,id'],
-=======
-            'empresa_id'       => ['required', 'integer', 'exists:empresa,id'],
->>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
             'formacion_id'       => ['required', 'integer', 'exists:formacion,id'],
             'horas_totales'      => ['required', 'numeric', 'min:1'],   // double en la BD
             'numero_alumnos'     => ['required', 'integer', 'min:1'],
@@ -240,23 +354,13 @@ class PresupuestoController extends Controller
 
     public function aceptar(Presupuesto $presupuesto)
     {
-        $this->soloComercial();
+        PresupuestoPersona::firstOrCreate(['presupuesto_id' => $presupuesto->id, 'persona_id' => Auth::user()->persona_id]);
 
-        if (! $presupuesto->estado_presupuesto?->puedeAceptarse()) {
-            return back()->with('error', 'Solo se pueden aceptar presupuestos pendientes.');
-        }
-
-        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Aceptado]);
-
-        return back()->with('ok', 'Presupuesto aceptado.');
-    }
-
-    public function pagar(Presupuesto $presupuesto)
-    {
-        $this->soloComercial();
-
-        if (! $presupuesto->estado_presupuesto?->puedePagarse()) {
-            return back()->with('error', 'Solo se pueden pagar presupuestos aceptados.');
+        $coordinadores = $this->coordinadores()->keys();
+        PresupuestoPersona::where('presupuesto_id', $presupuesto->id)->whereIn('persona_id', $coordinadores)
+            ->where('persona_id', '!=', Auth::user()->persona_id)->when($coordinador, fn ($q) => $q->where('persona_id', '!=', $coordinador))->delete();
+        if ($coordinador) {
+            PresupuestoPersona::firstOrCreate(['presupuesto_id' => $presupuesto->id, 'persona_id' => $coordinador]);
         }
     }
 
