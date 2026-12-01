@@ -1,8 +1,24 @@
 <x-tabla.tabla vacio="Todavía no hay presupuestos guardados."
-    :columnas="['Formación', 'Ubicación', ['Alumnos', 'right'], ['Horas', 'right'], ['Importe bonificado', 'right'], 'Fecha bonificación', ['Acciones', 'center']]">
+    :columnas="[['Acciones', 'center'],'Formación', 'Ubicación', ['Alumnos', 'right'], ['Horas', 'right'], ['Importe bonificado', 'right'], 'Fecha bonificación', 'Estado']">
     @foreach ($presupuestos as $p)
+        @php
+            $estado = $p->estado_presupuesto->value ?? $p->estado_presupuesto;
+            $colorEstado = match (strtoupper((string) $estado)) {
+                'PENDIENTE'               => 'bg-amber-100 text-amber-800',
+                'ACEPTADO', 'APROBADO'    => 'bg-emerald-100 text-emerald-800',
+                'RECHAZADO', 'CANCELADO'  => 'bg-red-100 text-red-800',
+                default                   => 'bg-stone-100 text-slate-700',
+            };
+        @endphp
         <x-tabla.fila>
-            <td class="px-4 py-3 font-medium text-slate-800">{{ $p->nombre_formacion ?? '—' }}</td>
+            {{-- ACCIONES --}}
+            <td class="px-4 py-3 text-center whitespace-nowrap">
+                <div class="inline-flex items-center gap-2">
+                    <x-tabla.boton-editar :href="route('presupuesto.edit', $p->id)" />
+                    <x-tabla.boton-eliminar :action="route('presupuesto.destroy', $p->id)" />
+                </div>
+            </td>
+            <td class="px-4 py-3 font-medium text-slate-800">{{ $p->formacion->nombre ?? '—' }}</td>
             <td class="px-4 py-3 text-slate-700">{{ $p->ubicacion_formacion ?? '—' }}</td>
             <td class="px-4 py-3 text-right text-slate-700">{{ $p->numero_alumnos ?? '—' }}</td>
             <td class="px-4 py-3 text-right text-slate-700">{{ $p->horas_totales ?? '—' }}</td>
@@ -13,13 +29,18 @@
                 {{ $p->fecha_bonificado ? \Illuminate\Support\Carbon::parse($p->fecha_bonificado)->format('d/m/Y') : '—' }}
             </td>
 
-            {{-- ACCIONES --}}
-            <td class="px-4 py-3 text-center whitespace-nowrap">
-                <div class="inline-flex items-center gap-2">
-                    <x-tabla.boton-editar :href="route('presupuesto.edit', $p->id)" />
-                    <x-tabla.boton-eliminar :action="route('presupuesto.destroy', $p->id)" />
-                </div>
+            {{-- ESTADO --}}
+            <td class="px-4 py-3">
+                @if ($estado)
+                    <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $colorEstado }}">
+                        {{ \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::lower(str_replace('_', ' ', $estado))) }}
+                    </span>
+                @else
+                    <span class="text-slate-400">—</span>
+                @endif
             </td>
+
+            
         </x-tabla.fila>
     @endforeach
 </x-tabla.tabla>
