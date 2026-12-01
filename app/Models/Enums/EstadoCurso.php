@@ -1,7 +1,6 @@
 <?php
 namespace App\Models\Enums;
 
-// Estado del curso: cerrado y cancelado se guardan; el resto sale de las fechas
 enum EstadoCurso: string
 {
     case Planificado = 'PLANIFICADO';

@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Enums\EstadoCurso;
+use App\Models\Enums\EstadoProceso;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\Turno;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str; 
+use Illuminate\Support\Str;
 
 class Curso extends Model
 {
@@ -37,8 +39,12 @@ class Curso extends Model
         'presupuesto_id',
         'formacion_id',
         'empresa_id',
+        'estado_curso',
         //eliminar cuando se elimine la columna curso.peticiones_logistica_id
         'peticiones_logistica_id',
+        'cerrado_at',
+        'cancelado_at',
+        'motivo_cancelacion',
     ];
 
     protected $casts = [
@@ -51,6 +57,8 @@ class Curso extends Model
         'nivel_formacion'     => 'integer',
         'cerrado_at'          => 'datetime',
         'cancelado_at'        => 'datetime',
+        // Columna guardada (NO_INICIADO, EN_PROCESO...). El estado calculado es estado()
+        'estado_curso'        => EstadoProceso::class,
     ];
 
     // --- Relaciones "pertenece a" ---
@@ -165,7 +173,6 @@ class Curso extends Model
         'empresas'             => 'empresas del grupo',
     ];
 
-   
 
     // Textos de las relaciones que tienen datos. Usa los withCount si vienen cargados
     public function relacionesActivas(): array
@@ -183,5 +190,51 @@ class Curso extends Model
     public function empresa(): BelongsTo
     {
         return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
+    }
+
+    public function documentos(): HasMany
+    {
+        return $this->hasMany(CursoDocumento::class, 'curso_id', 'id');
+    }
+
+    // Coordinadores del curso (curso_contacto)
+    public function contactos(): HasMany
+    {
+        return $this->hasMany(CursoContacto::class, 'curso_id', 'id');
+    }
+
+    public function estado(): EstadoCurso
+    {
+        $hoy = today();
+
+        return match (true) {
+            $this->cancelado_at !== null                     => EstadoCurso::Cancelado,
+            $this->cerrado_at !== null                       => EstadoCurso::Cerrado,
+            ! $this->fecha_inicio || $this->fecha_inicio->gt($hoy) => EstadoCurso::Planificado,
+            $this->fecha_fin && $this->fecha_fin->lt($hoy)   => EstadoCurso::Terminado,
+            default                                          => EstadoCurso::EnMarcha,
+        };
+    }
+
+    // Filtra por el estado calculado, con la misma lógica que estado().
+    // Las columnas van con "curso." porque el listado hace joins.
+    public function scopeEnEstado($query, EstadoCurso $estado)
+    {
+        $hoy = today()->toDateString();
+        $abierto = fn ($q) => $q->whereNull('curso.cancelado_at')->whereNull('curso.cerrado_at');
+
+        return match ($estado) {
+            EstadoCurso::Cancelado   => $query->whereNotNull('curso.cancelado_at'),
+            EstadoCurso::Cerrado     => $query->whereNull('curso.cancelado_at')->whereNotNull('curso.cerrado_at'),
+            EstadoCurso::Planificado => $query->where($abierto)->where(fn ($q) => $q->whereNull('curso.fecha_inicio')->orWhereDate('curso.fecha_inicio', '>', $hoy)),
+            EstadoCurso::Terminado   => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->whereNotNull('curso.fecha_fin')->whereDate('curso.fecha_fin', '<', $hoy),
+            EstadoCurso::EnMarcha    => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->where(fn ($q) => $q->whereNull('curso.fecha_fin')->orWhereDate('curso.fecha_fin', '>=', $hoy)),
+        };
+    }
+
+    // El coordinador solo trabaja con sus cursos (los que tiene en curso_contacto)
+    public static function esDelCoordinador(int $cursoId, int $personaId): bool
+    {
+        return CursoContacto::where('curso_id', $cursoId)->where('persona_id', $personaId)->exists();
     }
 }

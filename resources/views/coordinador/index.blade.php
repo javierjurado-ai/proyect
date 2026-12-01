@@ -4,7 +4,7 @@
     $boton = 'inline-flex items-center rounded-lg px-4 py-2 text-sm font-semibold';  
 @endphp
 
-<x-interfaz.layout.app titulo="Inicio" :rol="$rol" :usuario="$nombre" :contadores="['fundae' => $fundaePendientes ?: null, 'logistica' => $logisticaPendiente ?: null]">
+<x-interfaz.layout.app titulo="Inicio" :rol="$rol" :usuario="$nombre" :contadores="['logistica' => $logisticaPendiente ?: null]">
 
     <x-interfaz.panel.cabecera :titulo="'Hola, ' . $primerNombre"
         :subtitulo="count($tareas) ? 'Tienes ' . count($tareas) . (count($tareas) === 1 ? ' tarea pendiente' : ' tareas pendientes') : 'No tienes tareas pendientes. ¡Todo al día!'">
@@ -12,11 +12,6 @@
             @if ($ruta('logistica.index'))
                 <a href="{{ $ruta('logistica.index') }}" class="{{ $boton }} border border-stone-300 bg-white text-marca-950 hover:bg-stone-50">
                     + Petición logística
-                </a>
-            @endif
-            @if ($ruta('fundae.index'))
-                <a href="{{ $ruta('fundae.index') }}" class="{{ $boton }} border border-stone-300 bg-white text-marca-950 hover:bg-stone-50">
-                    + Comunicación FUNDAE
                 </a>
             @endif
             <a href="{{ $ruta('curso.crearFormulario') }}" class="{{ $boton }} bg-marca-800 text-white hover:bg-marca-900">
@@ -30,7 +25,7 @@
         <x-interfaz.panel.metrica titulo="Cursos en marcha" :valor="$cursosEnMarcha"
             :detalle="$cursosEstaSemana . ($cursosEstaSemana === 1 ? ' empieza' : ' empiezan') . ' esta semana'" />
 
-        <x-interfaz.panel.metrica titulo="Comunicaciones FUNDAE" :valor="$fundaePendientes"
+        <x-interfaz.panel.metrica titulo="Comunicaciones FUNDAE sin enviar" :valor="$fundaePendientes"
             :detalle="$fundaeUrgentes ? $fundaeUrgentes . ' vencen en 3 días o menos' : 'ninguna urgente'"
             :tono="$fundaeUrgentes ? 'alerta' : 'ok'" />
 
@@ -51,7 +46,7 @@
                 <ul class="flex flex-col gap-2">
                     @foreach ($tareas as $t)
                         <x-interfaz.panel.tarea :etiqueta="$t['etiqueta']" :color="$t['color']" :titulo="$t['titulo']"
-                            :detalle="$t['detalle']" :accion="$t['accion']" :href="$ruta($t['ruta'])" />
+                            :detalle="$t['detalle']" :accion="$t['accion']" :href="$t['url'] ?? $ruta($t['ruta'] ?? '')" />
                     @endforeach
                 </ul>
             @endif
@@ -85,11 +80,11 @@
                     </p>
 
                     @forelse ($dia['cursos'] as $c)
-                        <div class="rounded-md border-l-4 px-3 py-2 {{ $c['tarde'] ? 'border-violet-500 bg-violet-50' : 'border-sky-600 bg-sky-50' }}">
+                        <a href="{{ $c['url'] }}" class="block rounded-md border-l-4 px-3 py-2 hover:brightness-95 {{ $c['tarde'] ? 'border-violet-500 bg-violet-50' : 'border-sky-600 bg-sky-50' }}">
                             <p class="text-xs font-semibold text-slate-600">{{ $c['hora'] }}</p>
                             <p class="text-sm font-semibold text-slate-900">{{ $c['nombre'] }}</p>
                             <p class="text-xs text-slate-500">{{ $c['lugar'] }}</p>
-                        </div>
+                        </a>
                     @empty
                         <p class="text-xs text-slate-500">Sin cursos</p>
                     @endforelse

@@ -1,15 +1,18 @@
 @php
-    $total = method_exists($empresas, 'total') ? $empresas->total() : $empresas->count();
+    $total   = method_exists($empresas, 'total') ? $empresas->total() : $empresas->count();
+    $esAdmin = $rol === \App\Models\Enums\TipoRol::Administrador->value;
 @endphp
 
 <x-interfaz.layout.app titulo="Empresas" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
 
     <x-interfaz.panel.cabecera titulo="Empresas" subtitulo="{{ $total }} registradas">
         <x-slot:acciones>
-            <a href="{{ route('empresa.create') }}"
-               class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                Nueva empresa
-            </a>
+            @if ($esAdmin)
+                <a href="{{ route('empresa.create') }}"
+                   class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
+                    Nueva empresa
+                </a>
+            @endif
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 

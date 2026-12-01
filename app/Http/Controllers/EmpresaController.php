@@ -81,7 +81,44 @@ class EmpresaController extends Controller
         // Crédito del año en curso
         $creditoActual = $empresa->creditosFormativos->firstWhere('año', today()->year);
 
-        return view('empresa.visualizar', compact('empresa', 'alumnos', 'puedeVerAlumnos', 'creditoActual'));
+        // Parte comercial: solo para clientes y para quien vende o administra
+        $esCliente = $empresa->tieneRol(RolEmpresa::Cliente);
+        $verComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL', 'COORDINADOR'], true);
+        $puedeEditarComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL'], true);
+        $comercial = [];
+        if ($verComercial) {
+            $empresa->load(['contactos', 'comercial', 'accionesComerciales' => fn ($q) => $q->with(['persona', 'contacto'])->orderByDesc('fecha')->limit(50)]);
+            $comercial = [
+                'credito'      => app(\App\Services\ComercialService::class)->credito($empresa, today()->year),
+                'presupuestos' => $empresa->presupuestos()->with('formacion:id,nombre')->orderByDesc('id')->limit(30)->get(),
+                'facturacion'  => self::facturacion($empresa->id),
+                'tipos'        => \App\Models\Enums\TipoAccionComercial::opciones(),
+            ];
+        }
+
+        return view('empresa.visualizar', compact('empresa', 'alumnos', 'puedeVerAlumnos', 'creditoActual', 'verComercial', 'puedeEditarComercial', 'comercial'));
+    }
+
+    // [persona_id => nombre] de quienes tienen rol comercial
+    public static function comerciales()
+    {
+        return Persona::whereIn('id', Rol::where('rol', 'COMERCIAL')->join('rol_persona', 'rol_persona.rol_id', '=', 'rol.id')->select('rol_persona.persona_id'))
+            ->orderBy('nombre')->get()->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]);
+    }
+
+    // Facturado (emitido, sin anuladas) y pendiente de cobro de una empresa o de todas: [empresa_id => [facturado, pendiente]]
+    public static function facturacion(?int $empresaId = null)
+    {
+        // Las rectificativas restan (su total es negativo); las rectificadas cuentan por su importe original
+        $cobrado = DB::table('cobro')->selectRaw('factura_id, SUM(importe) c')->groupBy('factura_id');
+        $filas = DB::table('factura')
+            ->leftJoinSub($cobrado, 'cb', 'cb.factura_id', '=', 'factura.id')
+            ->where('factura.estado', '!=', 'BORRADOR')
+            ->when($empresaId, fn ($q) => $q->where('factura.empresa_id', $empresaId))
+            ->selectRaw('factura.empresa_id, SUM(factura.total) facturado, SUM(CASE WHEN factura.estado IN (\'EMITIDA\', \'COBRADA_PARCIAL\') AND factura.total - COALESCE(cb.c, 0) > 0 THEN factura.total - COALESCE(cb.c, 0) ELSE 0 END) pendiente')
+            ->groupBy('factura.empresa_id')->get()->keyBy('empresa_id');
+
+        return $empresaId ? ($filas->get($empresaId) ?? (object) ['facturado' => 0, 'pendiente' => 0]) : $filas;
     }
 
     // Mostrar la vista del formulario de creación web
@@ -89,27 +126,28 @@ class EmpresaController extends Controller
     {
         $rolesDisponibles = RolEmpresa::cases();
         $rolesSeleccionados = [RolEmpresa::Cliente->value]; // Por defecto cliente
-
-<<<<<<< HEAD
         $comerciales = self::comerciales();
 
+        // Solo los tipos de empresa que puede asignar quien está conectado
         $tipos = $this->tiposConTexto($this->rolActual());
 
         return view('empresa.formulario', compact('rolesDisponibles', 'rolesSeleccionados', 'comerciales', 'tipos'));
-=======
-        return view('empresa.formulario', compact('rolesDisponibles', 'rolesSeleccionados','tipos'));
->>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
     }
 
     // Muestra el formulario de edición de la empresa
     public function vistaEditar($id)
     {
         $empresa = Empresa::with('roles')->findOrFail($id);
+        $this->comprobarVisible($empresa);
         $rolesDisponibles = RolEmpresa::cases();
         // Extraemos los valores de los roles que ya tiene asignados la empresa
         $rolesSeleccionados = $empresa->roles->pluck('rol_empresa')->toArray();
 
-        return view('empresa.formulario', compact('empresa', 'rolesDisponibles', 'rolesSeleccionados'));
+        $comerciales = self::comerciales();
+
+        $tipos = $this->tiposConTexto($this->rolActual());
+
+        return view('empresa.formulario', compact('empresa', 'rolesDisponibles', 'rolesSeleccionados', 'comerciales', 'tipos'));
     }
 
     // Actualiza la empresa desde el formulario web
@@ -276,6 +314,9 @@ class EmpresaController extends Controller
             'dias_vencimiento'   => 'sometimes|integer|min:0|max:365',
             'telefono'           => 'nullable|string|max:20',
             'total_trabajadores' => 'nullable|integer|min:0',
+            'sector'             => 'nullable|string|max:80',
+            'estado_comercial'   => ['nullable', Rule::enum(\App\Models\Enums\EstadoComercial::class)],
+            'comercial_id'       => ['nullable', 'integer', Rule::in(self::comerciales()->keys()->all())],
             'activo'             => 'sometimes|boolean',
             'roles'              => [$conTipo ? 'required' : 'sometimes', 'array', 'min:1'],
             // Solo los tipos que puede asignar quien está conectado
