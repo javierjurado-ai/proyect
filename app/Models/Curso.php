@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\Enums\EstadoCurso;
 use Illuminate\Support\Str; 
 
 class Curso extends Model
@@ -172,10 +171,7 @@ class Curso extends Model
         'empresas'             => 'empresas del grupo',
     ];
 
-    public function contactos(): HasMany
-    {
-        return $this->hasMany(CursoContacto::class, 'curso_id', 'id');
-    }
+   
 
     // Textos de las relaciones que tienen datos. Usa los withCount si vienen cargados
     public function relacionesActivas(): array
