@@ -72,11 +72,10 @@ class CursoController extends Controller
             ->whereNotNull('empresa_id')
             ->distinct();
 
-        $cursos = Curso::query()
-            ->joinSub($parejas, 'ca', 'ca.curso_id', '=', 'curso.id')
-            ->join('empresa as ec', 'ec.id', '=', 'ca.empresa_id')
-            ->select('curso.*', 'ec.id as cliente_id', 'ec.nombre as cliente_nombre')
-            ->with(['formacion', 'empresa'])
+       // Base común: joins y filtros (sirve para listar y para contar cursos)
+        $base = Curso::query()
+            ->leftJoinSub($parejas, 'ca', 'ca.curso_id', '=', 'curso.id')
+            ->leftJoin('empresa as ec', 'ec.id', '=', 'ca.empresa_id')
             ->when($rol == TipoRol::Coordinador->value, fn ($q) => $q->whereIn(
                 'curso.id',
                 CursoContacto::where('persona_id', $personaId)->select('curso_id')
@@ -89,7 +88,16 @@ class CursoController extends Controller
             ->when($modalidad !== '', fn ($q) => $q->where('curso.modalidad', $modalidad))
             ->when($codigoAccion !== '', fn ($q) => $q->where('curso.codigo_accion', 'like', "%{$codigoAccion}%"))
             ->when($codigoGrupo !== '', fn ($q) => $q->where('curso.codigo_grupo', 'like', "%{$codigoGrupo}%"))
-            ->when($estadoCurso !== '', fn ($q) => $q->where('curso.estado_curso', $estadoCurso))
+            ->when($estadoCurso !== '', fn ($q) => $q->where('curso.estado_curso', $estadoCurso));
+
+        // Cursos distintos con los mismos filtros (para el subtítulo)
+        $totalCursos = (clone $base)->distinct()->count('curso.id');
+
+        // Listado: una fila por curso + empresa cliente
+        $cursos = (clone $base)
+            ->select('curso.*', 'ec.id as cliente_id', 'ec.nombre as cliente_nombre')
+            ->withCount(array_keys(Curso::RELACIONES_BLOQUEANTES))
+            ->with(['formacion', 'empresa'])
             ->orderBy('curso.fecha_inicio', 'asc')
             ->orderBy('curso.id')
             ->orderBy('ec.nombre')
@@ -128,6 +136,7 @@ class CursoController extends Controller
             'clientesFiltro',
             'modalidadesFiltro',
             'estadosFiltro',
+            'totalCursos',
             'accionesFiltro',
             'gruposFiltro'
         ));
@@ -893,17 +902,28 @@ class CursoController extends Controller
     // Elimina el curso desde la tabla web
     public function eliminarCursoWeb($id)
     {
-        $curso = Curso::findOrFail($id);
+        $curso = Curso::withCount(array_keys(Curso::RELACIONES_BLOQUEANTES))->findOrFail($id);
+        $relaciones = $curso->relacionesActivas();
+
+        if ($relaciones) {
+            return redirect()
+                ->route('curso.crearTablaCurso')
+                ->with('error', 'No se puede eliminar: el curso tiene relaciones activas (' . implode(', ', $relaciones) . ').');
+        }
 
         try {
-            $curso->delete();
+            DB::transaction(function () use ($curso) {
+                $curso->calendario()->delete(); // el calendario se borra junto con el curso
+                $curso->delete();
+            });
+
             return redirect()
                 ->route('curso.crearTablaCurso')
                 ->with('ok', 'Curso eliminado correctamente.');
         } catch (QueryException $e) {
             return redirect()
                 ->route('curso.crearTablaCurso')
-                ->with('error', 'No se puede eliminar: el curso tiene alumnos, docentes u otros datos asociados.');
+                ->with('error', 'No se puede eliminar: el curso tiene datos asociados.');
         }
     }
 

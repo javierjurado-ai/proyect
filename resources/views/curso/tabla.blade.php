@@ -11,13 +11,18 @@
             };
             $colorTurno =
                 strtoupper((string) $turno) === 'TARDE' ? 'bg-violet-100 text-violet-800' : 'bg-blue-100 text-blue-800';
+        
+            $relaciones = $curso->relacionesActivas();
+            $avisoBloqueo = $relaciones
+                ? 'No se puede eliminar: el curso tiene relaciones activas (' . implode(', ', $relaciones) . ').'
+                : null;
         @endphp
         <tr class="cursor-pointer hover:bg-stone-50" onclick="window.location='{{ route('curso.visualizar', $curso) }}'">
             {{-- ACCIONES --}}
-            <td class="px-4 py-3 text-center whitespace-nowrap">
+            <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
                 <div class="inline-flex items-center gap-2">
                     <x-tabla.boton-editar :href="route('curso.edit', $curso->id)" />
-                    <x-tabla.boton-eliminar :action="route('curso.destroy', $curso->id)" />
+                    <x-tabla.boton-eliminar :action="route('curso.destroy', $curso->id)" :bloqueo="$avisoBloqueo" />
                 </div>
             </td>
             <td class="px-4 py-3 font-mono text-slate-700">{{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }}</td>
@@ -32,7 +37,13 @@
             <td class="px-4 py-3 text-slate-700">{{ $curso->empresa?->nombre ?? '—' }}</td>
 
             {{-- EMPRESA CLIENTE (una fila por cliente) --}}
-            <td class="px-4 py-3 text-slate-700">{{ $curso->cliente_nombre ?? '—' }}</td>
+            <td class="px-4 py-3 text-slate-700">
+                @if ($curso->cliente_nombre)
+                    {{ $curso->cliente_nombre }}
+                @else
+                    <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Sin clientes</span>
+                @endif
+            </td>
 
             <td class="px-4 py-3 whitespace-nowrap text-slate-700">
                 {{ \Illuminate\Support\Carbon::parse($curso->fecha_inicio)->format('d/m/Y') }}

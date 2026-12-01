@@ -1,13 +1,16 @@
 @php
-    $total = method_exists($cursos, 'total') ? $cursos->total() : $cursos->count();
+    $filas = method_exists($cursos, 'total') ? $cursos->total() : $cursos->count();
     $hayFiltro = !empty($fInicio) || !empty($fFin) || !empty($formacionNombre)
         || !empty($empresaFormadora) || !empty($empresaCliente) || !empty($modalidad)
         || !empty($codigoAccion) || !empty($codigoGrupo) || !empty($estadoCurso);
+    $textoSubtitulo = $totalCursos . ' ' . ($totalCursos === 1 ? 'curso' : 'cursos')
+        . ' · ' . $filas . ' ' . ($filas === 1 ? 'fila' : 'filas') . ' por clientes'
+        . ($hayFiltro ? ' con este filtro' : '');
 @endphp
 
 <x-interfaz.layout.app titulo="Cursos" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
 
-    <x-interfaz.panel.cabecera titulo="Cursos" subtitulo="{{ $total }} {{ $total === 1 ? 'curso registrado' : 'cursos registrados' }}{{ $hayFiltro ? ' con este filtro' : '' }}">
+    <x-interfaz.panel.cabecera titulo="Cursos" :subtitulo="$textoSubtitulo">
         <x-slot:acciones>
             <a href="{{ route('curso.crearFormulario') }}"
                class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
