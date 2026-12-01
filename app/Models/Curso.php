@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\Enums\EstadoCurso;
 
 class Curso extends Model
 {
@@ -33,7 +32,6 @@ class Curso extends Model
         'horas_teleformacion',
         'modalidad',
         'nivel_formacion',
-        'estado_curso',
         'centro_id',
         'presupuesto_id',
         'formacion_id',
@@ -47,7 +45,6 @@ class Curso extends Model
         'fecha_fin'           => 'date',
         'turno'               => Turno::class,
         'modalidad'           => Modalidad::class,
-        'estado_curso'        => EstadoCurso::class,
         'horas_presenciales'  => 'decimal:2',
         'horas_teleformacion' => 'decimal:2',
         'nivel_formacion'     => 'integer',
