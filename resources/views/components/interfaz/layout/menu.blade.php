@@ -18,32 +18,91 @@
         {{ config('app.name') }}
     </a>
 
-    <nav aria-label="Menú principal" class="flex flex-col gap-1">
+    @if (strtoupper($rol) === 'ADMINISTRADOR')
+    {{-- Menú del ADMINISTRADOR: agrupado por secciones --}}
+    <nav aria-label="Menú principal" class="flex flex-1 flex-col">
         <x-interfaz.layout.menu-enlace :rol="$rol" ruta="inicio.index">Inicio</x-interfaz.layout.menu-enlace>
 
-        {{-- Formación --}}
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="curso.crearTablaCurso" roles="ADMINISTRADOR,COORDINADOR,COMERCIAL">Cursos</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="formacion.index" roles="ADMINISTRADOR,COORDINADOR">Formaciones</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="aula.index" roles="ADMINISTRADOR,COORDINADOR">Aulas</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="centro.index" roles="ADMINISTRADOR,COORDINADOR">Centros</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="alumno.index" roles="ADMINISTRADOR,COORDINADOR">Alumnos</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="docente.index" roles="ADMINISTRADOR,COORDINADOR">Docentes</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="logistica.index" roles="ADMINISTRADOR,COORDINADOR" :contador="$contadores['logistica'] ?? null">Logística</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="fundae.index" roles="ADMINISTRADOR,COORDINADOR" :contador="$contadores['fundae'] ?? null">Comunicaciones FUNDAE</x-interfaz.layout.menu-enlace>
+        <x-interfaz.layout.menu-seccion titulo="Académico">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="curso.crearTablaCurso">Cursos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="formacion.index">Formaciones</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="centro.index">Centros</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="alumno.index">Alumnos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="docente.index">Docentes</x-interfaz.layout.menu-enlace>
+        </x-interfaz.layout.menu-seccion>
 
-        {{-- Almacén, logística y compras: solo LOGISTA (y ADMINISTRADOR) --}}
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="pedidosLogistica.index" roles="ADMINISTRADOR,LOGISTA" :contador="$contadores['pedidos'] ?? null">Pedidos de material</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="traspaso.index" roles="ADMINISTRADOR,LOGISTA" :contador="$contadores['traspasos'] ?? null">Traspasos entre almacenes</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="almacen.index" roles="ADMINISTRADOR,LOGISTA">Almacenes</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="articulo.index" roles="ADMINISTRADOR,LOGISTA">Artículos</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="compra.index" roles="ADMINISTRADOR,LOGISTA">Compras</x-interfaz.layout.menu-enlace>
+        <x-interfaz.layout.menu-seccion titulo="Inventario">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="logistica.index" :contador="$contadores['logistica'] ?? null">Logística</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="pedidosLogistica.index" :contador="$contadores['pedidos'] ?? null">Pedidos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="traspaso.index" :contador="$contadores['traspasos'] ?? null">Traspasos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="compra.index">Compras</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="almacen.index">Almacenes</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="articulo.index">Artículos</x-interfaz.layout.menu-enlace>
+        </x-interfaz.layout.menu-seccion>
 
-        {{-- Comercial --}}
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.index" roles="ADMINISTRADOR,COORDINADOR,COMERCIAL,LOGISTA">Empresas</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="presupuesto.index" roles="ADMINISTRADOR,COMERCIAL" :contador="$contadores['presupuestos'] ?? null">Presupuestos</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.index" roles="ADMINISTRADOR,COORDINADOR,COMERCIAL">Créditos</x-interfaz.layout.menu-enlace>
+        <x-interfaz.layout.menu-seccion titulo="Comercial">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.index">Empresas</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="presupuesto.index" :contador="$contadores['presupuestos'] ?? null">Presupuestos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.index">Créditos</x-interfaz.layout.menu-enlace>
+        </x-interfaz.layout.menu-seccion>
 
-        {{-- Administración --}}
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="persona.index" roles="ADMINISTRADOR" :contador="$contadores['usuarios'] ?? null">Usuarios y roles</x-interfaz.layout.menu-enlace>
+        {{-- Sistema: fijo abajo del todo --}}
+        <x-interfaz.layout.menu-seccion titulo="Sistema" class="mt-auto border-t border-white/10 pt-5">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="persona.index" :contador="$contadores['usuarios'] ?? null">Usuarios</x-interfaz.layout.menu-enlace>
+        </x-interfaz.layout.menu-seccion>
     </nav>
+    @elseif (strtoupper($rol) === 'COORDINADOR')
+    {{-- Menú del COORDINADOR: agrupado por secciones --}}
+    <nav aria-label="Menú principal" class="flex flex-1 flex-col">
+        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="inicio.index">Inicio</x-interfaz.layout.menu-enlace>
+
+        <x-interfaz.layout.menu-seccion titulo="Académico">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="curso.crearTablaCurso">Cursos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="formacion.index">Formaciones</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="centro.index">Centros</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="alumno.index">Alumnos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="docente.index">Docentes</x-interfaz.layout.menu-enlace>
+        </x-interfaz.layout.menu-seccion>
+
+        <x-interfaz.layout.menu-seccion titulo="Gestión">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="logistica.index" :contador="$contadores['logistica'] ?? null">Logística</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.index">Empresas</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.index">Créditos</x-interfaz.layout.menu-enlace>
+        </x-interfaz.layout.menu-seccion>
+    </nav>
+    @elseif (strtoupper($rol) === 'LOGISTA')
+    {{-- Menú del LOGISTA: agrupado por secciones --}}
+    <nav aria-label="Menú principal" class="flex flex-1 flex-col">
+        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="inicio.index">Inicio</x-interfaz.layout.menu-enlace>
+
+        <x-interfaz.layout.menu-seccion titulo="Operaciones">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="pedidosLogistica.index" :contador="$contadores['pedidos'] ?? null">Pedidos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="traspaso.index" :contador="$contadores['traspasos'] ?? null">Traspasos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="compra.index">Compras</x-interfaz.layout.menu-enlace>
+        </x-interfaz.layout.menu-seccion>
+
+        <x-interfaz.layout.menu-seccion titulo="Catálogo">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="almacen.index">Almacenes</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="articulo.index">Artículos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.index">Empresas</x-interfaz.layout.menu-enlace>
+        </x-interfaz.layout.menu-seccion>
+    </nav>
+    @elseif (strtoupper($rol) === 'COMERCIAL')
+    {{-- Menú del COMERCIAL --}}
+    <nav aria-label="Menú principal" class="flex flex-1 flex-col">
+        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="inicio.index">Inicio</x-interfaz.layout.menu-enlace>
+
+        <x-interfaz.layout.menu-seccion titulo="Ventas">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.index">Empresas</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="presupuesto.index" :contador="$contadores['presupuestos'] ?? null">Presupuestos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.index">Créditos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="curso.crearTablaCurso">Cursos</x-interfaz.layout.menu-enlace>
+        </x-interfaz.layout.menu-seccion>
+    </nav>
+    @else
+    {{-- Resto de roles (ALUMNO, DOCENTE…): solo Inicio --}}
+    <nav aria-label="Menú principal" class="flex flex-1 flex-col">
+        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="inicio.index">Inicio</x-interfaz.layout.menu-enlace>
+    </nav>
+    @endif
 </aside>
