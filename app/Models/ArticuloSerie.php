@@ -42,6 +42,16 @@ class ArticuloSerie extends Model
         return $this->belongsTo(Curso::class, 'curso_id', 'id');
     }
 
+    public function mantenimientos(): HasMany
+    {
+        return $this->hasMany(Mantenimiento::class, 'articulo_serie_id', 'id');
+    }
+
+    public function incidencias(): HasMany
+    {
+        return $this->hasMany(Incidencia::class, 'articulo_serie_id', 'id');
+    }
+
     public function lineasMovimiento(): HasMany
     {
         return $this->hasMany(MovimientoAlmacenLinea::class, 'articulo_serie_id', 'id');

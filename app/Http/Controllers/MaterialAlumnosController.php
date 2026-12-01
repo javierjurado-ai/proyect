@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Controllers\Concerns\DatosUsuario;
+use App\Models\Curso;
+use App\Models\EntregaMaterial;
+use App\Models\RecibiMaterial;
+use App\Services\MaterialAlumnosService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+// Entrega a los alumnos del material que se quedan y recibí firmado (FUNDAE)
+class MaterialAlumnosController extends Controller
+{
+    use DatosUsuario;
+
+    private const DISCO = 'local';
+
+    public function __construct(private MaterialAlumnosService $servicio) {}
+
+    // Cursos con material entregado y su estado (?filtro=pendientes|todos)
+    public function index(Request $request)
+    {
+        [$rol, $nombre] = $this->rolYNombre();
+        $filtro = $request->query('filtro') === 'todos' ? 'todos' : 'pendientes';
+
+        $cursos = $this->servicio->cursosConMaterial();
+        $situacion = $this->servicio->situacion($cursos->pluck('id'));
+        $pendiente = fn ($c) => $situacion[$c->id]['entregados'] < $situacion[$c->id]['alumnos'] || $situacion[$c->id]['recibis'] === 0;
+
+        $pestanas = [
+            'pendientes' => ['Pendientes', $cursos->filter($pendiente)->count()],
+            'todos'      => ['Todos', $cursos->count()],
+        ];
+        if ($filtro === 'pendientes') {
+            $cursos = $cursos->filter($pendiente)->values();
+        }
+
+        return view('materialAlumnos.index', compact('rol', 'nombre', 'cursos', 'situacion', 'filtro', 'pestanas'));
+    }
+
+    public function ver(Curso $curso)
+    {
+        [$rol, $nombre] = $this->rolYNombre();
+        $curso->load('formacion', 'centro');
+
+        $material = $this->servicio->material($curso);
+        $alumnos = $this->servicio->alumnos($curso);
+        $entregas = EntregaMaterial::with('registradoPor')->where('curso_id', $curso->id)->get()->keyBy('persona_id');
+        $recibis = RecibiMaterial::with('subidoPor')->where('curso_id', $curso->id)->orderByDesc('fecha_firma')->get();
+
+        return view('materialAlumnos.ver', compact('rol', 'nombre', 'curso', 'material', 'alumnos', 'entregas', 'recibis'));
+    }
+
+    // Marca qué alumnos han recibido el material (desmarcar corrige un error)
+    public function guardar(Request $request, Curso $curso)
+    {
+        $datos = $request->validate([
+            'recibido'   => 'nullable|array',
+            'recibido.*' => 'integer',
+            'fecha'      => 'nullable|array',
+            'fecha.*'    => 'nullable|date|before_or_equal:today',
+        ], ['fecha.*.before_or_equal' => 'La fecha de entrega no puede ser futura.']);
+
+        $matriculados = $curso->alumnos()->pluck('persona_id')->map(fn ($id) => (int) $id);
+        $marcados = collect($datos['recibido'] ?? [])->map(fn ($id) => (int) $id)->intersect($matriculados);
+
+        [$altas, $bajas] = DB::transaction(function () use ($curso, $datos, $marcados) {
+            $existentes = EntregaMaterial::where('curso_id', $curso->id)->get()->keyBy('persona_id');
+            $altas = 0;
+
+            foreach ($marcados as $personaId) {
+                $fecha = ! empty($datos['fecha'][$personaId]) ? $datos['fecha'][$personaId] : null;
+                $entrega = $existentes->get($personaId);
+                if ($entrega) {
+                    // Sin fecha nueva se mantiene la que tenía
+                    if ($fecha && $entrega->fecha_entrega->toDateString() !== $fecha) {
+                        $entrega->update(['fecha_entrega' => $fecha]);
+                    }
+                    continue;
+                }
+                $fecha ??= today()->toDateString();
+                EntregaMaterial::create([
+                    'curso_id'       => $curso->id,
+                    'persona_id'     => $personaId,
+                    'fecha_entrega'  => $fecha,
+                    'registrado_por' => Auth::user()->persona_id,
+                ]);
+                $altas++;
+            }
+
+            $quitar = $existentes->keys()->map(fn ($id) => (int) $id)->diff($marcados);
+            EntregaMaterial::where('curso_id', $curso->id)->whereIn('persona_id', $quitar)->delete();
+
+            return [$altas, $quitar->count()];
+        });
+
+        $mensaje = 'Entregas guardadas'
+            . ($altas ? ": $altas " . ($altas === 1 ? 'alumno nuevo' : 'alumnos nuevos') : '')
+            . ($bajas ? ($altas ? ' y' : ':') . " $bajas " . ($bajas === 1 ? 'desmarcado' : 'desmarcados') : '') . '.';
+
+        return back()->with('exito', $mensaje);
+    }
+
+    // Hoja de recibí para imprimir y que firmen los alumnos
+    public function imprimir(Curso $curso)
+    {
+        $curso->load('formacion', 'centro', 'empresa');
+
+        return view('materialAlumnos.imprimir', [
+            'curso'    => $curso,
+            'material' => $this->servicio->material($curso),
+            'alumnos'  => $this->servicio->alumnos($curso),
+        ]);
+    }
+
+    public function subirRecibi(Request $request, Curso $curso)
+    {
+        $datos = $request->validate([
+            'documento'     => 'required|file|mimes:pdf,jpg,jpeg,png|max:10240',
+            'fecha_firma'   => 'required|date|before_or_equal:today',
+            'observaciones' => 'nullable|string|max:200',
+        ], [
+            'documento.required'          => 'Elige el archivo de la hoja firmada.',
+            'documento.mimes'             => 'La hoja firmada tiene que ser PDF, JPG o PNG.',
+            'documento.max'               => 'El archivo no puede pasar de 10 MB.',
+            'fecha_firma.before_or_equal' => 'La fecha de la firma no puede ser futura.',
+        ]);
+
+        $archivo = $request->file('documento');
+        $ruta = $archivo->storeAs(
+            'recibis/' . $curso->id,
+            'recibi-' . $curso->codigo_accion . '-' . $curso->codigo_grupo . '-' . now()->format('YmdHis') . '.' . strtolower($archivo->getClientOriginalExtension()),
+            self::DISCO
+        );
+
+        RecibiMaterial::create([
+            'curso_id'      => $curso->id,
+            'documento'     => $ruta,
+            'fecha_firma'   => $datos['fecha_firma'],
+            'observaciones' => $datos['observaciones'] ?? null,
+            'subido_por'    => Auth::user()->persona_id,
+            'fecha_subida'  => now(),
+        ]);
+
+        return back()->with('exito', 'Hoja de recibí firmada guardada.');
+    }
+
+    public function verRecibi($id)
+    {
+        $recibi = RecibiMaterial::findOrFail($id);
+        abort_unless(Storage::disk(self::DISCO)->exists($recibi->documento), 404);
+
+        return Storage::disk(self::DISCO)->response($recibi->documento);
+    }
+
+    public function borrarRecibi($id)
+    {
+        $recibi = RecibiMaterial::findOrFail($id);
+        Storage::disk(self::DISCO)->delete($recibi->documento);
+        $recibi->delete();
+
+        return back()->with('exito', 'Hoja de recibí eliminada.');
+    }
+}

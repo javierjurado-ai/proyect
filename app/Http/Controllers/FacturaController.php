@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cobro;
+use App\Models\Curso;
 use App\Models\Empresa;
 use App\Models\Enums\EstadoFactura;
 use App\Models\Enums\FormaPago;
@@ -11,7 +12,10 @@ use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoCoste;
 use App\Models\Enums\TipoFactura;
 use App\Models\Factura;
+use App\Models\Incidencia;
+use App\Models\PeticionesLogistica;
 use App\Models\SerieFactura;
+use App\Services\AlquilerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -130,6 +134,247 @@ class FacturaController extends Controller
         });
 
         return response()->json(['mensaje' => 'Factura eliminada']);
+    }
+
+    /* =========================================================
+     *  ALQUILER DE MATERIAL
+     * ========================================================= */
+
+    // Cursos con alquiler de material pendiente de facturar, con lo que pagaría cada empresa
+    public function alquileresPendientes(AlquilerService $alquiler)
+    {
+        $cursoIds = PeticionesLogistica::whereNotNull('curso_id')
+            ->whereNull('almacen_destino_id')
+            ->whereHas('peticionProductos', fn ($q) => $q->where('cantidad_servida', '>', 0))
+            ->distinct()
+            ->pluck('curso_id');
+
+        $pendientes = Curso::with('formacion')
+            ->whereIn('id', $cursoIds)
+            ->orderBy('fecha_fin')
+            ->get()
+            ->map(function (Curso $curso) use ($alquiler) {
+                $empresas = collect($alquiler->reparto($curso))->map(function ($r, $empresaId) use ($curso, $alquiler) {
+                    $lineas = $alquiler->lineasFactura($curso, $empresaId);
+
+                    return [
+                        'empresa_id' => $empresaId,
+                        'empresa'    => $r['empresa']->nombre,
+                        'alumnos'    => $r['alumnos'],
+                        'parte_pct'  => round($r['parte'] * 100, 2),
+                        'peticiones' => array_values(array_unique(array_column($lineas, 'peticiones_logistica_id'))),
+                        'base'       => round(collect($lineas)->sum(fn ($l) => $l['cantidad'] * $l['precio_unitario']), 2),
+                        'lineas'     => $lineas,
+                    ];
+                })->filter(fn ($e) => ! empty($e['lineas']))->values();
+
+                return [
+                    'curso_id'      => $curso->id,
+                    'codigo_accion' => $curso->codigo_accion,
+                    'codigo_grupo'  => $curso->codigo_grupo,
+                    'formacion'     => $curso->formacion?->nombre,
+                    'fecha_inicio'  => $curso->fecha_inicio?->toDateString(),
+                    'fecha_fin'     => $curso->fecha_fin?->toDateString(),
+                    'base'          => round($empresas->sum('base'), 2),
+                    'empresas'      => $empresas->all(),
+                ];
+            })
+            ->filter(fn ($c) => ! empty($c['empresas']))
+            ->values();
+
+        return response()->json($pendientes);
+    }
+
+    // Crea en BORRADOR la factura del alquiler pendiente de un curso: una por empresa cliente,
+    // o solo la de empresa_id si se indica
+    public function facturarAlquiler(Request $request, AlquilerService $alquiler, $cursoId)
+    {
+        $curso = Curso::find($cursoId);
+        if (! $curso) {
+            return response()->json(['mensaje' => 'Curso no encontrado'], 404);
+        }
+
+        $datos = $request->validate([
+            'serie_factura_id' => 'required|integer|exists:serie_factura,id',
+            'empresa_id'       => 'nullable|integer|exists:empresa,id',
+            'forma_pago'       => ['sometimes', Rule::enum(FormaPago::class)],
+            'observaciones'    => 'nullable|string|max:300',
+        ]);
+
+        $reparto = $alquiler->reparto($curso);
+        if (! empty($datos['empresa_id'])) {
+            if (! isset($reparto[$datos['empresa_id']])) {
+                return response()->json(['mensaje' => 'Esa empresa no participa en el curso (o no tiene alumnos)'], 422);
+            }
+            $reparto = [$datos['empresa_id'] => $reparto[$datos['empresa_id']]];
+        }
+        if (empty($reparto)) {
+            return response()->json(['mensaje' => 'El curso no tiene empresas cliente a las que facturar'], 422);
+        }
+
+        $sinRol = collect($reparto)->filter(fn ($r) => ! $r['empresa']->tieneRol(RolEmpresa::Cliente));
+        if ($sinRol->isNotEmpty()) {
+            return response()->json([
+                'mensaje' => 'Sin el rol CLIENTE: ' . $sinRol->pluck('empresa.nombre')->implode(', '),
+            ], 422);
+        }
+
+        $cabecera = collect($datos)->except('empresa_id')->all();
+
+        $facturas = DB::transaction(function () use ($curso, $reparto, $cabecera, $alquiler) {
+            // Bloquea los pedidos del curso para que no se facturen dos veces a la vez
+            PeticionesLogistica::where('curso_id', $curso->id)->lockForUpdate()->get();
+
+            $creadas = collect();
+            foreach (array_keys($reparto) as $empresaId) {
+                $peticiones = $alquiler->peticionesPendientes($curso, $empresaId);
+                if ($peticiones->isEmpty()) {
+                    continue;
+                }
+
+                // Fija precio e importe antes de facturar (pedidos servidos antes de existir el alquiler)
+                $peticiones->each(fn ($p) => $alquiler->guardar($p));
+                $lineas = $alquiler->lineasFactura($curso, $empresaId, $peticiones);
+                if (empty($lineas)) {
+                    continue;
+                }
+
+                $factura = Factura::create($cabecera + [
+                    'empresa_id' => $empresaId,
+                    'curso_id'   => $curso->id,
+                    'tipo'       => TipoFactura::Ordinaria,
+                    'estado'     => EstadoFactura::Borrador,
+                    'persona_id' => Auth::user()->persona_id,
+                ]);
+                $this->guardarLineas($factura, $lineas);
+                $creadas->push($factura->load('lineas'));
+            }
+
+            return $creadas;
+        });
+
+        if ($facturas->isEmpty()) {
+            return response()->json(['mensaje' => 'Este curso no tiene alquiler de material pendiente de facturar'], 422);
+        }
+
+        return response()->json($facturas, 201);
+    }
+
+    /* =========================================================
+     *  CARGOS POR INCIDENCIAS (material dañado o perdido)
+     *  Van en factura aparte del alquiler y como coste OTRO: no son bonificables.
+     * ========================================================= */
+
+    // Cargos pendientes de facturar, agrupados por curso y empresa
+    public function cargosPendientes()
+    {
+        $pendientes = $this->consultaCargosPendientes()
+            ->get()
+            ->groupBy(fn ($i) => $i->peticionLogistica->curso_id . '-' . $i->empresa_id)
+            ->map(function ($grupo) {
+                $curso = $grupo->first()->peticionLogistica->curso;
+
+                return [
+                    'curso_id'      => $curso?->id,
+                    'codigo_accion' => $curso?->codigo_accion,
+                    'codigo_grupo'  => $curso?->codigo_grupo,
+                    'formacion'     => $curso?->formacion?->nombre,
+                    'empresa_id'    => $grupo->first()->empresa_id,
+                    'empresa'       => $grupo->first()->empresa?->nombre,
+                    'base'          => round($grupo->sum(fn ($i) => (float) $i->importe_cargo), 2),
+                    'incidencias'   => $grupo->map(fn ($i) => [
+                        'id'          => $i->id,
+                        'tipo'        => $i->tipo->value,
+                        'articulo'    => $i->articulo?->nombre,
+                        'numero_serie'=> $i->unidad?->numero_serie,
+                        'cantidad'    => $i->cantidad,
+                        'importe'     => (float) $i->importe_cargo,
+                        'descripcion' => $i->descripcion,
+                        'pedido'      => $i->peticiones_logistica_id,
+                    ])->values(),
+                ];
+            })
+            ->values();
+
+        return response()->json($pendientes);
+    }
+
+    // Crea en BORRADOR la factura de los cargos pendientes de un curso: una por empresa,
+    // o solo la de empresa_id si se indica
+    public function facturarCargos(Request $request, $cursoId)
+    {
+        $curso = Curso::find($cursoId);
+        if (! $curso) {
+            return response()->json(['mensaje' => 'Curso no encontrado'], 404);
+        }
+
+        $datos = $request->validate([
+            'serie_factura_id' => 'required|integer|exists:serie_factura,id',
+            'empresa_id'       => 'nullable|integer|exists:empresa,id',
+            'forma_pago'       => ['sometimes', Rule::enum(FormaPago::class)],
+            'observaciones'    => 'nullable|string|max:300',
+        ]);
+
+        $cabecera = collect($datos)->except('empresa_id')->all();
+
+        $facturas = DB::transaction(function () use ($curso, $datos, $cabecera) {
+            $porEmpresa = $this->consultaCargosPendientes()
+                ->whereHas('peticionLogistica', fn ($q) => $q->where('curso_id', $curso->id))
+                ->when(! empty($datos['empresa_id']), fn ($q) => $q->where('empresa_id', $datos['empresa_id']))
+                ->lockForUpdate()
+                ->get()
+                ->groupBy('empresa_id');
+
+            $sinRol = $porEmpresa->map(fn ($g) => $g->first()->empresa)->filter(fn ($e) => ! $e->tieneRol(RolEmpresa::Cliente));
+            if ($sinRol->isNotEmpty()) {
+                abort(response()->json(['mensaje' => 'Sin el rol CLIENTE: ' . $sinRol->pluck('nombre')->implode(', ')], 422));
+            }
+
+            return $porEmpresa->map(function ($incidencias, $empresaId) use ($curso, $cabecera) {
+                $factura = Factura::create($cabecera + [
+                    'empresa_id' => $empresaId,
+                    'curso_id'   => $curso->id,
+                    'tipo'       => TipoFactura::Ordinaria,
+                    'estado'     => EstadoFactura::Borrador,
+                    'persona_id' => Auth::user()->persona_id,
+                ]);
+
+                $this->guardarLineas($factura, $incidencias->map(fn ($i) => [
+                    'concepto'        => mb_substr(
+                        'Cargo por material ' . mb_strtolower($i->tipo->texto()) . ': ' . $i->cantidad . ' x ' . mb_strtolower($i->articulo->nombre)
+                        . ($i->unidad ? ' (nº serie ' . $i->unidad->numero_serie . ')' : '')
+                        . ' · curso ' . $curso->codigo_accion . '/' . $curso->codigo_grupo . ' · pedido nº ' . $i->peticiones_logistica_id
+                        . ($i->descripcion ? ' · ' . $i->descripcion : ''),
+                        0, 200
+                    ),
+                    'tipo_coste'      => TipoCoste::Otro->value,
+                    'curso_id'        => $curso->id,
+                    'articulo_id'     => $i->articulo_id,
+                    'incidencia_id'   => $i->id,
+                    'cantidad'        => 1,
+                    'precio_unitario' => (float) $i->importe_cargo,
+                    'tipo_iva'        => (float) $i->articulo->tipo_iva,
+                ])->all());
+
+                return $factura->load('lineas');
+            })->values();
+        });
+
+        if ($facturas->isEmpty()) {
+            return response()->json(['mensaje' => 'Este curso no tiene cargos por incidencias pendientes de facturar'], 422);
+        }
+
+        return response()->json($facturas, 201);
+    }
+
+    // Incidencias con cargo y empresa que ninguna línea de factura cobra todavía
+    private function consultaCargosPendientes()
+    {
+        return Incidencia::with(['peticionLogistica.curso.formacion', 'empresa', 'articulo', 'unidad'])
+            ->where('importe_cargo', '>', 0)
+            ->whereNotNull('empresa_id')
+            ->whereDoesntHave('lineasFactura')
+            ->orderBy('fecha');
     }
 
     // Emitir un borrador: asigna número de la serie, copia los datos del cliente,
@@ -344,7 +589,11 @@ class FacturaController extends Controller
                 ->whereColumn('fa.curso_id', 'ge.curso_id')
                 ->whereColumn('fa.empresa_id', 'ge.empresa_id')
                 ->where('fa.tipo', TipoFactura::Ordinaria->value)
-                ->whereNotIn('fa.estado', [EstadoFactura::Borrador->value, EstadoFactura::Rectificada->value]))
+                ->whereNotIn('fa.estado', [EstadoFactura::Borrador->value, EstadoFactura::Rectificada->value])
+                // Las facturas de alquiler de material y de cargos por incidencias no cuentan como factura del curso
+                ->whereNotExists(fn ($q2) => $q2->select(DB::raw(1))->from('factura_linea as fl')
+                    ->whereColumn('fl.factura_id', 'fa.id')
+                    ->where(fn ($w) => $w->whereNotNull('fl.peticiones_logistica_id')->orWhereNotNull('fl.incidencia_id'))))
             ->select([
                 'ge.curso_id', 'c.codigo_accion', 'c.codigo_grupo', 'f.nombre as formacion', 'c.fecha_fin',
                 'ge.empresa_id', 'e.nombre as empresa',
