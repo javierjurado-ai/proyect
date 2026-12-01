@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\DatosUsuario;
 use App\Models\Empresa;
 use App\Models\EmpresaContacto;
+use App\Models\CreditoFormativo;
+use App\Models\Empresa;
 use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelFormacion;
@@ -85,6 +87,14 @@ class PresupuestoController extends Controller
     public function create(Request $request)
     {
         return view('presupuesto.formulario', $this->datosFormulario(null, $request->integer('empresa_id') ?: null));
+        $formaciones      = Formacion::orderBy('nombre')->pluck('nombre', 'id');
+        $empresas         = Empresa::clientes()
+            ->where('activo', true)
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id');
+        $horasFormaciones = Formacion::pluck('horas_totales', 'id');
+
+        return view('presupuesto.formulario', compact('formaciones', 'horasFormaciones', 'empresas'));
     }
 
     public function store(Request $request)
@@ -317,6 +327,7 @@ class PresupuestoController extends Controller
     {
         return [
             'empresa_id'         => ['nullable', 'integer', 'exists:empresa,id'],
+            'empresa_id'       => ['required', 'integer', 'exists:empresa,id'],
             'formacion_id'       => ['required', 'integer', 'exists:formacion,id'],
             'horas_totales'      => ['required', 'numeric', 'min:1'],
             'numero_alumnos'     => ['required', 'integer', 'min:1'],
@@ -416,6 +427,48 @@ class PresupuestoController extends Controller
         if ($coordinador) {
             PresupuestoPersona::firstOrCreate(['presupuesto_id' => $presupuesto->id, 'persona_id' => $coordinador]);
         }
+
+        if (! $presupuesto->empresa_id) {
+            return back()->with('error', 'El presupuesto no tiene empresa asignada.');
+        }
+
+        // Año del crédito: el de la fecha de bonificación, o el actual si no tiene
+        $anio    = $presupuesto->fecha_bonificado?->year ?? now()->year;
+        $importe = (float) $presupuesto->importe_bonificado;
+
+        $error = DB::transaction(function () use ($presupuesto, $anio, $importe) {
+            // Bloquea el presupuesto para evitar que se pague dos veces a la vez
+            $presupuesto = Presupuesto::lockForUpdate()->find($presupuesto->id);
+            if (! $presupuesto->estado_presupuesto?->puedePagarse()) {
+                return 'Este presupuesto ya no se puede pagar.';
+            }
+
+            // Crédito de la empresa para ese año, bloqueado mientras se actualiza
+            $credito = CreditoFormativo::where('empresa_id', $presupuesto->empresa_id)
+                ->where('año', $anio)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $credito) {
+                return "La empresa no tiene crédito formativo registrado para {$anio}.";
+            }
+
+            $disponible = (float) $credito->importe_total - (float) $credito->importe_consumido;
+            if ($importe > $disponible) {
+                return 'Crédito insuficiente: quedan ' . number_format($disponible, 2, ',', '.') . ' € disponibles.';
+            }
+
+            $credito->increment('importe_consumido', $importe);
+            $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Pagado]);
+
+            return null;
+        });
+
+        if ($error) {
+            return back()->with('error', $error);
+        }
+
+        return back()->with('ok', 'Presupuesto pagado y descontado del crédito de la empresa.');
     }
 
     // [persona_id => nombre] de los coordinadores

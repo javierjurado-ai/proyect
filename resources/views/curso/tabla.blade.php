@@ -1,4 +1,18 @@
 <x-tabla.tabla vacio="Todavía no hay cursos guardados." :columnas="[['Acciones', 'center'],'Acción / Grupo', 'Formación', 'Estado', 'Modalidad', 'Empresa formadora', 'Inicio', 'Fin', 'Turno', 'Horario', 'Aula']">
+
+@php
+    $puedeGestionar = in_array($rol, [
+        \App\Models\Enums\TipoRol::Administrador->value,
+        \App\Models\Enums\TipoRol::Coordinador->value,
+    ], true);
+
+    $columnas = array_merge(
+        $puedeGestionar ? [['Acciones', 'center']] : [],
+        ['Acción / Grupo', 'Formación', 'Modalidad', 'Empresa formadora', 'Inicio', 'Fin', 'Turno', 'Horario', 'Aula']
+    );
+@endphp
+
+<x-tabla.tabla vacio="Todavía no hay cursos guardados." :columnas="[['Acciones', 'center'],'Acción / Grupo', 'Formación', 'Modalidad', 'Empresa formadora', 'Empresa cliente', 'Inicio', 'Fin', 'Turno', 'Estado', 'Horario', 'Aula']">
     @foreach ($cursos as $curso)
         @php
             $turno = $curso->turno->value ?? $curso->turno;
@@ -11,15 +25,23 @@
             };
             $colorTurno =
                 strtoupper((string) $turno) === 'TARDE' ? 'bg-violet-100 text-violet-800' : 'bg-blue-100 text-blue-800';
+        
+            $relaciones = $curso->relacionesActivas();
+            $avisoBloqueo = $relaciones
+                ? 'No se puede eliminar: el curso tiene relaciones activas (' . implode(', ', $relaciones) . ').'
+                : null;
         @endphp
         <tr class="cursor-pointer hover:bg-stone-50" onclick="window.location='{{ route('curso.visualizar', $curso) }}'">
-            {{-- ACCIONES --}}
-            <td class="px-4 py-3 text-center whitespace-nowrap">
-                <div class="inline-flex items-center gap-2">
-                    <x-tabla.boton-editar :href="route('curso.edit', $curso->id)" />
-                    <x-tabla.boton-eliminar :action="route('curso.destroy', $curso->id)" />
-                </div>
-            </td>
+            {{-- ACCIONES (solo administrador y coordinador) --}}
+            @if ($puedeGestionar)
+                <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
+                    <div class="inline-flex items-center gap-2">
+                        <x-tabla.boton-editar :href="route('curso.edit', $curso->id)" />
+                        <x-tabla.boton-eliminar :action="route('curso.destroy', $curso->id)" />
+                    </div>
+                </td>
+            @endif
+
             <td class="px-4 py-3 font-mono text-slate-700">{{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }}</td>
             <td class="px-4 py-3 font-semibold text-slate-900">{{ $curso->formacion?->nombre ?? '—' }}</td>
             <td class="px-4 py-3">
@@ -44,6 +66,16 @@
                 @endif
             </td>
             <td class="px-4 py-3 text-slate-700">{{ $curso->empresa?->nombre ?? '—' }}</td>
+
+            {{-- EMPRESA CLIENTE (una fila por cliente) --}}
+            <td class="px-4 py-3 text-slate-700">
+                @if ($curso->cliente_nombre)
+                    {{ $curso->cliente_nombre }}
+                @else
+                    <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Sin clientes</span>
+                @endif
+            </td>
+
             <td class="px-4 py-3 whitespace-nowrap text-slate-700">
                 {{ \Illuminate\Support\Carbon::parse($curso->fecha_inicio)->format('d/m/Y') }}
             </td>
@@ -57,6 +89,18 @@
                     </span>
                 @endif
             </td>
+
+            {{-- ESTADO DEL CURSO --}}
+            <td class="px-4 py-3 whitespace-nowrap">
+                @if ($curso->estado_curso)
+                    <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $curso->estado_curso->color() }}">
+                        {{ $curso->estado_curso->etiqueta() }}
+                    </span>
+                @else
+                    <span class="text-slate-400">—</span>
+                @endif
+            </td>
+
             <td class="px-4 py-3 whitespace-nowrap text-slate-700">
                 @if ($curso->hora_inicio)
                     {{ substr($curso->hora_inicio, 0, 5) }}{{ $curso->hora_final ? ' – ' . substr($curso->hora_final, 0, 5) : '' }}
@@ -67,8 +111,6 @@
             <td class="px-4 py-3 text-slate-700">
                 {{ $curso->aula ?? '—' }}
             </td>
-
-            
         </tr>
     @endforeach
 </x-tabla.tabla>
