@@ -14,6 +14,7 @@ use App\Models\Enums\Categoria;
 use App\Models\Enums\CategoriaProfesional;
 use App\Models\Enums\EstadoAula;
 use App\Models\Enums\EstadoLogistica;
+use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelEstudio;
@@ -26,6 +27,8 @@ use App\Models\Formacion;
 use App\Models\Persona;
 use App\Models\PeticionesLogistica;
 use App\Models\PeticionProducto;
+use App\Models\Presupuesto;
+use App\Models\PresupuestoPersona;
 use App\Models\Rol;
 use App\Services\CalendarioCursoService;
 use Illuminate\Database\QueryException;
@@ -229,7 +232,7 @@ class CursoController extends Controller
         return response()->json($persona->roles()->get(), 201);
     }
 
-   
+
 
     /////////////////////Alumnos y docentes del curso///////////////////////////
     // Antes tenían curso_id = 3 fijo y solo enviaban curso_id/persona_id;
@@ -910,6 +913,7 @@ class CursoController extends Controller
         $hora = 'required|date_format:H:i,H:i:s';
 
         return [
+            'presupuesto_id'            => 'nullable|integer|exists:presupuesto,id',
             'formacion_id'            => 'nullable|integer|exists:formacion,id',
             'codigo_accion'           => 'required|string|max:45',
             'codigo_grupo'            => ['required', 'string', 'max:45', $grupoUnico],
@@ -930,7 +934,6 @@ class CursoController extends Controller
             'peticiones_logistica_id' => 'nullable|integer|exists:peticiones_logistica,id',
             'empresa_id'              => ['required', 'integer', Rule::exists('empresa', 'id')],
             'centro_id'               => ['required', 'integer', Rule::exists('centro', 'id')->where('empresa_id', $request->input('empresa_id'))],
-            'presupuesto_id'          => 'nullable|integer|exists:presupuesto,id',
         ];
     }
 
@@ -1008,7 +1011,17 @@ class CursoController extends Controller
     // Datos de los desplegables del formulario de curso
     private function datosDesplegables(): array
     {
-        $formaciones = Formacion::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id');
+        $personaId = Auth::user()->persona_id;
+
+        $formaciones = Formacion::where('activo', true)
+            ->whereIn('id', Presupuesto::whereIn(
+                'id',
+                PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')
+            )
+                ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->select('presupuesto_id'))
+                ->select('formacion_id'))
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id');
 
         $empresas = Empresa::where('activo', true)
             ->conRol(RolEmpresa::Formadora)
@@ -1018,13 +1031,32 @@ class CursoController extends Controller
         $turnos = collect(Turno::cases())->mapWithKeys(
             fn($turno) => [$turno->value => ucfirst(strtolower($turno->value))]
         );
-
+        $presupuestosFormacion = Presupuesto::whereIn(
+            'id',
+            PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')
+        )
+            ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->select('presupuesto_id'))
+            ->whereIn('estado_presupuesto', [
+                EstadoPresupuesto::Aceptado,
+                EstadoPresupuesto::Pagado,
+            ])
+            ->orderByDesc('fecha_bonificado')
+            ->get()
+            ->map(fn($p) => [
+                'id'           => $p->id,
+                'formacion_id' => $p->formacion_id,
+                'texto'        => '#' . $p->id
+                    . ' · ' . $p->numero_alumnos . ' alumnos'
+                    . ' · ' . $p->horas_totales . ' h'
+                    . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €',
+            ])
+            ->all();
         // La modalidad ahora va en el curso (antes estaba en formación)
         $modalidades = collect(Modalidad::cases())->mapWithKeys(
             fn($m) => [$m->value => ucfirst(strtolower($m->value))]
         );
 
-        return compact('formaciones', 'centrosEmpresa', 'turnos', 'modalidades', 'empresas');
+        return compact('formaciones', 'centrosEmpresa', 'presupuestosFormacion', 'turnos', 'modalidades', 'empresas');
     }
 
     // Texto identificativo del curso: "acción/grupo"

@@ -40,7 +40,7 @@
 
         {{-- Comercial --}}
         <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.index" roles="ADMINISTRADOR,COORDINADOR,COMERCIAL,LOGISTA">Empresas</x-interfaz.layout.menu-enlace>
-        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="presupuesto.index" roles="ADMINISTRADOR,COMERCIAL" :contador="$contadores['presupuestos'] ?? null">Presupuestos</x-interfaz.layout.menu-enlace>
+        <x-interfaz.layout.menu-enlace :rol="$rol" ruta="presupuesto.index" roles="ADMINISTRADOR,COMERCIAL,COORDINADOR" :contador="$contadores['presupuestos'] ?? null">Presupuestos</x-interfaz.layout.menu-enlace>
         <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.index" roles="ADMINISTRADOR,COORDINADOR,COMERCIAL">Créditos</x-interfaz.layout.menu-enlace>
 
         {{-- Administración --}}

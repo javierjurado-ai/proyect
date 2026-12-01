@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Enums\EstadoPresupuesto;
+use App\Models\Enums\TipoRol;
+use App\Models\Formacion;
 use App\Models\Persona;
 use App\Models\Presupuesto;
+use App\Models\PresupuestoPersona;
 use App\Models\Rol;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class PresupuestoController extends Controller
 {
@@ -18,6 +23,8 @@ class PresupuestoController extends Controller
     public function index(Request $request)
     {
         $personaId = Auth::user()->persona_id;
+
+
 
         $rol     = Rol::principal($personaId);
         $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
@@ -36,7 +43,21 @@ class PresupuestoController extends Controller
             ->filter()
             ->implode(' ');
 
-        $presupuestos = Presupuesto::orderByDesc('fecha_bonificado')->paginate(15);
+        if ($rol == TipoRol::Coordinador->value) {
+            $presupuestos = Presupuesto::query()
+                ->with('formacion:id,nombre')
+                ->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id'))
+                ->orderByDesc('fecha_bonificado')
+                ->paginate(15)
+                ->withQueryString();
+        } else {
+            $presupuestos = Presupuesto::query()
+                ->with('formacion:id,nombre')
+                ->orderByDesc('fecha_bonificado')
+                ->paginate(15)
+                ->withQueryString();
+        }
+
 
         return view('presupuesto.index', compact('presupuestos', 'rol', 'nombre'));
     }
@@ -44,7 +65,10 @@ class PresupuestoController extends Controller
     // Muestra el formulario de alta
     public function create()
     {
-        return view('presupuesto.formulario');
+        $formaciones      = Formacion::orderBy('nombre')->pluck('nombre', 'id');
+        $horasFormaciones = Formacion::pluck('horas_totales', 'id');
+
+        return view('presupuesto.formulario', compact('formaciones', 'horasFormaciones'));
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
@@ -52,7 +76,16 @@ class PresupuestoController extends Controller
     {
         $datos = $request->validate($this->reglas(), $this->mensajes());
 
-        Presupuesto::create($datos);
+        $datos['estado_presupuesto'] = EstadoPresupuesto::Pendiente;
+
+        DB::transaction(function () use ($datos) {
+            $presupuesto = Presupuesto::create($datos);
+
+            PresupuestoPersona::create([
+                'presupuesto_id' => $presupuesto->id,
+                'persona_id'     => Auth::user()->persona_id,
+            ]);
+        });
 
         return redirect()
             ->route('presupuesto.index')
@@ -148,14 +181,11 @@ class PresupuestoController extends Controller
     private function reglas(bool $creando = true): array
     {
         return [
-            'numero_alumnos'      => ['required', 'integer', 'min:1'],
-            'nombre_formacion'    => ['required', 'string', 'max:45'],
-            'horas_totales'       => ['required', 'numeric', 'min:1'],   // double en la BD
-            'ubicacion_formacion' => ['required', 'string', 'max:90'],
-            // 'objetivos' y 'contenidos' ya no están aquí: ahora son curso.objetivos / curso.contenido
-            'importe_bonificado'  => ['required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
-            // Al crear no puede ser pasada; al editar se respeta la que ya tenía
-            'fecha_bonificado'    => $creando ? ['required', 'date', 'after_or_equal:today'] : ['required', 'date'],
+            'formacion_id'       => ['required', 'integer', 'exists:formacion,id'],
+            'horas_totales'      => ['required', 'numeric', 'min:1'],   // double en la BD
+            'numero_alumnos'     => ['required', 'integer', 'min:1'],
+            'importe_bonificado' => ['required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
+            'fecha_bonificado'   => $creando ? ['required', 'date', 'after_or_equal:today'] : ['required', 'date'],
         ];
     }
 
