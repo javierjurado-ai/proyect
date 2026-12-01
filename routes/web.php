@@ -99,7 +99,6 @@ Route::middleware('auth')->group(function () {
 
         Route::put('/persona/{id}', [PersonaController::class, 'actualizarPersona']);
         Route::delete('/persona/{id}', [PersonaController::class, 'eliminarPersona']);
-        Route::post('/persona', [PersonaController::class, 'agregarPersona'])->name('persona.crearPersona');
         Route::get('/persona/{curso}/crear', [PersonaController::class, 'create'])->name('persona.crear');
 
         // Rutas para el controlador de comunicaciones FUNDAE
@@ -140,7 +139,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/view/persona', [PersonaController::class, 'index'])->name('persona.index');
         Route::get('/view/formularioPersona', [PersonaController::class, 'create'])->name('persona.crearFormulario');
         Route::put('/persona/{id}', [PersonaController::class, 'update'])->name('persona.update');
-
+        Route::delete('/view/persona/{id}', [PersonaController::class, 'eliminarPersona'])->name('persona.eliminar');
 
         Route::get('/view/formularioPersona/crear', [PersonaController::class, 'create'])->name('persona.create');
         Route::post('/view/formularioPersona', [PersonaController::class, 'store'])->name('persona.store');
@@ -208,6 +207,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/view/formulario/editarPresupuesto/{id}', [PresupuestoController::class, 'edit'])->name('presupuesto.edit')->whereNumber('id');
         Route::put('/view/formulario/actualizarPresupuesto/{id}', [PresupuestoController::class, 'update'])->name('presupuesto.update')->whereNumber('id');
         Route::delete('/presupuesto/{id}', [PresupuestoController::class, 'destroy'])->name('presupuesto.destroy')->whereNumber('id');
+        Route::patch('/presupuesto/{presupuesto}/aceptar', [PresupuestoController::class, 'aceptar'])
+            ->name('presupuesto.aceptar');
+
+        Route::patch('/presupuesto/{presupuesto}/pagar', [PresupuestoController::class, 'pagar'])
+            ->name('presupuesto.pagar');
+
+        Route::patch('/presupuesto/{presupuesto}/cancelar', [PresupuestoController::class, 'cancelar'])
+            ->name('presupuesto.cancelar');
 
         // Rutas para el módulo de Aulas
         Route::get('/aulas', [CursoController::class, 'crearTablaAula'])->name('aula.index');
@@ -364,7 +371,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/view/creditos/{id}', [CreditoFormativoController::class, 'eliminarCreditoWeb'])->name('credito.destroy')->whereNumber('id');
     });
 
-   
+
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
 
         // Personas

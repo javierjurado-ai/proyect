@@ -82,17 +82,20 @@
                         :value="$curso->codigo_grupo ?? ''" />
 
 
-                    <x-formulario.selector name="empresa_id" label="Empresa Formadora"
+                    <x-formulario.selector name="empresa_id" label="Empresa Formadora *"
                         placeholder="Busca una empresa..." :options="$empresas" :value="$curso->empresa_id ?? ''" />
 
-                    <x-formulario.seleccion name="centro_id" id="centro_id" label="Centro"
+                    <x-formulario.seleccion name="centro_id" id="centro_id" label="Centro *"
                         placeholder="-- Primero selecciona una empresa --" :options="[]" :value="$curso->centro_id ?? ''" />
 
                     <x-formulario.seleccion name="aula" id="aula-select" label="Aula *"
                         placeholder="-- Elige un aula --" :options="[]" :value="$curso->aula ?? ''" />
 
-                    <x-formulario.selector name="formacion_id" label="Formación" placeholder="Busca una formación..."
+                    <x-formulario.selector name="formacion_id" label="Formación *" placeholder="Busca una formación..."
                         :options="$formaciones" :value="$curso->formacion_id ?? ''" />
+
+                    <x-formulario.seleccion name="presupuesto_id" id="presupuesto_id" label="Presupuesto *"
+                        placeholder="-- Primero selecciona una formación --" :options="[]" :value="$curso->presupuesto_id ?? ''" />
                 </div>
             </fieldset>
 
@@ -461,6 +464,54 @@
         }, {
             once: true
         });
+        const todosLosPresupuestos = @json($presupuestosFormacion ?? []);
+        const selectPresupuesto = document.getElementById('presupuesto_id');
+        const presupuestoIdActual = @json($curso->presupuesto_id ?? '');
+
+        const obtenerFormacionId = () => document.querySelector('[name="formacion_id"]')?.value ?? '';
+
+        const actualizarPresupuestos = () => {
+            if (!selectPresupuesto) return;
+            const formacionId = obtenerFormacionId();
+            const previo = selectPresupuesto.value || String(presupuestoIdActual ?? '');
+
+            if (!formacionId) {
+                selectPresupuesto.innerHTML = '<option value="">-- Primero selecciona una formación --</option>';
+                selectPresupuesto.disabled = true;
+                return;
+            }
+
+            const lista = todosLosPresupuestos.filter(p => String(p.formacion_id) === String(formacionId));
+            if (lista.length === 0) {
+                selectPresupuesto.innerHTML = '<option value="">-- Esta formación no tiene presupuestos --</option>';
+                selectPresupuesto.disabled = true;
+                return;
+            }
+
+            selectPresupuesto.disabled = false;
+            selectPresupuesto.innerHTML = '<option value="">-- Elige un presupuesto --</option>';
+            lista.forEach(p => {
+                const option = document.createElement('option');
+                option.value = p.id;
+                option.textContent = p.texto;
+                option.selected = String(p.id) === previo;
+                selectPresupuesto.appendChild(option);
+            });
+        };
+
+        // El selector de formación es un componente propio: además de los eventos, se vigila su valor
+        const campoFormacion = document.querySelector('[name="formacion_id"]');
+        ['change', 'input'].forEach(ev => campoFormacion?.addEventListener(ev, actualizarPresupuestos));
+        let formacionPrevia = obtenerFormacionId();
+        setInterval(() => {
+            const actual = obtenerFormacionId();
+            if (actual !== formacionPrevia) {
+                formacionPrevia = actual;
+                actualizarPresupuestos();
+            }
+        }, 300);
+
+        actualizarPresupuestos();
     </script>
 
 </x-interfaz.layout.app>

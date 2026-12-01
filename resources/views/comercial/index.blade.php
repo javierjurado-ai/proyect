@@ -10,7 +10,7 @@
         'TELEFORMACION' => ['texto' => 'Teleformación', 'franja' => 'bg-violet-500', 'chip' => 'bg-violet-100 text-violet-800'],
         'MIXTA'         => ['texto' => 'Mixta',         'franja' => 'bg-amber-500',  'chip' => 'bg-amber-100 text-amber-800'],
     ];
-
+    
     $iniciales = fn ($texto) => collect(preg_split('/\s+/', trim($texto)))
         ->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
 

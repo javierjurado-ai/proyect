@@ -12,10 +12,12 @@
 
     <x-interfaz.panel.cabecera titulo="Cursos" :subtitulo="$textoSubtitulo">
         <x-slot:acciones>
-            <a href="{{ route('curso.crearFormulario') }}"
-               class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                Nuevo curso
-            </a>
+            @if ($puedeGestionar)
+                <a href="{{ route('curso.crearFormulario') }}"
+                    class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
+                    Nuevo curso
+                </a>
+            @endif
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
@@ -132,7 +134,7 @@
 
     <script>
         (() => {
-            const form    = document.getElementById('filtros-cursos');
+            const form = document.getElementById('filtros-cursos');
             const listado = document.getElementById('listado-cursos');
             const limpiar = document.getElementById('limpiar-filtros');
             let temporizador;
@@ -141,7 +143,9 @@
             const recargarListado = async () => {
                 // Query solo con los filtros que tienen valor
                 const params = new URLSearchParams(new FormData(form));
-                [...params.keys()].forEach(k => { if (!params.get(k)) params.delete(k); });
+                [...params.keys()].forEach(k => {
+                    if (!params.get(k)) params.delete(k);
+                });
                 const url = form.action + (params.toString() ? '?' + params : '');
 
                 // Cancela la petición anterior si el usuario sigue escribiendo
@@ -149,10 +153,12 @@
                 controlador = new AbortController();
 
                 try {
-                    const respuesta = await fetch(url, { signal: controlador.signal });
-                    const html      = await respuesta.text();
-                    const doc       = new DOMParser().parseFromString(html, 'text/html');
-                    const nuevo     = doc.getElementById('listado-cursos');
+                    const respuesta = await fetch(url, {
+                        signal: controlador.signal
+                    });
+                    const html = await respuesta.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nuevo = doc.getElementById('listado-cursos');
 
                     if (nuevo) {
                         listado.innerHTML = nuevo.innerHTML;

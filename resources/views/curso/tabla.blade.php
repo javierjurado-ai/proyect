@@ -1,3 +1,16 @@
+
+@php
+    $puedeGestionar = in_array($rol, [
+        \App\Models\Enums\TipoRol::Administrador->value,
+        \App\Models\Enums\TipoRol::Coordinador->value,
+    ], true);
+
+    $columnas = array_merge(
+        $puedeGestionar ? [['Acciones', 'center']] : [],
+        ['Acción / Grupo', 'Formación', 'Modalidad', 'Empresa formadora', 'Inicio', 'Fin', 'Turno', 'Horario', 'Aula']
+    );
+@endphp
+
 <x-tabla.tabla vacio="Todavía no hay cursos guardados." :columnas="[['Acciones', 'center'],'Acción / Grupo', 'Formación', 'Modalidad', 'Empresa formadora', 'Empresa cliente', 'Inicio', 'Fin', 'Turno', 'Estado', 'Horario', 'Aula']">
     @foreach ($cursos as $curso)
         @php
@@ -18,13 +31,16 @@
                 : null;
         @endphp
         <tr class="cursor-pointer hover:bg-stone-50" onclick="window.location='{{ route('curso.visualizar', $curso) }}'">
-            {{-- ACCIONES --}}
-            <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
-                <div class="inline-flex items-center gap-2">
-                    <x-tabla.boton-editar :href="route('curso.edit', $curso->id)" />
-                    <x-tabla.boton-eliminar :action="route('curso.destroy', $curso->id)" :bloqueo="$avisoBloqueo" />
-                </div>
-            </td>
+            {{-- ACCIONES (solo administrador y coordinador) --}}
+            @if ($puedeGestionar)
+                <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
+                    <div class="inline-flex items-center gap-2">
+                        <x-tabla.boton-editar :href="route('curso.edit', $curso->id)" />
+                        <x-tabla.boton-eliminar :action="route('curso.destroy', $curso->id)" />
+                    </div>
+                </td>
+            @endif
+
             <td class="px-4 py-3 font-mono text-slate-700">{{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }}</td>
             <td class="px-4 py-3 font-semibold text-slate-900">{{ $curso->formacion?->nombre ?? '—' }}</td>
             <td class="px-4 py-3">
