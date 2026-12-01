@@ -16,6 +16,13 @@ use App\Http\Controllers\CreditoFormativoController;
 use App\Http\Controllers\InicioController;
 use App\Http\Controllers\PresupuestoController;
 use App\Http\Controllers\PeticionesLogisticaController;
+use App\Http\Controllers\AlbaranController;
+use App\Http\Controllers\IncidenciaController;
+use App\Http\Controllers\DisponibilidadController;
+use App\Http\Controllers\InventarioController;
+use App\Http\Controllers\MantenimientoController;
+use App\Http\Controllers\MaterialAlumnosController;
+use App\Http\Controllers\FacturacionController;
 use App\Http\Controllers\AlmacenController;
 use App\Http\Controllers\ArticuloController;
 use App\Http\Controllers\MovimientoAlmacenController;
@@ -157,6 +164,11 @@ Route::middleware('auth')->group(function () {
         // Rutas web para la gestión de Cursos (Editar, Actualizar y Eliminar)
         Route::get('/view/formulario/crearTablaCurso', [CursoController::class, 'crearTabla'])->name('curso.crearTablaCurso');
         Route::get('/view/curso/{curso}', [CursoController::class, 'visualizarCurso'])->name('curso.visualizar');
+        // Empresas del curso: precio pactado y RLT
+        Route::post('/curso/{curso}/empresas', [\App\Http\Controllers\CursoEmpresaController::class, 'agregar'])->name('curso.empresa.agregar');
+        Route::put('/curso/{curso}/empresas/{empresa}/precio', [\App\Http\Controllers\CursoEmpresaController::class, 'precio'])->name('curso.empresa.precio');
+        Route::put('/curso/{curso}/empresas/{empresa}/rlt', [\App\Http\Controllers\CursoEmpresaController::class, 'rlt'])->name('curso.empresa.rlt');
+        Route::delete('/curso/{curso}/empresas/{empresa}', [\App\Http\Controllers\CursoEmpresaController::class, 'quitar'])->name('curso.empresa.quitar');
         Route::get('/view/formulario/editarCurso/{id}', [CursoController::class, 'editarCursoFormulario'])->name('curso.edit')->whereNumber('id');
         Route::put('/view/formulario/actualizarCurso/{id}', [CursoController::class, 'actualizarCursoWeb'])->name('curso.update')->whereNumber('id');
         Route::delete('/curso/{id}', [CursoController::class, 'eliminarCursoWeb'])->name('curso.destroy')->whereNumber('id');
@@ -190,6 +202,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/curso/{curso}/formularioLogistica', [CursoController::class, 'crearFormularioLogistica'])->name('curso.logistica.store')->middleware('rol:ADMINISTRADOR,COORDINADOR');
         Route::post('/curso/{curso}/carrito', [CursoController::class, 'crearPeticionLogistica'])->name('curso.logistica.create')->middleware('rol:ADMINISTRADOR,COORDINADOR');
         Route::post('/curso/{curso}/logistica/enviar', [CursoController::class, 'enviarPeticionesLogistica'])->name('curso.logistica.enviar')->middleware('rol:ADMINISTRADOR,COORDINADOR');
+        Route::delete('/curso/{curso}/carrito/{linea}', [CursoController::class, 'quitarLineaLogistica'])->name('curso.logistica.quitar')->middleware('rol:ADMINISTRADOR,COORDINADOR')->whereNumber('linea');
 
         // Las rutas de Empresas están más abajo, en su propio grupo (también entra LOGISTA)
 
@@ -216,6 +229,10 @@ Route::middleware('auth')->group(function () {
 
         Route::patch('/presupuesto/{presupuesto}/cancelar', [PresupuestoController::class, 'cancelar'])
             ->name('presupuesto.cancelar');
+        Route::get('/view/presupuesto/{id}', [PresupuestoController::class, 'ver'])->name('presupuesto.ver')->whereNumber('id');
+        Route::get('/view/presupuesto/{id}/imprimir', [PresupuestoController::class, 'imprimir'])->name('presupuesto.imprimir')->whereNumber('id');
+        Route::patch('/presupuesto/{presupuesto}/enviar', [PresupuestoController::class, 'enviar'])->name('presupuesto.enviar');
+        Route::patch('/presupuesto/{presupuesto}/rechazar', [PresupuestoController::class, 'rechazar'])->name('presupuesto.rechazar');
 
         // Rutas para el módulo de Aulas
         Route::get('/aulas', [CursoController::class, 'crearTablaAula'])->name('aula.index');
@@ -246,6 +263,15 @@ Route::middleware('auth')->group(function () {
     |----------------------------------------------------------------------
     */
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR,LOGISTA')->group(function () {
+        // Material que se queda el alumno: entregas y recibí firmado (FUNDAE)
+        Route::get('/view/recibis', [MaterialAlumnosController::class, 'index'])->name('materialAlumnos.index');
+        Route::get('/view/curso/{curso}/material-alumnos', [MaterialAlumnosController::class, 'ver'])->name('materialAlumnos.ver');
+        Route::post('/view/curso/{curso}/material-alumnos', [MaterialAlumnosController::class, 'guardar'])->name('materialAlumnos.guardar');
+        Route::get('/view/curso/{curso}/material-alumnos/recibi', [MaterialAlumnosController::class, 'imprimir'])->name('materialAlumnos.imprimir');
+        Route::post('/view/curso/{curso}/material-alumnos/recibi', [MaterialAlumnosController::class, 'subirRecibi'])->name('materialAlumnos.recibi.subir');
+        Route::get('/view/recibis/{id}', [MaterialAlumnosController::class, 'verRecibi'])->name('materialAlumnos.recibi.ver')->whereNumber('id');
+        Route::delete('/view/recibis/{id}', [MaterialAlumnosController::class, 'borrarRecibi'])->name('materialAlumnos.recibi.borrar')->whereNumber('id');
+
         Route::get('/view/logistica', [PeticionesLogisticaController::class, 'index'])->name('logistica.index');
         Route::get('/peticionesLogistica/listar', [PeticionesLogisticaController::class, 'listarPeticionesLogistica']);
         Route::get('/peticionesLogistica/{id}', [PeticionesLogisticaController::class, 'obtenerPeticionLogisticaPorID']);
@@ -283,6 +309,31 @@ Route::middleware('auth')->group(function () {
         Route::get('/view/traspasos/crear', [PeticionesLogisticaController::class, 'formularioTraspaso'])->name('traspaso.create');
         Route::post('/view/traspasos', [PeticionesLogisticaController::class, 'guardarTraspaso'])->name('traspaso.store');
 
+        // Albaranes de entrega, devolución y traspaso (uno por movimiento)
+        Route::get('/view/albaran/{id}', [AlbaranController::class, 'imprimir'])->name('albaran.imprimir')->whereNumber('id');
+        Route::post('/view/albaran/{id}/firmado', [AlbaranController::class, 'subirFirmado'])->name('albaran.firmado.subir')->whereNumber('id');
+        Route::get('/view/albaran/{id}/firmado', [AlbaranController::class, 'verFirmado'])->name('albaran.firmado.ver')->whereNumber('id');
+
+        // Ajustes, bajas y recuentos de un almacén
+        Route::get('/view/almacen/{id}/ajuste', [InventarioController::class, 'formularioAjuste'])->name('inventario.ajuste')->whereNumber('id');
+        Route::post('/view/almacen/{id}/ajuste', [InventarioController::class, 'guardarAjuste'])->name('inventario.ajuste.guardar')->whereNumber('id');
+        Route::get('/view/almacen/{id}/recuento', [InventarioController::class, 'formularioRecuento'])->name('inventario.recuento')->whereNumber('id');
+        Route::post('/view/almacen/{id}/recuento', [InventarioController::class, 'guardarRecuento'])->name('inventario.recuento.guardar')->whereNumber('id');
+
+        // Mantenimiento de equipos e historial de cada unidad
+        Route::get('/view/mantenimiento', [MantenimientoController::class, 'index'])->name('mantenimiento.index');
+        Route::get('/view/unidades/{id}', [MantenimientoController::class, 'unidad'])->name('mantenimiento.unidad')->whereNumber('id');
+        Route::post('/view/unidades/{id}/mantenimiento', [MantenimientoController::class, 'abrir'])->name('mantenimiento.abrir')->whereNumber('id');
+        Route::post('/view/unidades/{id}/mantenimiento/terminar', [MantenimientoController::class, 'terminar'])->name('mantenimiento.terminar')->whereNumber('id');
+        Route::post('/view/unidades/{id}/revision', [MantenimientoController::class, 'revisar'])->name('mantenimiento.revisar')->whereNumber('id');
+
+        // Material libre por día (reservas de los pedidos pendientes)
+        Route::get('/view/disponibilidad', [DisponibilidadController::class, 'index'])->name('disponibilidad.index');
+
+        // Incidencias de las devoluciones (material dañado, incompleto o perdido)
+        Route::get('/view/incidencias', [IncidenciaController::class, 'index'])->name('incidencia.index');
+        Route::post('/view/incidencias/{id}/resolver', [IncidenciaController::class, 'resolver'])->name('incidencia.resolver')->whereNumber('id');
+
         // Almacenes: qué hay en cada uno, alta, edición y baja
         Route::get('/view/almacen', [AlmacenController::class, 'index'])->name('almacen.index');
         Route::get('/view/almacen/crear', [AlmacenController::class, 'crearFormulario'])->name('almacen.create');
@@ -303,6 +354,8 @@ Route::middleware('auth')->group(function () {
         // Servir y devolver: desde los formularios (/view/...) y por la API (/peticionesLogistica/..., responde JSON)
         Route::post('/view/pedidosLogistica/{id}/servir', [PeticionesLogisticaController::class, 'servirPeticion'])->name('pedidosLogistica.servir')->whereNumber('id');
         Route::post('/view/pedidosLogistica/{id}/devolver', [PeticionesLogisticaController::class, 'devolverPeticion'])->name('pedidosLogistica.devolver')->whereNumber('id');
+        Route::post('/view/pedidosLogistica/{id}/lineas/{linea}/articulo', [PeticionesLogisticaController::class, 'asignarArticulo'])->name('pedidosLogistica.asignarArticulo')->whereNumber(['id', 'linea']);
+        Route::post('/view/pedidosLogistica/{id}/almacen', [PeticionesLogisticaController::class, 'cambiarAlmacen'])->name('pedidosLogistica.cambiarAlmacen')->whereNumber('id');
         Route::post('/peticionesLogistica/{id}/servir', [PeticionesLogisticaController::class, 'servirPeticion'])->whereNumber('id');
         Route::post('/peticionesLogistica/{id}/devolver', [PeticionesLogisticaController::class, 'devolverPeticion'])->whereNumber('id');
 
@@ -328,10 +381,45 @@ Route::middleware('auth')->group(function () {
         Route::post('/movimientoAlmacen', [MovimientoAlmacenController::class, 'registrarMovimiento']);
     });
 
+    // CRM comercial: contactos, seguimiento, encomienda, agenda
+    Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
+        Route::get('/view/agenda', [\App\Http\Controllers\ComercialController::class, 'agenda'])->name('comercial.agenda');
+        Route::post('/empresa/{empresa}/contactos', [\App\Http\Controllers\ComercialController::class, 'guardarContacto'])->name('empresa.contacto.store');
+        Route::put('/empresa/{empresa}/contactos/{contacto}', [\App\Http\Controllers\ComercialController::class, 'guardarContacto'])->name('empresa.contacto.update');
+        Route::delete('/empresa/{empresa}/contactos/{contacto}', [\App\Http\Controllers\ComercialController::class, 'borrarContacto'])->name('empresa.contacto.destroy');
+        Route::post('/empresa/{empresa}/acciones', [\App\Http\Controllers\ComercialController::class, 'guardarAccion'])->name('empresa.accion.store');
+        Route::patch('/accion-comercial/{accion}/hecha', [\App\Http\Controllers\ComercialController::class, 'hecha'])->name('comercial.accion.hecha');
+        Route::post('/empresa/{empresa}/encomienda', [\App\Http\Controllers\ComercialController::class, 'encomienda'])->name('empresa.encomienda');
+    });
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL')->group(function () {
+        Route::get('/empresa/{empresa}/encomienda', [\App\Http\Controllers\ComercialController::class, 'descargarEncomienda'])->name('empresa.encomienda.descargar');
+    });
+    Route::middleware('rol:ADMINISTRADOR')->group(function () {
+        Route::get('/view/objetivos-comerciales', [\App\Http\Controllers\ComercialController::class, 'objetivos'])->name('comercial.objetivos');
+        Route::post('/view/objetivos-comerciales', [\App\Http\Controllers\ComercialController::class, 'guardarObjetivos'])->name('comercial.objetivos.guardar');
+    });
+
     // Facturas emitidas a clientes (LOGISTA no las ve)
     Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
+        // Pantallas de facturación
+        Route::get('/view/facturas', [FacturacionController::class, 'index'])->name('facturacion.index');
+        Route::get('/view/facturas/{id}', [FacturacionController::class, 'ver'])->name('facturacion.ver')->whereNumber('id');
+        Route::get('/view/facturas/{id}/imprimir', [FacturacionController::class, 'imprimir'])->name('facturacion.imprimir')->whereNumber('id');
+        Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
+        Route::post('/view/facturas/alquiler/{curso}', [FacturacionController::class, 'crearAlquiler'])->name('facturacion.crearAlquiler')->whereNumber('curso');
+        Route::post('/view/facturas/cargos/{curso}', [FacturacionController::class, 'crearCargos'])->name('facturacion.crearCargos')->whereNumber('curso');
+        Route::post('/view/facturas/{id}/emitir', [FacturacionController::class, 'emitir'])->name('facturacion.emitir')->whereNumber('id');
+        Route::delete('/view/facturas/{id}', [FacturacionController::class, 'eliminar'])->name('facturacion.eliminar')->whereNumber('id');
+        Route::post('/view/facturas/{id}/cobros', [FacturacionController::class, 'cobrar'])->name('facturacion.cobrar')->whereNumber('id');
+        Route::delete('/view/facturas/{id}/cobros/{cobro}', [FacturacionController::class, 'eliminarCobro'])->name('facturacion.cobro.eliminar')->whereNumber(['id', 'cobro']);
+        Route::post('/view/facturas/{id}/rectificar', [FacturacionController::class, 'rectificar'])->name('facturacion.rectificar')->whereNumber('id');
+
         Route::get('/factura/listar', [FacturaController::class, 'listarFacturas']);
         Route::get('/factura/pendientesFacturar', [FacturaController::class, 'pendientesFacturar']);
+        Route::get('/factura/alquileresPendientes', [FacturaController::class, 'alquileresPendientes']);
+        Route::post('/factura/alquiler/{curso}', [FacturaController::class, 'facturarAlquiler'])->whereNumber('curso');
+        Route::get('/factura/cargosPendientes', [FacturaController::class, 'cargosPendientes']);
+        Route::post('/factura/cargos/{curso}', [FacturaController::class, 'facturarCargos'])->whereNumber('curso');
         Route::get('/factura/series', [FacturaController::class, 'listarSeries']);
         Route::post('/factura/series', [FacturaController::class, 'agregarSerie']);
         Route::get('/factura/{id}', [FacturaController::class, 'obtenerFacturaPorID'])->whereNumber('id');
@@ -372,6 +460,28 @@ Route::middleware('auth')->group(function () {
         Route::delete('/view/creditos/{id}', [CreditoFormativoController::class, 'eliminarCreditoWeb'])->name('credito.destroy')->whereNumber('id');
     });
 
+
+    // Trabajo del coordinador dentro del curso: FUNDAE, asistencia, cierre, diplomas y expediente
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
+        Route::patch('/curso/{curso}/fundae/{comunicacion}/enviada', [\App\Http\Controllers\CursoCoordinacionController::class, 'enviarComunicacion'])->name('curso.fundae.enviar');
+        Route::post('/curso/{curso}/fundae', [\App\Http\Controllers\CursoCoordinacionController::class, 'nuevaComunicacion'])->name('curso.fundae.nueva');
+        Route::delete('/curso/{curso}/fundae/{comunicacion}', [\App\Http\Controllers\CursoCoordinacionController::class, 'borrarComunicacion'])->name('curso.fundae.borrar');
+        Route::get('/curso/{curso}/fundae/{comunicacion}/justificante', [\App\Http\Controllers\CursoCoordinacionController::class, 'verJustificante'])->name('curso.fundae.justificante');
+        Route::post('/curso/{curso}/asistencia/{dia}', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarAsistencia'])->name('curso.asistencia.guardar')->whereNumber('dia');
+        Route::post('/curso/{curso}/datos-alumnos', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarDatosAlumnos'])->name('curso.alumnos.datos');
+        Route::post('/curso/{curso}/teleformacion', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarTeleformacion'])->name('curso.asistencia.teleformacion');
+        Route::get('/view/curso/{curso}/hoja-firmas', [\App\Http\Controllers\CursoCoordinacionController::class, 'hojaFirmas'])->name('curso.firmas.hoja');
+        Route::post('/curso/{curso}/firmas/{dia}', [\App\Http\Controllers\CursoCoordinacionController::class, 'subirFirmas'])->name('curso.firmas.subir')->whereNumber('dia');
+        Route::get('/curso/{curso}/firmas/{dia}', [\App\Http\Controllers\CursoCoordinacionController::class, 'verFirmas'])->name('curso.firmas.ver')->whereNumber('dia');
+        Route::post('/curso/{curso}/cerrar', [\App\Http\Controllers\CursoCoordinacionController::class, 'cerrar'])->name('curso.cerrar');
+        Route::post('/curso/{curso}/reabrir', [\App\Http\Controllers\CursoCoordinacionController::class, 'reabrir'])->name('curso.reabrir');
+        Route::post('/curso/{curso}/cancelar', [\App\Http\Controllers\CursoCoordinacionController::class, 'cancelar'])->name('curso.cancelar');
+        Route::get('/view/curso/{curso}/diplomas', [\App\Http\Controllers\CursoCoordinacionController::class, 'diplomas'])->name('curso.diplomas');
+        Route::post('/curso/{curso}/seguimiento-alumnos', [\App\Http\Controllers\CursoCoordinacionController::class, 'seguimientoAlumnos'])->name('curso.seguimiento');
+        Route::post('/curso/{curso}/documentos', [\App\Http\Controllers\CursoCoordinacionController::class, 'subirDocumento'])->name('curso.documento.subir');
+        Route::get('/curso/{curso}/documentos/{documento}', [\App\Http\Controllers\CursoCoordinacionController::class, 'verDocumento'])->name('curso.documento.ver');
+        Route::delete('/curso/{curso}/documentos/{documento}', [\App\Http\Controllers\CursoCoordinacionController::class, 'borrarDocumento'])->name('curso.documento.borrar');
+    });
 
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
 

@@ -70,7 +70,13 @@
         </div>
     </div>
 
-    <x-interfaz.layout.pestanas>
+    @if ($verComercial && ! $empresa->tieneEncomienda())
+        <div class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Falta el contrato de encomienda: sin él no se puede comunicar ninguna formación de esta empresa a FUNDAE.
+        </div>
+    @endif
+
+    <x-interfaz.layout.pestanas :inicial="$verComercial && request('pestana') === 'comercial' ? 'comercial' : null">
 
         {{-- Información --}}
         <x-slot:informacion title="Información">
@@ -234,6 +240,11 @@
             @endif
         </x-slot:alumnos>
 
+        @if ($verComercial)
+            <x-slot:comercial title="Comercial">
+                @include('empresa.partials.comercial')
+            </x-slot:comercial>
+        @endif
     </x-interfaz.layout.pestanas>
 
 </x-interfaz.layout.app>

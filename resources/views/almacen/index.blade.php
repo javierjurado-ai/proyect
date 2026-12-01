@@ -8,6 +8,10 @@
     <x-interfaz.panel.cabecera titulo="Almacenes"
         :subtitulo="$almacen ? 'Qué hay en ' . $almacen->nombre . ' y qué ha entrado y salido' : 'No hay almacenes activos'">
         <x-slot:acciones>
+            @if ($almacen)
+                <a href="{{ route('inventario.recuento', $almacen->id) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Recuento</a>
+                <a href="{{ route('inventario.ajuste', $almacen->id) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Ajuste o baja</a>
+            @endif
             <a href="{{ route('traspaso.create', ['destino' => $almacen?->id]) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Pedir a otro almacén</a>
             <a href="{{ route('compra.create', ['almacen_id' => $almacen?->id]) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Registrar compra</a>
             <a href="{{ route('almacen.create') }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">+ Nuevo almacén</a>
@@ -85,8 +89,13 @@
                                         @endif
                                         {{ $m->referencia ? ' · ' . $m->referencia : '' }}
                                     </p>
+                                    @if (in_array($m->tipo->value, ['AJUSTE', 'BAJA']) && $m->observaciones)
+                                        <p class="text-xs text-slate-500">{{ $m->observaciones }}</p>
+                                    @endif
                                 </div>
-                                <x-interfaz.panel.etiqueta :color="$colorMov[$m->tipo->value] ?? 'gris'">{{ $textoMov[$m->tipo->value] ?? $m->tipo->value }}</x-interfaz.panel.etiqueta>
+                                <x-interfaz.panel.etiqueta :color="$colorMov[$m->tipo->value] ?? 'gris'">
+                                    {{ $textoMov[$m->tipo->value] ?? $m->tipo->value }}{{ $m->tipo->value === 'AJUSTE' ? ($m->almacen_destino_id ? ' +' : ' −') : '' }}
+                                </x-interfaz.panel.etiqueta>
                             </li>
                         @endforeach
                     </ul>

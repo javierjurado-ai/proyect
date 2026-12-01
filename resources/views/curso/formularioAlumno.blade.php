@@ -53,6 +53,8 @@
                 :options="$lopd" :value="$alumno->erte->value ?? ($alumno->erte ?? '')" />
                 <x-formulario.seleccion :name="$n('fijo_discontinuo')" label="Fijo discontinuo *" 
                 :options="$lopd" :value="$alumno->fijo_discontinuo->value ?? ($alumno->fijo_discontinuo ?? '')" />
+                <x-formulario.seleccion :name="$n('grupo_cotizacion')" label="Grupo de cotización" placeholder="-- Sin indicar --"
+                :options="\App\Models\CursoAlumno::GRUPOS_COTIZACION" :value="$alumno->grupo_cotizacion ?? ''" />
             </div>
         </fieldset>
 

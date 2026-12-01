@@ -77,6 +77,8 @@ class CursoController extends Controller
             ->when($modalidad !== '', fn($q) => $q->where('modalidad', $modalidad))
             ->when($codigoAccion !== '', fn($q) => $q->where('codigo_accion', 'like', "%{$codigoAccion}%"))
             ->when($codigoGrupo !== '', fn($q) => $q->where('codigo_grupo', 'like', "%{$codigoGrupo}%"))
+            ->when($request->query('fundae') === 'pendientes', fn ($q) => $q->whereHas('comunicacionesFundae', fn ($c) => $c->whereNull('fecha_envio')))
+            ->with(['comunicacionesFundae' => fn ($c) => $c->whereNull('fecha_envio')])
             ->orderBy('fecha_inicio', 'asc')
             ->paginate(15)
             ->withQueryString();
@@ -90,6 +92,8 @@ class CursoController extends Controller
             ->when($modalidad !== '', fn($q) => $q->where('modalidad', $modalidad))
             ->when($codigoAccion !== '', fn($q) => $q->where('codigo_accion', 'like', "%{$codigoAccion}%"))
             ->when($codigoGrupo !== '', fn($q) => $q->where('codigo_grupo', 'like', "%{$codigoGrupo}%"))
+            ->when($request->query('fundae') === 'pendientes', fn ($q) => $q->whereHas('comunicacionesFundae', fn ($c) => $c->whereNull('fecha_envio')))
+            ->with(['comunicacionesFundae' => fn ($c) => $c->whereNull('fecha_envio')])
             ->orderBy('fecha_inicio', 'asc')
             ->paginate(15)
             ->withQueryString();
@@ -133,7 +137,7 @@ class CursoController extends Controller
         // El material (carrito y pedidos de logística) tampoco lo ve el comercial
         $puedePedirMaterial = in_array($rol, ['ADMINISTRADOR', 'COORDINADOR'], true);
 
-        $curso->load(['formacion', 'presupuesto', 'peticionLogistica', 'centro']);
+        $curso->load(['formacion', 'presupuesto.empresa', 'peticionLogistica', 'centro']);
 
         if ($puedeVerPersonas) {
             $curso->load(['alumnos.persona', 'alumnos.empresa', 'docentes.persona']);
@@ -146,17 +150,100 @@ class CursoController extends Controller
             ->first();
 
         // Peticiones ya enviadas a logística
-        $peticiones = PeticionesLogistica::with(['solicitante', 'centro', 'peticionProductos'])
+        $peticiones = PeticionesLogistica::with(['solicitante', 'centro', 'peticionProductos.articulo'])
             ->where('curso_id', $curso->id)
             ->whereNotNull('estado')
             ->latest('fecha')
             ->get();
 
         $productos = $peticionSinEstado
-            ? PeticionProducto::where('peticiones_logistica_id', $peticionSinEstado->id)->get()
+            ? PeticionProducto::with('articulo')->where('peticiones_logistica_id', $peticionSinEstado->id)->get()
             : collect();
 
-        return view('curso.visualizar', compact('curso', 'rol', 'nombre', 'puedeVerPersonas', 'puedePedirMaterial', 'productos', 'peticiones'));
+        // Carrito: almacén, fechas y cuántos hay libres de cada artículo para esas fechas
+        $carrito = ['almacenes' => collect(), 'almacen' => null, 'desde' => null, 'hasta' => null, 'libres' => []];
+        if ($puedePedirMaterial && $productos->isNotEmpty()) {
+            $pedidos = app(\App\Services\PedidoCursoService::class);
+            [$desde, $hasta] = $pedidos->fechasPorDefecto($curso);
+            $almacen = ($peticionSinEstado->almacen_id ? \App\Models\Almacen::find($peticionSinEstado->almacen_id) : null) ?? $pedidos->almacenPorDefecto($curso);
+            $articulos = $productos->pluck('articulo')->filter()->unique('id');
+            $carrito = [
+                'almacenes' => \App\Models\Almacen::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
+                'almacen'   => $almacen,
+                'desde'     => $peticionSinEstado->fecha_necesaria ?? $desde,
+                'hasta'     => $peticionSinEstado->fecha_devolucion_prevista ?? $hasta,
+                'libres'    => $almacen && $articulos->isNotEmpty()
+                    ? $pedidos->libres($almacen->id, $articulos, $peticionSinEstado->fecha_necesaria ?? $desde, $peticionSinEstado->fecha_devolucion_prevista ?? $hasta)
+                    : [],
+            ];
+        }
+
+        // Empresas del curso con su precio, alumnos, RLT y encomienda
+        $empresasCurso = $this->empresasDelCurso($curso);
+        $puedeEditarEmpresas = in_array($rol, ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL'], true);
+        $opcionesEmpresas = $puedeEditarEmpresas
+            ? Empresa::where('activo', true)->conRol(RolEmpresa::Cliente)->whereNotIn('id', $empresasCurso->pluck('empresa.id'))->orderBy('nombre')->pluck('nombre', 'id')
+            : collect();
+        $presupuestosLibres = $puedeEditarEmpresas
+            ? Presupuesto::with('empresa:id,nombre')->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
+                ->whereNotNull('empresa_id')->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
+                ->where('formacion_id', $curso->formacion_id)->orderByDesc('id')->get()
+                ->mapWithKeys(fn ($p) => [$p->id => $p->numero . ' · ' . $p->empresa->nombre . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €'])
+            : collect();
+
+        // Coordinación (administrador y coordinador): FUNDAE, asistencia, cierre y expediente
+        $coordinacion = null;
+        if ($puedeVerPersonas) {
+            $asistencia = app(\App\Services\AsistenciaService::class)->resumen($curso);
+            $sesionElegida = $asistencia['sesiones']->firstWhere('id', $request->integer('sesion'))
+                ?? $asistencia['sin_lista']->first()
+                ?? $asistencia['sesiones']->filter(fn ($s) => $s->fecha->lte(today()))->last()
+                ?? $asistencia['sesiones']->first();
+            $expediente = app(\App\Services\ExpedienteService::class)->comprobar($curso);
+            $coordinacion = [
+                'estado'         => $curso->estado(),
+                'comunicaciones' => $curso->comunicacionesFundae()->with('persona')->orderByRaw('CASE WHEN fecha_envio IS NULL THEN 0 ELSE 1 END')->orderBy('fecha_limite')->get(),
+                'incompletos'    => $curso->alumnos->filter(fn ($a) => $a->datosQueFaltan()),
+                'asistencia'     => $asistencia,
+                'sesion'         => $sesionElegida,
+                'expediente'     => $expediente,
+                'progreso'       => app(\App\Services\ExpedienteService::class)->progreso($expediente),
+                'documentos'     => $curso->documentos()->with('persona')->orderByDesc('fecha_subida')->get(),
+                'docentesCurso'  => $curso->docentes->pluck('persona')->filter()->unique('id')->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]),
+                'esAdmin'        => $rol === 'ADMINISTRADOR',
+            ];
+        }
+
+        return view('curso.visualizar', compact('curso', 'rol', 'nombre', 'puedeVerPersonas', 'puedePedirMaterial', 'productos', 'peticiones', 'carrito', 'empresasCurso', 'puedeEditarEmpresas', 'opcionesEmpresas', 'presupuestosLibres', 'coordinacion'));
+    }
+
+    // [empresa, coste, rlt, alumnos, avisos] de cada empresa del curso
+    private function empresasDelCurso(Curso $curso)
+    {
+        $ids = \App\Models\GrupoEmpresa::where('curso_id', $curso->id)->pluck('empresa_id')
+            ->merge(\App\Models\Coste::where('curso_id', $curso->id)->pluck('empresa_id'))->unique();
+        $costes = \App\Models\Coste::where('curso_id', $curso->id)->get()->keyBy('empresa_id');
+        $rlts = \App\Models\EmpresaRLT::where('curso_id', $curso->id)->get()->keyBy('empresa_id');
+        $alumnos = CursoAlumno::where('curso_id', $curso->id)->selectRaw('empresa_id, COUNT(*) n')->groupBy('empresa_id')->pluck('n', 'empresa_id');
+
+        return Empresa::whereIn('id', $ids)->orderBy('nombre')->get()->map(function ($e) use ($costes, $rlts, $alumnos) {
+            $coste = $costes->get($e->id);
+            $rlt = $rlts->get($e->id);
+            $avisos = [];
+            if (! $e->tieneEncomienda()) {
+                $avisos[] = 'sin contrato de encomienda';
+            }
+            if (! $rlt) {
+                $avisos[] = 'RLT sin indicar';
+            } elseif ($rlt->valor_informe?->value === 'D' && $rlt->resuelto_15?->value !== 'SI') {
+                $avisos[] = 'informe de la RLT desfavorable sin resolver';
+            }
+            if (! $coste || $coste->total == 0) {
+                $avisos[] = 'sin precio';
+            }
+
+            return ['empresa' => $e, 'coste' => $coste, 'rlt' => $rlt, 'alumnos' => (int) ($alumnos[$e->id] ?? 0), 'avisos' => $avisos];
+        });
     }
 
     public function crearTablaPorDocente($id)
@@ -279,6 +366,7 @@ class CursoController extends Controller
             'alumnos.*.certificado_discapacidad'              => $siNo,
             'alumnos.*.certificado_afectado_terrorismo'       => $siNo,
             'alumnos.*.certificado_afectado_violencia_genero' => $siNo,
+            'alumnos.*.grupo_cotizacion'                      => ['nullable', 'integer', 'between:1,11'],
         ], [
             'alumnos.required'                     => 'Añade al menos un alumno.',
             'alumnos.*.*.required'                 => 'Faltan datos de algún alumno.',
@@ -316,6 +404,7 @@ class CursoController extends Controller
                     'certificado_discapacidad'              => $datos['certificado_discapacidad'],
                     'certificado_afectado_terrorismo'       => $datos['certificado_afectado_terrorismo'],
                     'certificado_afectado_violencia_genero' => $datos['certificado_afectado_violencia_genero'],
+                    'grupo_cotizacion'                      => ($datos['grupo_cotizacion'] ?? '') !== '' ? (int) $datos['grupo_cotizacion'] : null,
                 ]);
 
                 $guardados++;
@@ -421,7 +510,7 @@ class CursoController extends Controller
             [
                 'aulas' => Aula::all() // <-- Asegúrate de pasar esto aquí
             ],
-            $this->datosDesplegables(),
+            $this->datosDesplegables($curso),
             $this->datosUsuario()
         ));
     }
@@ -521,7 +610,8 @@ class CursoController extends Controller
     {
         $datos = $request->validate($this->reglasDia($curso), $this->mensajesDia());
 
-        $curso->calendario()->create($datos);
+        $dia = $curso->calendario()->create($datos);
+        app(\App\Services\ComunicacionFundaeService::class)->alCambiarSesion($curso, 'Nueva sesión el ' . $dia->fecha->format('d/m/Y') . ' (' . $dia->horario() . ')', $dia->fecha);
 
         return redirect()
             ->route('curso.visualizar', [$curso, 'pestana' => 'calendario'])
@@ -546,7 +636,13 @@ class CursoController extends Controller
 
         $datos = $request->validate($this->reglasDia($curso, $dia->id), $this->mensajesDia());
 
+        $antesTexto = $dia->fecha->format('d/m/Y') . ' ' . $dia->horario();
+        $antesFecha = $dia->fecha->copy();
         $dia->update($datos);
+        $dia->refresh();
+        if ($antesTexto !== $dia->fecha->format('d/m/Y') . ' ' . $dia->horario()) {
+            app(\App\Services\ComunicacionFundaeService::class)->alCambiarSesion($curso, 'Sesión ' . $antesTexto . ' → ' . $dia->fecha->format('d/m/Y') . ' ' . $dia->horario(), min($antesFecha, $dia->fecha));
+        }
 
         return redirect()
             ->route('curso.visualizar', [$curso, 'pestana' => 'calendario'])
@@ -559,7 +655,9 @@ class CursoController extends Controller
         abort_unless((int) $dia->curso_id === (int) $curso->id, 404);
 
         $fecha = $dia->fecha->format('d/m/Y');
+        $fechaSesion = $dia->fecha->copy();
         $dia->delete();
+        app(\App\Services\ComunicacionFundaeService::class)->alCambiarSesion($curso, 'Sesión del ' . $fecha . ' cancelada', $fechaSesion);
 
         return redirect()
             ->route('curso.visualizar', [$curso, 'pestana' => 'calendario'])
@@ -581,6 +679,9 @@ class CursoController extends Controller
         };
 
         $total = app(CalendarioCursoService::class)->generar($curso, $patron);
+        if ($total > 0) {
+            app(\App\Services\ComunicacionFundaeService::class)->alCambiarSesion($curso, "Se añaden $total sesiones con el horario del curso", today());
+        }
 
         return redirect()
             ->route('curso.visualizar', [$curso, 'pestana' => 'calendario'])
@@ -631,72 +732,138 @@ class CursoController extends Controller
         ];
     }
 
+    // Formulario para añadir material del catálogo al carrito del curso
     public function crearFormularioLogistica(Curso $curso)
     {
-        $cursos = Curso::with('formacion')->orderBy('codigo_accion')->orderBy('codigo_grupo')->get()
-            ->mapWithKeys(fn($c) => [
-                $c->id => $this->codigoCurso($c) . ($c->formacion ? ' - ' . $c->formacion->nombre : ''),
-            ]);
+        $pedidos = app(\App\Services\PedidoCursoService::class);
+        $curso->load('formacion', 'centro');
 
-        return view('logistica.formularioPeticionProducto', compact('cursos', 'curso') + $this->datosUsuario());
+        $carrito = $pedidos->carrito($curso);
+        $almacen = ($carrito?->almacen_id ? \App\Models\Almacen::find($carrito->almacen_id) : null) ?? $pedidos->almacenPorDefecto($curso);
+        [$desde, $hasta] = $pedidos->fechasPorDefecto($curso);
+        $desde = $carrito?->fecha_necesaria ?? $desde;
+        $hasta = $carrito?->fecha_devolucion_prevista ?? $hasta;
+
+        $articulos = $pedidos->catalogo();
+        $libres = $almacen ? $pedidos->libres($almacen->id, $articulos, $desde, $hasta) : [];
+
+        return view('logistica.formularioPeticionProducto', compact('curso', 'carrito', 'almacen', 'desde', 'hasta', 'articulos', 'libres') + $this->datosUsuario());
     }
+
+    // Añade una línea al carrito (pedido del curso sin enviar)
     public function crearPeticionLogistica(Request $request, Curso $curso)
     {
         $datos = $request->validate([
-            'producto'        => 'required|string|max:45',
-            'cantidad'        => 'required|integer|min:1|max:99',
-            'direccion_envio' => 'nullable|string|max:255',
-            'observaciones'   => 'nullable|string|max:200',
+            'articulo_id'   => ['nullable', 'integer', Rule::exists('articulo', 'id')->where('activo', true)],
+            'producto'      => 'required_without:articulo_id|nullable|string|max:45',
+            'cantidad'      => 'required|integer|min:1|max:999',
+            'observaciones' => 'nullable|string|max:150',
+        ], [
+            'producto.required_without' => 'Elige un artículo del catálogo o escribe qué necesitas.',
+            'cantidad.min'              => 'La cantidad tiene que ser al menos 1.',
         ]);
 
-        $peticion = PeticionesLogistica::firstOrCreate(
-            [
-                'curso_id' => $curso->id,
-                'estado'   => null,
-            ],
-            [
-                'fecha'           => now(),
-                'centro_id'       => $curso->centro_id,
-                'solicitante_id'  => Auth::user()->persona_id ?? null,
-                'direccion_envio' => $datos['direccion_envio'] ?? $curso->centro?->direccion,
-            ]
-        );
+        $pedidos = app(\App\Services\PedidoCursoService::class);
+        [$desde, $hasta] = $pedidos->fechasPorDefecto($curso);
 
-        PeticionProducto::create([
-            'peticiones_logistica_id' => $peticion->id,
-            'producto'                => $datos['producto'],
-            'cantidad'                => $datos['cantidad'],
-            'observaciones'           => $datos['observaciones'] ?? null,
-        ]);
+        DB::transaction(function () use ($curso, $datos, $pedidos, $desde, $hasta) {
+            $carrito = $pedidos->carrito($curso) ?? PeticionesLogistica::create([
+                'curso_id'                  => $curso->id,
+                'estado'                    => null,
+                'fecha'                     => now(),
+                'centro_id'                 => $curso->centro_id,
+                'solicitante_id'            => Auth::user()->persona_id,
+                'almacen_id'                => $pedidos->almacenPorDefecto($curso)?->id,
+                'direccion_envio'           => $curso->centro?->direccion,
+                'fecha_necesaria'           => $desde,
+                'fecha_devolucion_prevista' => $hasta,
+            ]);
+
+            // El mismo artículo dos veces suma cantidad
+            $existente = ! empty($datos['articulo_id'])
+                ? $carrito->peticionProductos()->where('articulo_id', $datos['articulo_id'])->first()
+                : null;
+            if ($existente) {
+                $existente->increment('cantidad', $datos['cantidad']);
+            } else {
+                PeticionProducto::create([
+                    'peticiones_logistica_id' => $carrito->id,
+                    'articulo_id'             => $datos['articulo_id'] ?? null,
+                    'producto'                => ! empty($datos['articulo_id']) ? null : $datos['producto'],
+                    'cantidad'                => $datos['cantidad'],
+                ]);
+            }
+
+            if (! empty($datos['observaciones'])) {
+                $carrito->update(['observaciones' => mb_substr(trim(($carrito->observaciones ? $carrito->observaciones . '; ' : '') . $datos['observaciones']), 0, 200)]);
+            }
+        });
 
         return redirect()
             ->route('curso.visualizar', $curso)
-            ->with('ok', 'Petición creada correctamente.');
+            ->with('ok', 'Añadido al carrito. Cuando esté todo, envíalo a logística desde la pestaña Carrito.');
     }
 
+    // Quita una línea del carrito
+    public function quitarLineaLogistica(Curso $curso, $lineaId)
+    {
+        $linea = PeticionProducto::whereKey($lineaId)
+            ->whereHas('peticionLogistica', fn ($q) => $q->where('curso_id', $curso->id)->whereNull('estado'))
+            ->firstOrFail();
+        $linea->delete();
+
+        return redirect()->route('curso.visualizar', $curso)->with('ok', 'Quitado del carrito.');
+    }
+
+    // Envía el carrito a logística: pasa a PENDIENTE con almacén y fechas
     public function enviarPeticionesLogistica(Request $request, Curso $curso)
     {
         $datos = $request->validate([
-            'direccion_envio' => 'nullable|string|max:255',
-            'fecha_necesaria' => 'nullable|date',
+            'almacen_id'                => ['required', 'integer', Rule::exists('almacen', 'id')->where('activo', true)],
+            'direccion_envio'           => 'nullable|string|max:150',
+            'fecha_necesaria'           => 'required|date',
+            'fecha_devolucion_prevista' => 'required|date|after_or_equal:fecha_necesaria',
+        ], [
+            'almacen_id.required'                      => 'Elige de qué almacén sale el material.',
+            'fecha_necesaria.required'                 => 'Indica cuándo se necesita el material.',
+            'fecha_devolucion_prevista.required'       => 'Indica cuándo se devuelve el material.',
+            'fecha_devolucion_prevista.after_or_equal' => 'La devolución no puede ser antes de la fecha en que se necesita.',
         ]);
 
-        $peticion = PeticionesLogistica::where('curso_id', $curso->id)
-            ->whereNull('estado')
-            ->firstOrFail();
+        $pedidos = app(\App\Services\PedidoCursoService::class);
+        $peticion = $pedidos->carrito($curso);
+        if (! $peticion || $peticion->peticionProductos->isEmpty()) {
+            return redirect()->route('curso.visualizar', $curso)->with('error', 'El carrito está vacío.');
+        }
 
         $peticion->update([
-            'fecha'           => now(),
-            'solicitante_id'  => Auth::user()->persona_id,
-            'direccion_envio' => $datos['direccion_envio'] ?? $peticion->direccion_envio,
-            'fecha_necesaria' => $datos['fecha_necesaria'] ?? null,
-            'estado'          => EstadoLogistica::Pendiente,
+            'fecha'                     => now(),
+            'solicitante_id'            => Auth::user()->persona_id,
+            'almacen_id'                => $datos['almacen_id'],
+            'centro_id'                 => $peticion->centro_id ?? $curso->centro_id,
+            'direccion_envio'           => $datos['direccion_envio'] ?? $peticion->direccion_envio,
+            'fecha_necesaria'           => $datos['fecha_necesaria'],
+            'fecha_devolucion_prevista' => $datos['fecha_devolucion_prevista'],
+            'estado'                    => EstadoLogistica::Pendiente,
         ]);
+
+        // Aviso (no bloquea): material que no llega para esas fechas y líneas sin artículo
+        $faltas = collect(app(\App\Services\DisponibilidadService::class)->comprobar($peticion->fresh(['peticionProductos.articulo', 'curso'])))
+            ->filter(fn ($r) => $r['falta'] > 0);
+        $sinArticulo = $peticion->peticionProductos->whereNull('articulo_id')->count();
+        $avisos = [];
+        if ($faltas->isNotEmpty()) {
+            $avisos[] = 'para esas fechas faltan ' . $faltas->map(fn ($r, $id) => $r['falta'] . ' ' . mb_strtolower($peticion->peticionProductos->firstWhere('id', $id)?->articulo?->nombre))->implode(', ');
+        }
+        if ($sinArticulo) {
+            $avisos[] = $sinArticulo === 1 ? 'una línea no es del catálogo y logística tendrá que identificarla' : "$sinArticulo líneas no son del catálogo y logística tendrá que identificarlas";
+        }
 
         return redirect()
             ->route('curso.visualizar', $curso)
-            ->with('ok', 'Productos enviados correctamente.');
+            ->with('ok', 'Pedido #' . $peticion->id . ' enviado a logística.' . ($avisos ? ' Ojo: ' . implode('; ', $avisos) . '.' : ''));
     }
+
     // Actualiza el aula en la base de datos
     public function actualizarAula(Request $request, $id)
     {
@@ -803,6 +970,12 @@ class CursoController extends Controller
             // Días del calendario según el patrón elegido (no se guarda en la tabla curso)
             $anadidos = $this->generarCalendario($curso, $cal);
 
+            // La empresa del presupuesto entra en el curso con el precio pactado
+            app(\App\Services\ComercialService::class)->vincularPresupuesto($curso);
+
+            // Comunicación de inicio a FUNDAE (pendiente, con su fecha límite)
+            app(\App\Services\ComunicacionFundaeService::class)->alCrear($curso);
+
             // Contacto con el id del curso recién creado y la persona del usuario.
             // 'coordinador' es obligatorio en la tabla (varchar 45): se guarda su nombre completo.
             $persona = Persona::find($personaId);
@@ -833,7 +1006,9 @@ class CursoController extends Controller
 
         DB::transaction(function () use ($curso, $datos) {
             $antes = $curso->only(CalendarioCursoService::CAMPOS);
+            $antesFundae = $curso->only(\App\Services\ComunicacionFundaeService::CAMPOS);
             $curso->update($datos);
+            app(\App\Services\ComunicacionFundaeService::class)->alCambiarCurso($curso, $antesFundae);
             app(CalendarioCursoService::class)->ajustar($curso, $antes);
         });
 
@@ -850,7 +1025,12 @@ class CursoController extends Controller
 
         $cambios = DB::transaction(function () use ($curso, $datos, $cal) {
             $antes = $curso->only(CalendarioCursoService::CAMPOS);
+            $antesFundae = $curso->only(\App\Services\ComunicacionFundaeService::CAMPOS);
             $curso->update($datos);
+            app(\App\Services\ComunicacionFundaeService::class)->alCambiarCurso($curso, $antesFundae);
+            if ($curso->wasChanged('presupuesto_id')) {
+                app(\App\Services\ComercialService::class)->vincularPresupuesto($curso);
+            }
 
             // Primero se ajustan los días que ya había (fechas y horario) y luego se añaden los nuevos
             $cambios = app(CalendarioCursoService::class)->ajustar($curso, $antes);
@@ -1009,17 +1189,19 @@ class CursoController extends Controller
     }
 
     // Datos de los desplegables del formulario de curso
-    private function datosDesplegables(): array
+    // $curso: al editar, su propio presupuesto (y su formación) siguen en los desplegables
+    private function datosDesplegables(?Curso $curso = null): array
     {
         $personaId = Auth::user()->persona_id;
+        $esAdmin = Rol::principal($personaId) === TipoRol::Administrador->value;
 
-        $formaciones = Formacion::where('activo', true)
-            ->whereIn('id', Presupuesto::whereIn(
-                'id',
-                PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')
-            )
-                ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->select('presupuesto_id'))
-                ->select('formacion_id'))
+        // Presupuestos libres: aceptados y sin curso. El administrador ve todos; el resto, los que tiene asignados
+        $libres = fn () => Presupuesto::query()
+            ->when(! $esAdmin, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
+            ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->when($curso, fn ($q) => $q->where('id', '!=', $curso->id))->select('presupuesto_id'));
+
+        $formaciones = Formacion::where(fn ($q) => $q->where('activo', true)->whereIn('id', $libres()->select('formacion_id')))
+            ->when($curso?->formacion_id, fn ($q) => $q->orWhere('id', $curso->formacion_id))
             ->orderBy('nombre')
             ->pluck('nombre', 'id');
 
@@ -1031,21 +1213,17 @@ class CursoController extends Controller
         $turnos = collect(Turno::cases())->mapWithKeys(
             fn($turno) => [$turno->value => ucfirst(strtolower($turno->value))]
         );
-        $presupuestosFormacion = Presupuesto::whereIn(
-            'id',
-            PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')
-        )
-            ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->select('presupuesto_id'))
-            ->whereIn('estado_presupuesto', [
-                EstadoPresupuesto::Aceptado,
-                EstadoPresupuesto::Pagado,
-            ])
+        $presupuestosFormacion = $libres()
+            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
+                ->when($curso?->presupuesto_id, fn ($w) => $w->orWhere('id', $curso->presupuesto_id)))
+            ->with('empresa:id,nombre')
             ->orderByDesc('fecha_bonificado')
             ->get()
             ->map(fn($p) => [
                 'id'           => $p->id,
                 'formacion_id' => $p->formacion_id,
-                'texto'        => '#' . $p->id
+                'texto'        => $p->numero
+                    . ($p->empresa ? ' · ' . $p->empresa->nombre : '')
                     . ' · ' . $p->numero_alumnos . ' alumnos'
                     . ' · ' . $p->horas_totales . ' h'
                     . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €',

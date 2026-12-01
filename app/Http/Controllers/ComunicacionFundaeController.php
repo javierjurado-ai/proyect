@@ -9,6 +9,12 @@ use Illuminate\Validation\Rule;
 
 class ComunicacionFundaeController extends Controller
 {
+    // Las comunicaciones van dentro de cada curso: aquí solo se lleva a los cursos con alguna pendiente
+    public function index()
+    {
+        return redirect()->route('curso.crearTablaCurso', ['fundae' => 'pendientes']);
+    }
+
     public function listarComunicacionesFundae()
     {
         return response()->json(ComunicacionFundae::all());

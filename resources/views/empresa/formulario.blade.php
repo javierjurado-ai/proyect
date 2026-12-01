@@ -98,24 +98,18 @@
                         placeholder="0"
                         :value="$empresa->total_trabajadores ?? ''" />
 
-                    <div>
-                        <label for="roles" class="mb-2 block text-xs font-medium text-slate-1100">Tipo de Empresa</label>
-                        <select id="roles" name="roles[]"
-                                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-                            <option value="">Selecciona un rol...</option>
-                            @foreach (\App\Models\Enums\RolEmpresa::cases() as $rolEnum)
-                                <option value="{{ $rolEnum->value }}" @selected($rolSeleccionado === $rolEnum->value)>
-                                    {{ ucfirst(strtolower($rolEnum->value)) }}
-                                </option>
-                            @endforeach
-                        </select>
-                        @error('roles')
-                            <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-                        @enderror
-                        @error('roles.*')
-                            <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset class="mb-8">
+                <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Datos comerciales (clientes)</legend>
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+                    <x-formulario.entrada name="sector" label="Sector" maxlength="80" :value="$empresa->sector ?? ''" />
+                    <x-formulario.seleccion name="estado_comercial" label="Estado comercial" placeholder="-- Sin indicar --"
+                        :options="collect(\App\Models\Enums\EstadoComercial::cases())->mapWithKeys(fn ($e) => [$e->value => $e->texto()])"
+                        :value="isset($empresa) ? ($empresa->estado_comercial?->value ?? '') : 'POTENCIAL'" />
+                    <x-formulario.seleccion name="comercial_id" label="Comercial asignado" placeholder="-- Sin asignar --"
+                        :options="$comerciales ?? []" :value="$empresa->comercial_id ?? (isset($empresa) ? '' : auth()->user()->persona_id)" />
                 </div>
             </fieldset>
 

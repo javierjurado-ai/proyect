@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Enums\AlquilerPor;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PeticionProducto extends Model
 {
@@ -18,12 +20,22 @@ class PeticionProducto extends Model
         'cantidad',
         'cantidad_servida',
         'cantidad_devuelta',
+        'cantidad_perdida',
+        'precio_alquiler',
+        'alquiler_por',
+        'dias_alquiler',
+        'importe_alquiler',
     ];
 
     protected $casts = [
         'cantidad'          => 'integer',
         'cantidad_servida'  => 'integer',
         'cantidad_devuelta' => 'integer',
+        'cantidad_perdida'  => 'integer',
+        'precio_alquiler'   => 'decimal:2',
+        'alquiler_por'      => AlquilerPor::class,
+        'dias_alquiler'     => 'integer',
+        'importe_alquiler'  => 'decimal:2',
     ];
 
     // La columna 'producto' sigue siendo NOT NULL en la BD: mientras exista,
@@ -47,9 +59,14 @@ class PeticionProducto extends Model
         return $this->belongsTo(Articulo::class, 'articulo_id', 'id');
     }
 
-    // Lo que sigue fuera del almacén: $linea->pendiente_devolucion
+    // Lo que sigue fuera del almacén (lo perdido ya no cuenta): $linea->pendiente_devolucion
     public function getPendienteDevolucionAttribute(): int
     {
-        return max(0, $this->cantidad_servida - $this->cantidad_devuelta);
+        return max(0, $this->cantidad_servida - $this->cantidad_devuelta - (int) $this->cantidad_perdida);
+    }
+
+    public function incidencias(): HasMany
+    {
+        return $this->hasMany(Incidencia::class, 'peticion_producto_id', 'id');
     }
 }

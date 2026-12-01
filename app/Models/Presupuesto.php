@@ -18,12 +18,27 @@ class Presupuesto extends Model
 
     // 'objetivos' y 'contenidos' ya no están aquí: ahora son curso.objetivos / curso.contenido
     protected $fillable = [
+        'empresa_id',
+        'contacto_id',
         'numero_alumnos',
         'formacion_id',
+        'modalidad',
+        'nivel',
         'horas_totales',
+        'horas_teleformacion',
         'importe_bonificado',
+        'coste_directos',
+        'coste_indirectos',
+        'coste_organizacion',
         'fecha_bonificado',
+        'fecha_inicio_prevista',
+        'fecha_fin_prevista',
+        'validez_hasta',
         'estado_presupuesto',
+        'fecha_envio',
+        'fecha_respuesta',
+        'motivo_rechazo',
+        'observaciones',
     ];
 
     protected $casts = [
@@ -31,8 +46,36 @@ class Presupuesto extends Model
         'horas_totales'      => 'float',
         'importe_bonificado' => 'decimal:2',
         'fecha_bonificado'   => 'date',
-        'estado_presupuesto' => EstadoPresupuesto::class
+        'estado_presupuesto' => EstadoPresupuesto::class,
+        'modalidad'             => \App\Models\Enums\Modalidad::class,
+        'nivel'                 => \App\Models\Enums\NivelFormacion::class,
+        'horas_teleformacion'   => 'float',
+        'coste_directos'        => 'decimal:2',
+        'coste_indirectos'      => 'decimal:2',
+        'coste_organizacion'    => 'decimal:2',
+        'fecha_inicio_prevista' => 'date',
+        'fecha_fin_prevista'    => 'date',
+        'validez_hasta'         => 'date',
+        'fecha_envio'           => 'date',
+        'fecha_respuesta'       => 'date',
     ];
+
+    // P-2026-0012
+    public function getNumeroAttribute(): string
+    {
+        return sprintf('P-%d-%04d', ($this->fecha_envio ?? $this->fecha_bonificado ?? today())->year, $this->id);
+    }
+
+    // Pendiente o enviado con la validez vencida
+    public function estaCaducado(): bool
+    {
+        return $this->estado_presupuesto?->abierto() && $this->validez_hasta && $this->validez_hasta->lt(today());
+    }
+
+    public function contacto(): BelongsTo
+    {
+        return $this->belongsTo(EmpresaContacto::class, 'contacto_id', 'id');
+    }
 
     // Un presupuesto puede tener uno o varios cursos asociados
     public function cursos(): HasMany
