@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\Enums\EstadoCurso;
+use Illuminate\Support\Str; 
 
 class Curso extends Model
 {
@@ -143,6 +145,41 @@ class Curso extends Model
     public function calendario(): HasMany
     {
         return $this->hasMany(CursoCalendario::class, 'curso_id', 'id');
+    }
+
+    // Relaciones que impiden eliminar el curso (nombre de la relación => texto para el aviso)
+    public const RELACIONES_BLOQUEANTES = [
+        'alumnos'              => 'alumnos',
+        'docentes'             => 'docentes',
+        'contactos'            => 'contactos del curso',
+        'contactosCentro'      => 'contactos de centro',
+        'comunicacionesFundae' => 'comunicaciones FUNDAE',
+        'aulas'                => 'aulas',
+        'peticionesLogistica'  => 'peticiones de material',
+        'movimientosAlmacen'   => 'movimientos de almacén',
+        'unidadesPrestadas'    => 'equipos prestados',
+        'facturas'             => 'facturas',
+        'facturasProveedora'   => 'facturas de proveedor',
+        'costes'               => 'costes',
+        'empresas'             => 'empresas del grupo',
+    ];
+
+    public function contactos(): HasMany
+    {
+        return $this->hasMany(CursoContacto::class, 'curso_id', 'id');
+    }
+
+    // Textos de las relaciones que tienen datos. Usa los withCount si vienen cargados
+    public function relacionesActivas(): array
+    {
+        $activas = [];
+        foreach (self::RELACIONES_BLOQUEANTES as $relacion => $texto) {
+            $cantidad = $this->{Str::snake($relacion) . '_count'} ?? $this->{$relacion}()->count();
+            if ($cantidad > 0) {
+                $activas[] = $texto;
+            }
+        }
+        return $activas;
     }
 
     public function empresa(): BelongsTo
