@@ -21,7 +21,7 @@ use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoContrato;
 use App\Models\Enums\TipoRol;
 use App\Models\Enums\Turno;
-use App\Enums\EstadoCurso;
+use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\UsoAula;
 use App\Models\Formacion;
 use App\Models\Persona;
@@ -66,8 +66,14 @@ class CursoController extends Controller
         $estadoCurso      = EstadoCurso::tryFrom((string) $request->query('estado_curso', ''))?->value ?? '';
 
         // Consulta principal de cursos con filtros independientes (actualizada a la relación directa con empresa)
+                // Parejas únicas curso + empresa cliente (los 40 alumnos de una empresa cuentan como una)
+        $parejas = DB::table('curso_alumno')
+            ->select('curso_id', 'empresa_id')
+            ->whereNotNull('empresa_id')
+            ->distinct();
+
         $cursos = Curso::query()
-            ->join('curso_alumno as ca', 'ca.curso_id', '=', 'curso.id')
+            ->joinSub($parejas, 'ca', 'ca.curso_id', '=', 'curso.id')
             ->join('empresa as ec', 'ec.id', '=', 'ca.empresa_id')
             ->select('curso.*', 'ec.id as cliente_id', 'ec.nombre as cliente_nombre')
             ->with(['formacion', 'empresa'])
@@ -84,7 +90,6 @@ class CursoController extends Controller
             ->when($codigoAccion !== '', fn ($q) => $q->where('curso.codigo_accion', 'like', "%{$codigoAccion}%"))
             ->when($codigoGrupo !== '', fn ($q) => $q->where('curso.codigo_grupo', 'like', "%{$codigoGrupo}%"))
             ->when($estadoCurso !== '', fn ($q) => $q->where('curso.estado_curso', $estadoCurso))
-            ->groupBy('curso.id', 'ec.id', 'ec.nombre')
             ->orderBy('curso.fecha_inicio', 'asc')
             ->orderBy('curso.id')
             ->orderBy('ec.nombre')
@@ -112,6 +117,7 @@ class CursoController extends Controller
             'fInicio',
             'fFin',
             'formacionNombre',
+            'empresaFormadora',
             'empresaCliente',
             'modalidad',
             'codigoAccion',
