@@ -1,6 +1,12 @@
 @php
     $presupuesto = $presupuesto ?? null;
     $editando = (bool) $presupuesto;
+    $usuarioActual = $editando ? $persona->usuario : null;
+    $esUsuario     = (string) old('es_usuario', $usuarioActual ? '1' : '0');
+    $rolUsuario    = old('rol_usuario', $editando ? \App\Models\Rol::principal($persona->id) : '');
+
+    $opcionesRol = collect(\App\Models\Rol::ROLES_DE_ACCESO)
+        ->mapWithKeys(fn ($r) => [$r => ucfirst(strtolower($r))]);
 @endphp
 
 <x-interfaz.layout.app :titulo="$editando ? 'Editar presupuesto' : 'Nuevo presupuesto'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
@@ -53,9 +59,11 @@
                     {{-- Al crear no puede ser pasada; al editar se puede dejar la que tenía --}}
                     <x-formulario.entrada name="fecha_bonificado" label="Fecha de bonificación *" type="date"
                         :min="$editando ? null : now()->toDateString()" :value="$presupuesto?->fecha_bonificado?->format('Y-m-d') ?? ''" />
+                    <x-formulario.seleccion name="empresa_id" id="empresa_id" label="Empresa Bonificar *"
+                        placeholder="-- Elige una empresa --" :options="$empresas" :value="$presupuesto->empresa_id->value ?? ''" />
                 </div>
             </fieldset>
-
+            
             <div class="flex flex-wrap items-center justify-between gap-3">
                 {{-- Eliminar solo al editar --}}
                 @if ($editando)

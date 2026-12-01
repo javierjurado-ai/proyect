@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Empresa;
 use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\TipoRol;
 use App\Models\Formacion;
@@ -68,9 +69,10 @@ class PresupuestoController extends Controller
     public function create()
     {
         $formaciones      = Formacion::orderBy('nombre')->pluck('nombre', 'id');
+        $empresas         = Empresa::clientes()->orderBy('nombre')->pluck('nombre', 'id');
         $horasFormaciones = Formacion::pluck('horas_totales', 'id');
 
-        return view('presupuesto.formulario', compact('formaciones', 'horasFormaciones'));
+        return view('presupuesto.formulario', compact('formaciones', 'horasFormaciones','empresas'));
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
@@ -183,6 +185,7 @@ class PresupuestoController extends Controller
     private function reglas(bool $creando = true): array
     {
         return [
+            'empresa_id'       => ['required', 'integer', 'exists:empresa,id'],
             'formacion_id'       => ['required', 'integer', 'exists:formacion,id'],
             'horas_totales'      => ['required', 'numeric', 'min:1'],   // double en la BD
             'numero_alumnos'     => ['required', 'integer', 'min:1'],

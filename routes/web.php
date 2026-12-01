@@ -99,7 +99,6 @@ Route::middleware('auth')->group(function () {
 
         Route::put('/persona/{id}', [PersonaController::class, 'actualizarPersona']);
         Route::delete('/persona/{id}', [PersonaController::class, 'eliminarPersona']);
-        Route::post('/persona', [PersonaController::class, 'agregarPersona'])->name('persona.crearPersona');
         Route::get('/persona/{curso}/crear', [PersonaController::class, 'create'])->name('persona.crear');
 
         // Rutas para el controlador de comunicaciones FUNDAE
@@ -140,7 +139,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/view/persona', [PersonaController::class, 'index'])->name('persona.index');
         Route::get('/view/formularioPersona', [PersonaController::class, 'create'])->name('persona.crearFormulario');
         Route::put('/persona/{id}', [PersonaController::class, 'update'])->name('persona.update');
-
+        Route::delete('/view/persona/{id}', [PersonaController::class, 'eliminarPersona'])->name('persona.eliminar');
 
         Route::get('/view/formularioPersona/crear', [PersonaController::class, 'create'])->name('persona.create');
         Route::post('/view/formularioPersona', [PersonaController::class, 'store'])->name('persona.store');
