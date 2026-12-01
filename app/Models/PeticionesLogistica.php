@@ -73,18 +73,6 @@ class PeticionesLogistica extends Model
         return $this->belongsTo(Centro::class, 'centro_id', 'id');
     }
 
-    // Líneas de factura que cobran el alquiler de este pedido (una o varias facturas)
-    public function lineasFacturaAlquiler(): HasMany
-    {
-        return $this->hasMany(FacturaLinea::class, 'peticiones_logistica_id', 'id');
-    }
-
-    // Material dañado, incompleto o perdido de este pedido
-    public function incidencias(): HasMany
-    {
-        return $this->hasMany(Incidencia::class, 'peticiones_logistica_id', 'id');
-    }
-
     // Una petición logística tiene muchos productos solicitados
     public function peticionProductos(): HasMany
     {

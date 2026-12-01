@@ -29,21 +29,8 @@
                 <div><dt class="text-slate-500">Nº de serie</dt><dd>{{ $articulo->controla_serie?->value === 'SI' ? 'Sí, unidad a unidad' : 'No' }}</dd></div>
                 <div><dt class="text-slate-500">Precio de coste</dt><dd>{{ $euros($articulo->precio_coste) }}</dd></div>
                 <div><dt class="text-slate-500">Precio de venta</dt><dd>{{ $euros($articulo->precio_venta) }}</dd></div>
-                <div class="col-span-2"><dt class="text-slate-500">Alquiler</dt><dd>
-                    @if ($articulo->precio_alquiler !== null && (float) $articulo->precio_alquiler > 0)
-                        {{ $euros($articulo->precio_alquiler) }} {{ $articulo->alquiler_por?->texto() }}
-                        @if ($articulo->retornable?->value !== 'SI')
-                            <span class="text-xs text-amber-700">· no se cobrará: el artículo no es retornable</span>
-                        @endif
-                    @else
-                        No se cobra
-                    @endif
-                </dd></div>
                 <div><dt class="text-slate-500">IVA</dt><dd>{{ rtrim(rtrim(number_format((float) $articulo->tipo_iva, 2, ',', ''), '0'), ',') }} %</dd></div>
                 <div><dt class="text-slate-500">Stock mínimo</dt><dd>{{ $articulo->stock_minimo ?: '—' }}</dd></div>
-                @if ($articulo->controla_serie?->value === 'SI')
-                    <div><dt class="text-slate-500">Revisión periódica</dt><dd>{{ $articulo->revision_dias ? 'Cada ' . $articulo->revision_dias . ' días' : 'No' }}</dd></div>
-                @endif
                 <div class="col-span-2"><dt class="text-slate-500">Proveedor habitual</dt><dd>{{ $articulo->proveedorHabitual?->nombre ?? '—' }}</dd></div>
                 @if ($articulo->descripcion)
                     <div class="col-span-2"><dt class="text-slate-500">Descripción</dt><dd class="whitespace-pre-line">{{ $articulo->descripcion }}</dd></div>
@@ -73,12 +60,10 @@
 
     @if ($articulo->controla_serie?->value === 'SI')
         <x-interfaz.panel.tarjeta titulo="Unidades con nº de serie" class="mt-6">
-            <x-tabla.tabla :columnas="['Nº de serie', 'Estado', 'Dónde está', 'Alta', 'Próxima revisión']" vacio="Todavía no hay unidades. Entran al registrar una compra.">
+            <x-tabla.tabla :columnas="['Nº de serie', 'Estado', 'Dónde está', 'Alta']" vacio="Todavía no hay unidades. Entran al registrar una compra.">
                 @foreach ($unidades as $u)
                     <tr class="hover:bg-stone-50">
-                        <td class="px-4 py-3 font-mono">
-                            <a href="{{ route('mantenimiento.unidad', $u->id) }}" class="font-semibold text-marca-900 hover:underline" title="Historial del equipo">{{ $u->numero_serie }}</a>
-                        </td>
+                        <td class="px-4 py-3 font-mono">{{ $u->numero_serie }}</td>
                         <td class="px-4 py-3">
                             <x-interfaz.panel.etiqueta :color="$colorEstado[$u->estado->value] ?? 'gris'">{{ $texto($u->estado) }}</x-interfaz.panel.etiqueta>
                         </td>
@@ -90,14 +75,6 @@
                             @endif
                         </td>
                         <td class="px-4 py-3 whitespace-nowrap">{{ $u->fecha_alta ? \Illuminate\Support\Carbon::parse($u->fecha_alta)->format('d/m/Y') : '—' }}</td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            @if ($u->proxima_revision)
-                                <span class="{{ $u->proxima_revision->lt(today()) ? 'font-semibold text-red-700' : '' }}">{{ $u->proxima_revision->format('d/m/Y') }}</span>
-                                @if ($u->proxima_revision->lt(today()))<span class="text-xs text-red-700"> · vencida</span>@endif
-                            @else
-                                <span class="text-slate-400">—</span>
-                            @endif
-                        </td>
                     </tr>
                 @endforeach
             </x-tabla.tabla>

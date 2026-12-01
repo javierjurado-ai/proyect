@@ -12,7 +12,7 @@
 <div x-data="{ tab: '{{ $primera }}' }">
 
     {{-- Botones --}}
-    <div class="mb-4 flex flex-wrap gap-x-2 border-b border-slate-200">
+    <div class="mb-4 flex gap-2 border-b border-slate-200">
         @foreach ($paneles as $clave => $slot)
             <button type="button" @click="tab = '{{ $clave }}'"
                 :class="tab === '{{ $clave }}'

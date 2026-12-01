@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
 use App\Models\Empresa;
-use App\Models\Enums\AlquilerPor;
 use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\EstadoSerie;
 use App\Models\Enums\LOPD;
@@ -83,11 +82,6 @@ class ArticuloController extends Controller
         $stockPorAlmacen = $articulo->stock->where('cantidad', '>', 0)->sortBy(fn ($s) => $s->almacen?->nombre)->values();
 
         $unidades = $articulo->unidades()->with(['almacen', 'curso.formacion'])->orderBy('numero_serie')->get();
-
-        // Revisión periódica de cada unidad
-        $mantenimiento = app(\App\Services\MantenimientoService::class);
-        $unidades->each(fn ($u) => $u->proxima_revision = $articulo->revision_dias && in_array($u->estado, [EstadoSerie::Disponible, EstadoSerie::EnReparacion], true)
-            ? $mantenimiento->proximaRevision($u, $articulo) : null);
 
         return view('articulo.visualizar', compact('rol', 'nombre', 'articulo', 'stockPorAlmacen', 'unidades'));
     }
@@ -182,7 +176,6 @@ class ArticuloController extends Controller
             'unidad.enum'                  => 'La unidad elegida no es válida.',
             'retornable.enum'              => 'Elige Sí o No.',
             'controla_serie.enum'          => 'Elige Sí o No.',
-            'alquiler_por.enum'            => 'Elige por curso o por día.',
             'codigo.unique'                => 'Ya hay otro artículo con ese código.',
             'proveedor_habitual_id.exists' => 'El proveedor elegido no existe.',
         ]);
@@ -198,7 +191,6 @@ class ArticuloController extends Controller
             'tipos'       => $this->opciones(TipoArticulo::class),
             'unidades'    => $this->opciones(UnidadArticulo::class),
             'siNo'        => ['SI' => 'Sí', 'NO' => 'No'],
-            'alquilerPor' => collect(AlquilerPor::cases())->mapWithKeys(fn ($c) => [$c->value => ucfirst($c->texto())])->all(),
             'proveedores' => Empresa::conRol(RolEmpresa::Proveedor)->orderBy('nombre')->pluck('nombre', 'id'),
         ];
     }
@@ -369,11 +361,8 @@ class ArticuloController extends Controller
             'controla_serie'        => ['sometimes', Rule::enum(LOPD::class)],
             'precio_coste'          => 'sometimes|numeric|min:0',
             'precio_venta'          => 'nullable|numeric|min:0',
-            'precio_alquiler'       => 'nullable|numeric|min:0',
-            'alquiler_por'          => ['sometimes', Rule::enum(AlquilerPor::class)],
             'tipo_iva'              => 'sometimes|numeric|min:0|max:100',
             'stock_minimo'          => 'sometimes|integer|min:0',
-            'revision_dias'         => 'nullable|integer|min:1|max:3650',
             'proveedor_habitual_id' => 'nullable|integer|exists:empresa,id',
             'activo'                => 'sometimes|boolean',
         ];

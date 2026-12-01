@@ -1,4 +1,21 @@
+<<<<<<< HEAD
 <x-tabla.tabla vacio="Todavía no hay cursos guardados." :columnas="[['Acciones', 'center'],'Acción / Grupo', 'Formación', 'Estado', 'Modalidad', 'Empresa formadora', 'Inicio', 'Fin', 'Turno', 'Horario', 'Aula']">
+=======
+
+@php
+    $puedeGestionar = in_array($rol, [
+        \App\Models\Enums\TipoRol::Administrador->value,
+        \App\Models\Enums\TipoRol::Coordinador->value,
+    ], true);
+
+    $columnas = array_merge(
+        $puedeGestionar ? [['Acciones', 'center']] : [],
+        ['Acción / Grupo', 'Formación', 'Modalidad', 'Empresa formadora', 'Inicio', 'Fin', 'Turno', 'Horario', 'Aula']
+    );
+@endphp
+
+<x-tabla.tabla vacio="Todavía no hay cursos guardados." :columnas="[['Acciones', 'center'],'Acción / Grupo', 'Formación', 'Modalidad', 'Empresa formadora', 'Empresa cliente', 'Inicio', 'Fin', 'Turno', 'Estado', 'Horario', 'Aula']">
+>>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
     @foreach ($cursos as $curso)
         @php
             $turno = $curso->turno->value ?? $curso->turno;
@@ -22,20 +39,6 @@
             </td>
             <td class="px-4 py-3 font-mono text-slate-700">{{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }}</td>
             <td class="px-4 py-3 font-semibold text-slate-900">{{ $curso->formacion?->nombre ?? '—' }}</td>
-            <td class="px-4 py-3">
-                @php
-                    $estadoCurso = $curso->estado();
-                    $pendientesFundae = $curso->relationLoaded('comunicacionesFundae') ? $curso->comunicacionesFundae : collect();
-                    $vencidaFundae = $pendientesFundae->contains(fn ($c) => $c->fecha_limite && $c->fecha_limite->lte(today()));
-                @endphp
-                <x-interfaz.panel.etiqueta :color="$estadoCurso->color()">{{ $estadoCurso->texto() }}</x-interfaz.panel.etiqueta>
-                @if ($pendientesFundae->isNotEmpty())
-                    <a href="{{ route('curso.visualizar', [$curso, 'pestana' => 'fundae']) }}" onclick="event.stopPropagation()"
-                       class="mt-1 block text-xs font-semibold {{ $vencidaFundae ? 'text-red-700' : 'text-amber-700' }} hover:underline">
-                        FUNDAE: {{ $pendientesFundae->count() }} sin comunicar
-                    </a>
-                @endif
-            </td>
             <td class="px-4 py-3">
                 @if ($modalidad)
                     <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $colorModalidad }}">

@@ -83,6 +83,7 @@
                         maxlength="100"
                         :value="$empresa->email_facturacion ?? ''" />
 
+<<<<<<< HEAD
                     <x-formulario.entrada
                         name="telefono"
                         label="Teléfono"
@@ -110,6 +111,15 @@
                         :value="isset($empresa) ? ($empresa->estado_comercial?->value ?? '') : 'POTENCIAL'" />
                     <x-formulario.seleccion name="comercial_id" label="Comercial asignado" placeholder="-- Sin asignar --"
                         :options="$comerciales ?? []" :value="$empresa->comercial_id ?? (isset($empresa) ? '' : auth()->user()->persona_id)" />
+=======
+                    <x-formulario.entrada name="telefono" label="Teléfono" maxlength="20" :value="$empresa->telefono ?? ''" />
+
+                    <x-formulario.entrada name="total_trabajadores" label="Total trabajadores" type="number"
+                        min="0" step="1" placeholder="0" :value="$empresa->total_trabajadores ?? ''" />
+
+                    <x-formulario.selector name="activo" label="Estado *" :options="[1 => 'Activo', 0 => 'Inactivo']" :value="$editando ? (int) $empresa->activo : 1"
+                        required />
+>>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
                 </div>
             </fieldset>
 

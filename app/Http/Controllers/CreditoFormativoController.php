@@ -31,18 +31,9 @@ class CreditoFormativoController extends Controller
         $imputado = $this->imputadoEnCursos($anio);
 
         // Una fila por crédito, ordenadas por lo que le queda a cada empresa (oportunidades arriba)
-        // Estimado = crédito − lo ya gastado (o imputado en cursos) − presupuestos aceptados sin curso todavía
-        $comercial = app(\App\Services\ComercialService::class);
         $filas = $creditos
-            ->map(function (CreditoFormativo $c) use ($imputado, $comercial, $anio) {
-                $fila = $this->fila($c, $imputado);
-                $est = $c->empresa ? $comercial->credito($c->empresa, $anio) : null;
-                $fila->comprometido = $est['comprometido'] ?? 0;
-                $fila->estimado = max(0, $est['disponible'] ?? $fila->disponible);
-
-                return $fila;
-            })
-            ->sortByDesc('estimado')
+            ->map(fn(CreditoFormativo $c) => $this->fila($c, $imputado))
+            ->sortByDesc('disponible')
             ->values();
 
         // Clientes activos que todavía no tienen crédito registrado ese año
@@ -67,7 +58,6 @@ class CreditoFormativoController extends Controller
             'total'      => $filas->sum('total'),
             'consumido'  => $filas->sum('consumido'),
             'disponible' => $filas->sum('disponible'),
-            'estimado'   => $filas->sum('estimado'),
         ];
         $resumen['porcentaje'] = $resumen['total'] > 0 ? round(100 * $resumen['consumido'] / $resumen['total']) : 0;
 

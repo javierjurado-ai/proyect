@@ -71,26 +71,6 @@
                     <x-formulario.entrada name="tipo_iva" label="IVA (%) *" type="number" min="0" max="100" step="0.01"
                         :value="$valor('tipo_iva', '21.00')" />
                 </div>
-
-                {{-- Alquiler a la empresa que contrata el curso (solo material que vuelve) --}}
-                <div class="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
-                    <x-formulario.entrada name="precio_alquiler" label="Precio de alquiler (€)" type="number" min="0" step="0.01"
-                        :value="$valor('precio_alquiler')" />
-                    <x-formulario.seleccion name="alquiler_por" label="Se cobra" :options="$alquilerPor" placeholder=""
-                        :value="$valor('alquiler_por', 'CURSO')" />
-                    <p class="self-end pb-2 text-xs text-slate-500">
-                        Solo para material que vuelve. Vacío = no se cobra alquiler. Por día se cuentan los días de clase del curso.
-                    </p>
-                </div>
-
-                {{-- Revisión periódica de los equipos con nº de serie --}}
-                <div class="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
-                    <x-formulario.entrada name="revision_dias" label="Revisar cada (días)" type="number" min="1" max="3650"
-                        :value="$valor('revision_dias')" placeholder="Sin revisión periódica" />
-                    <p class="self-end pb-2 text-xs text-slate-500 md:col-span-2">
-                        Para equipos con nº de serie: cuando pasen estos días desde la última revisión, aparecerán en Mantenimiento → Revisión pendiente.
-                    </p>
-                </div>
             </fieldset>
 
             <div class="mb-8">
