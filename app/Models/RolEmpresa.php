@@ -23,15 +23,12 @@ class EmpresaRol extends Model
     ];
 
     public function empresa(): BelongsTo
-    {   
+    {
         return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
     }
     public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Rol::class, 'rol_id', 'id');
     }
-    public function rol(): BelongsTo
-{
-    return $this->belongsTo(Rol::class, 'rol_id', 'id');
-}
+
 }

@@ -45,11 +45,6 @@ class Empresa extends Model
         'encomienda_baja'  => 'date',
     ];
 
-    // Atajo: Empresa::clientes()
-    public function scopeClientes(Builder $query): Builder
-    {
-        return $query->conRol(RolEmpresa::Cliente);
-    }
     // Una empresa tiene muchos centros
     public function centros(): HasMany
     {
@@ -98,7 +93,7 @@ class Empresa extends Model
     }
 
     // --- Roles: FORMADORA, CLIENTE, PROVEEDOR (tabla intermedia rol_empresa → rol.rol_empresa) ---
-    
+
     public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Rol::class, 'rol_empresa', 'empresa_id', 'rol_id');

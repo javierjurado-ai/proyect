@@ -39,7 +39,6 @@ class Presupuesto extends Model
         'fecha_respuesta',
         'motivo_rechazo',
         'observaciones',
-        'empresa_id'
     ];
 
     protected $casts = [

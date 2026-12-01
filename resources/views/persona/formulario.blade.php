@@ -6,13 +6,6 @@
     $opcionesGenero = collect($generos)->mapWithKeys(
         fn($texto, $valor) => [$valor => mb_convert_case($valor, MB_CASE_TITLE, 'UTF-8')],
     );
-    $usuarioActual = $editando ? $persona->usuario : null;
-    $esUsuario = (string) old('es_usuario', $usuarioActual ? '1' : '0');
-    $rolUsuario = old('rol_usuario', $editando ? \App\Models\Rol::principal($persona->id) : '');
-
-    $opcionesRol = collect(\App\Models\Rol::ROLES_DE_ACCESO)
-    ->reject(fn ($r) => $r === \App\Models\Enums\TipoRol::Administrador->value)
-    ->mapWithKeys(fn ($r) => [$r => ucfirst(strtolower($r))]);
 @endphp
 
 <x-interfaz.layout.app :titulo="$editando ? 'Editar formación' : 'Nueva formación'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
@@ -116,45 +109,7 @@
                         :options="$lopd" :value="$persona->LOPD->value ?? ($persona->LOPD ?? '')" />
                 </div>
             </fieldset>
-            <fieldset class="mb-8">
-                <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Acceso a la aplicación
-                </legend>
 
-                <p class="mb-2 text-sm font-medium text-slate-700">¿Esta persona es usuario de la aplicación?</p>
-                <div class="mb-5 flex gap-6">
-                    <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                        <input type="radio" name="es_usuario" value="1" @checked($esUsuario === '1')
-                            class="h-4 w-4 border-slate-300 text-marca-800 focus:ring-marca-800">
-                        Sí
-                    </label>
-                    <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                        <input type="radio" name="es_usuario" value="0" @checked($esUsuario !== '1')
-                            class="h-4 w-4 border-slate-300 text-marca-800 focus:ring-marca-800">
-                        No
-                    </label>
-                </div>
-
-                {{-- Un fieldset desactivado no envía sus campos --}}
-                <fieldset id="datos-usuario" @class(['hidden' => $esUsuario !== '1']) @disabled($esUsuario !== '1')>
-                    <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
-                        <x-formulario.entrada name="usuario" label="Usuario *" maxlength="45" autocomplete="off"
-                            :value="$usuarioActual->usuario ?? ''" />
-
-                        <x-formulario.entrada name="contrasena" type="password" autocomplete="new-password"
-                            :label="$usuarioActual ? 'Nueva contraseña' : 'Contraseña *'" />
-
-                        <x-formulario.entrada name="contrasena_confirmation" type="password" autocomplete="new-password"
-                            label="Repite la contraseña" />
-
-                        <x-formulario.seleccion name="rol_usuario" label="Rol *" placeholder="-- Elige rol --"
-                            :options="$opcionesRol" :value="$rolUsuario" />
-                    </div>
-
-                    @if ($usuarioActual)
-                        <p class="mt-2 text-xs text-slate-500">Deja la contraseña vacía para mantener la actual.</p>
-                    @endif
-                </fieldset>
-            </fieldset>
             <div class="flex flex-wrap justify-end gap-3">
                 @if (\Illuminate\Support\Facades\Route::has('formacion.index'))
                     <a href="{{ $volver ?: route('formacion.index') }}"
@@ -180,14 +135,6 @@
             document.getElementById('success-alert')?.remove();
         }, {
             once: true
-        });
-        const datosUsuario = document.getElementById('datos-usuario');
-        document.querySelectorAll('input[name="es_usuario"]').forEach(radio => {
-            radio.addEventListener('change', () => {
-                const esUsuario = radio.value === '1' && radio.checked;
-                datosUsuario.classList.toggle('hidden', !esUsuario);
-                datosUsuario.disabled = !esUsuario;
-            });
         });
     </script>
 
