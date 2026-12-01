@@ -17,9 +17,6 @@ use App\Models\Persona;
 use App\Models\Rol;
 use App\Models\Stock;
 use App\Services\AlmacenService;
-use App\Services\AlquilerService;
-use App\Services\DisponibilidadService;
-use App\Services\IncidenciaService;
 use Illuminate\Database\QueryException;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -30,12 +27,7 @@ class PeticionesLogisticaController extends Controller
 {
     use Concerns\DatosUsuario;
 
-    public function __construct(
-        private AlmacenService $almacenService,
-        private AlquilerService $alquilerService,
-        private IncidenciaService $incidenciaService,
-        private DisponibilidadService $disponibilidad,
-    ) {}
+    public function __construct(private AlmacenService $almacenService) {}
 
     public function index(Request $request)
     {
@@ -217,12 +209,8 @@ class PeticionesLogisticaController extends Controller
         $datos = $request->validate($this->reglasMovimiento() + [
             'transportista' => 'nullable|string|max:45',
             'seguimiento'   => 'nullable|string|max:45',
-            'coste_envio'   => 'nullable|numeric|min:0|max:99999999',
-        ], ['coste_envio.min' => 'El coste del envío no puede ser negativo.', 'coste_envio.numeric' => 'El coste del envío tiene que ser un número.']);
+        ]);
 
-        if ($peticion->estado === null) {
-            return $this->error($request, 'El coordinador todavía no ha enviado este pedido', 409);
-        }
         if (in_array($peticion->estado, [EstadoLogistica::Cancelada, EstadoLogistica::Completada, EstadoLogistica::Devuelta], true)) {
             return $this->error($request, 'La petición está ' . strtolower($peticion->estado->value), 409);
         }
@@ -263,18 +251,11 @@ class PeticionesLogisticaController extends Controller
                 'transportista' => $datos['transportista'] ?? null,
                 'seguimiento'   => $datos['seguimiento'] ?? null,
             ]));
-            // Cada envío suma su coste (un pedido se puede servir en varias veces)
-            if (! empty($datos['coste_envio'])) {
-                $peticion->coste_envio = round((float) $peticion->coste_envio + (float) $datos['coste_envio'], 2);
-            }
             // Un traspaso servido del todo queda COMPLETADO (no se devuelve)
             $peticion->estado = $pendiente
                 ? EstadoLogistica::EnProceso
                 : ($peticion->esTraspaso() ? EstadoLogistica::Completada : EstadoLogistica::Entregada);
             $peticion->save();
-
-            // Fija el precio y el importe del alquiler de lo que ha salido
-            $this->alquilerService->guardar($peticion->fresh('peticionProductos.articulo', 'curso'));
 
             return $peticion;
         });
@@ -287,37 +268,17 @@ class PeticionesLogisticaController extends Controller
     }
 
     // Devuelve el material retornable: crea una DEVOLUCION_CURSO.
-    // Sin "lineas" devuelve todo lo pendiente (menos lo que se declare perdido).
-    // Por defecto vuelve al almacén de la petición.
+    // Sin "lineas" devuelve todo lo pendiente. Por defecto vuelve al almacén de la petición.
     // lineas: [{peticion_producto_id, cantidad, articulo_serie_ids?: []}]
-    // incidencias: [{peticion_producto_id, tipo: DANADO|INCOMPLETO|PERDIDO, cantidad?, articulo_serie_id?,
-    //               baja?, descripcion?, importe_cargo?, empresa_id?}]
     public function devolverPeticion(Request $request, $id)
     {
-        $peticion = PeticionesLogistica::with('peticionProductos.articulo', 'curso')->findOrFail($id);
+        $peticion = PeticionesLogistica::with('peticionProductos.articulo')->findOrFail($id);
 
-        // Quita las filas de incidencia vacías del formulario
-        if (is_array($request->input('incidencias'))) {
-            $request->merge(['incidencias' => array_values(array_filter(
-                $request->input('incidencias'),
-                fn ($inc) => ! empty($inc['peticion_producto_id']) && ! empty($inc['tipo'])
-            ))]);
-        }
-        $hayIncidencias = ! empty($request->input('incidencias'));
-
-        // Todo a 0 con incidencias = solo se declaran pérdidas, no vuelve nada
-        $sinDevolucion = false;
-        if (is_array($request->input('lineas'))) {
-            $conCantidad = array_values(array_filter($request->input('lineas'), fn ($l) => (int) ($l['cantidad'] ?? 0) > 0));
-            if (empty($conCantidad) && $hayIncidencias) {
-                $request->request->remove('lineas');
-                $sinDevolucion = true;
-            } elseif ($error = $this->quitarLineasVacias($request)) {
-                return $error;
-            }
+        if ($error = $this->quitarLineasVacias($request)) {
+            return $error;
         }
 
-        $datos = $request->validate($this->reglasMovimiento() + IncidenciaService::reglas() + [
+        $datos = $request->validate($this->reglasMovimiento() + [
             'almacen_id' => 'nullable|integer|exists:almacen,id',
         ]);
 
@@ -330,71 +291,45 @@ class PeticionesLogisticaController extends Controller
             return $this->error($request, 'Indica el almacén al que vuelve el material', 422);
         }
 
-        $incidencias = $this->incidenciaService->normalizar($peticion, $datos['incidencias'] ?? []);
-        $perdidas = $this->incidenciaService->perdidasPorLinea($incidencias);
-        $seriesPerdidas = $this->incidenciaService->unidades($incidencias, true);
-        $seriesConDano = $this->incidenciaService->unidades($incidencias, false);
+        $peticion = DB::transaction(function () use ($peticion, $datos, $almacenId) {
+            [$lineasMov, $porLinea] = $this->prepararLineas(
+                $peticion,
+                $datos['lineas'] ?? null,
+                fn($p) => $p->articulo?->retornable === LOPD::Si ? $p->cantidad_servida - $p->cantidad_devuelta : 0,
+                fn($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
+                    ->where('curso_id', $peticion->curso_id)
+                    ->where('estado', EstadoSerie::Prestado->value)
+                    ->orderBy('id')->limit($cantidad)->pluck('id')->all(),
+                'devolver'
+            );
 
-        $resultado = DB::transaction(function () use ($peticion, $datos, $almacenId, $incidencias, $perdidas, $seriesPerdidas, $seriesConDano, $sinDevolucion) {
-            $pendienteDe = fn ($p) => $p->articulo?->retornable === LOPD::Si
-                ? $p->pendiente_devolucion - ($perdidas[$p->id] ?? 0)
-                : 0;
+            $this->almacenService->registrarMovimiento([
+                'tipo'                    => TipoMovimiento::DevolucionCurso,
+                'almacen_destino_id'      => $almacenId,
+                'curso_id'                => $peticion->curso_id,
+                'peticiones_logistica_id' => $peticion->id,
+                'persona_id'              => Auth::user()->persona_id,
+                'observaciones'           => $datos['observaciones'] ?? null,
+            ], $lineasMov);
 
-            $devolucion = null;
-            $porLinea = [];
-            $quedaAlgo = $peticion->peticionProductos->contains(fn ($p) => $pendienteDe($p) > 0);
-
-            // Si solo se declaran pérdidas (o se pierde todo lo que quedaba), no hay devolución
-            if (! $sinDevolucion && (isset($datos['lineas']) || $quedaAlgo || $incidencias->isEmpty())) {
-                [$lineasMov, $porLinea] = $this->prepararLineas(
-                    $peticion,
-                    $datos['lineas'] ?? null,
-                    $pendienteDe,
-                    // Primero las unidades con daño declarado; nunca las perdidas
-                    fn ($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
-                        ->where('curso_id', $peticion->curso_id)
-                        ->where('estado', EstadoSerie::Prestado->value)
-                        ->whereNotIn('id', $seriesPerdidas ?: [0])
-                        ->orderByRaw('CASE WHEN id IN (' . implode(',', array_map('intval', $seriesConDano ?: [0])) . ') THEN 0 ELSE 1 END')
-                        ->orderBy('id')->limit($cantidad)->pluck('id')->all(),
-                    'devolver'
-                );
-
-                $devolucion = $this->almacenService->registrarMovimiento([
-                    'tipo'                    => TipoMovimiento::DevolucionCurso,
-                    'almacen_destino_id'      => $almacenId,
-                    'curso_id'                => $peticion->curso_id,
-                    'peticiones_logistica_id' => $peticion->id,
-                    'persona_id'              => Auth::user()->persona_id,
-                    'observaciones'           => $datos['observaciones'] ?? null,
-                ], $lineasMov);
-
-                foreach ($porLinea as $productoId => $cantidad) {
-                    $peticion->peticionProductos()->whereKey($productoId)->increment('cantidad_devuelta', $cantidad);
-                }
+            foreach ($porLinea as $productoId => $cantidad) {
+                $peticion->peticionProductos()->whereKey($productoId)->increment('cantidad_devuelta', $cantidad);
             }
 
-            $creadas = $this->incidenciaService->aplicar($peticion, $incidencias, $devolucion, $porLinea, $almacenId);
-
-            // DEVUELTA cuando ya no queda nada retornable fuera (lo perdido no cuenta)
+            // DEVUELTA cuando ya no queda nada retornable fuera
             $quedaFuera = $peticion->peticionProductos()
-                ->whereRaw('cantidad_devuelta + cantidad_perdida < cantidad_servida')
-                ->whereHas('articulo', fn ($q) => $q->where('retornable', LOPD::Si->value))
+                ->whereColumn('cantidad_devuelta', '<', 'cantidad_servida')
+                ->whereHas('articulo', fn($q) => $q->where('retornable', LOPD::Si->value))
                 ->exists();
             if (! $quedaFuera) {
                 $peticion->estado = EstadoLogistica::Devuelta;
                 $peticion->save();
             }
 
-            return [$peticion, $creadas];
+            return $peticion;
         });
 
-        [$peticion, $creadas] = $resultado;
-        $mensaje = 'Devolución registrada.' . ($creadas->isNotEmpty()
-            ? ' ' . $creadas->count() . ($creadas->count() === 1 ? ' incidencia registrada.' : ' incidencias registradas.')
-            : '');
-
-        return $this->ok($request, $peticion->fresh(['peticionProductos.articulo', 'movimientos', 'incidencias']), $mensaje);
+        return $this->ok($request, $peticion->fresh(['peticionProductos.articulo', 'movimientos']), 'Devolución registrada.');
     }
 
     /* =========================================================
@@ -413,8 +348,7 @@ class PeticionesLogisticaController extends Controller
             'cerradas' => ['DEVUELTA', 'COMPLETADA', 'CANCELADA'],
         ];
 
-        // Los carritos sin enviar (estado NULL) no son de logística todavía
-        $base = PeticionesLogistica::whereNull('almacen_destino_id')->whereNotNull('estado')
+        $base = PeticionesLogistica::whereNull('almacen_destino_id')
             ->when($request->filled('almacen_id'), fn($q) => $q->where('almacen_id', $request->almacen_id));
 
         $contar = fn(array $estados) => (clone $base)->whereIn('estado', $estados)->count();
@@ -434,17 +368,7 @@ class PeticionesLogisticaController extends Controller
         $almacenes = Almacen::orderBy('nombre')->get();
         $contadores = ['pedidos' => $pestanas['servir'][1] ?: null];
 
-        // Faltas por fechas de los pendientes (un cálculo por almacén)
-        $faltas = [];
-        $pendientes = $peticiones->filter(fn ($p) => in_array($p->estado->value, ['PENDIENTE', 'EN_PROCESO'], true) && $p->almacen_id);
-        foreach ($pendientes->groupBy('almacen_id') as $almacenId => $grupo) {
-            $datos = $this->disponibilidad->cargar($almacenId, $this->disponibilidad->articulosDeAlmacen($almacenId));
-            foreach ($grupo as $p) {
-                $faltas[$p->id] = array_sum(array_column($this->disponibilidad->comprobar($p, $datos), 'falta'));
-            }
-        }
-
-        return view('pedidosLogistica.index', compact('rol', 'nombre', 'peticiones', 'pestanas', 'filtro', 'almacenes', 'contadores', 'faltas'));
+        return view('pedidosLogistica.index', compact('rol', 'nombre', 'peticiones', 'pestanas', 'filtro', 'almacenes', 'contadores'));
     }
 
     // Ficha de una petición (de curso o traspaso) con los formularios de servir y devolver
@@ -459,17 +383,10 @@ class PeticionesLogisticaController extends Controller
             'almacenDestino',
             'solicitante',
             'peticionProductos.articulo',
-            'incidencias.articulo',
-            'incidencias.unidad',
-            'incidencias.empresa',
-            'incidencias.lineasFactura',
             'movimientos.persona',
             'movimientos.lineas.articulo',
             'movimientos.lineas.unidad',
         ])->findOrFail($id);
-
-        // Un carrito sin enviar todavía es cosa del coordinador
-        abort_if($peticion->estado === null, 404);
 
         // Stock en el almacén de la petición y en los demás, por artículo
         $articuloIds = $peticion->peticionProductos->pluck('articulo_id')->filter()->unique();
@@ -487,75 +404,15 @@ class PeticionesLogisticaController extends Controller
                 'enAlmacen'     => $enAlmacen,
                 'porServir'     => $porServir,
                 'falta'         => max(0, $porServir - $enAlmacen),
-                'porDevolver'   => $p->articulo?->retornable === LOPD::Si ? $p->pendiente_devolucion : 0,
+                'porDevolver'   => $p->articulo?->retornable === LOPD::Si ? max(0, $p->cantidad_servida - $p->cantidad_devuelta) : 0,
                 'otrosAlmacenes' => $otros,
             ];
         });
 
-        // Alquiler: lo guardado si ya está facturado; si no, el cálculo con lo servido hasta ahora
-        $alquiler = $this->alquilerService->desglose($peticion);
-        $facturacion = $alquiler ? $this->alquilerService->situacion($peticion) : null;
-
         $puedeServir = in_array($peticion->estado->value, ['PENDIENTE', 'EN_PROCESO'], true) && $lineas->sum('porServir') > 0;
         $puedeDevolver = ! $peticion->esTraspaso() && $lineas->sum('porDevolver') > 0;
 
-        // Para declarar incidencias al devolver: unidades prestadas al curso y empresas a las que cobrar
-        $unidadesFuera = $puedeDevolver && $peticion->curso_id
-            ? ArticuloSerie::where('curso_id', $peticion->curso_id)->where('estado', EstadoSerie::Prestado->value)
-                ->whereIn('articulo_id', $articuloIds)->orderBy('numero_serie')->get(['id', 'articulo_id', 'numero_serie'])
-                ->groupBy('articulo_id')->map(fn ($g) => $g->pluck('numero_serie', 'id'))
-            : collect();
-        $empresasCurso = $peticion->curso ? $peticion->curso->empresas()->orderBy('nombre')->pluck('nombre', 'empresa.id') : collect();
-
-        // Líneas de texto libre: catálogo para asignarles un artículo. Almacén: se puede cambiar si no ha salido nada
-        $pendiente = in_array($peticion->estado?->value, ['PENDIENTE', 'EN_PROCESO'], true);
-        $catalogo = $pendiente && $peticion->peticionProductos->contains(fn ($l) => ! $l->articulo_id && $l->cantidad_servida === 0)
-            ? Articulo::where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'codigo', 'retornable'])
-            : collect();
-        $almacenesCambio = $pendiente && ! $peticion->esTraspaso() && $peticion->peticionProductos->sum('cantidad_servida') === 0
-            ? Almacen::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id')
-            : collect();
-
-        // ¿Llega el material para sus fechas, contando las reservas de otros pedidos?
-        $reserva = $this->disponibilidad->comprobar($peticion);
-        $periodo = $reserva ? $this->disponibilidad->periodo($peticion) : null;
-
-        return view('pedidosLogistica.visualizar', compact('rol', 'nombre', 'peticion', 'lineas', 'puedeServir', 'puedeDevolver', 'alquiler', 'facturacion', 'unidadesFuera', 'empresasCurso', 'reserva', 'periodo', 'catalogo', 'almacenesCambio'));
-    }
-
-    // Asigna un artículo del catálogo a una línea de texto libre (p. ej. "otro" del coordinador)
-    public function asignarArticulo(Request $request, $id, $lineaId)
-    {
-        $peticion = PeticionesLogistica::findOrFail($id);
-        $linea = $peticion->peticionProductos()->findOrFail($lineaId);
-        $datos = $request->validate(['articulo_id' => ['required', 'integer', Rule::exists('articulo', 'id')->where('activo', true)]],
-            ['articulo_id.required' => 'Elige el artículo.']);
-
-        if (! in_array($peticion->estado?->value, ['PENDIENTE', 'EN_PROCESO'], true) || $linea->cantidad_servida > 0) {
-            return back()->withErrors(['peticion' => 'Solo se puede cambiar el artículo de una línea que aún no ha salido.']);
-        }
-
-        $texto = $linea->producto;
-        $articulo = Articulo::find($datos['articulo_id']);
-        $linea->update(['articulo_id' => $articulo->id, 'producto' => $articulo->nombre]);
-
-        return back()->with('exito', "«{$texto}» queda como {$articulo->nombre}.");
-    }
-
-    // Cambia el almacén del que sale un pedido que todavía no ha empezado a servirse
-    public function cambiarAlmacen(Request $request, $id)
-    {
-        $peticion = PeticionesLogistica::with('peticionProductos')->findOrFail($id);
-        $datos = $request->validate(['almacen_id' => ['required', 'integer', Rule::exists('almacen', 'id')->where('activo', true)]]);
-
-        if ($peticion->esTraspaso() || ! in_array($peticion->estado?->value, ['PENDIENTE', 'EN_PROCESO'], true)
-            || $peticion->peticionProductos->sum('cantidad_servida') > 0) {
-            return back()->withErrors(['peticion' => 'El almacén solo se cambia antes de servir nada.']);
-        }
-
-        $peticion->update(['almacen_id' => $datos['almacen_id']]);
-
-        return back()->with('exito', 'Ahora sale de ' . Almacen::find($datos['almacen_id'])->nombre . '.');
+        return view('pedidosLogistica.visualizar', compact('rol', 'nombre', 'peticion', 'lineas', 'puedeServir', 'puedeDevolver'));
     }
 
     // Traspasos entre almacenes: los que me piden (salen de mi almacén) y los que he pedido (llegan a él)

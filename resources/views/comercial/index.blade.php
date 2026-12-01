@@ -1,118 +1,141 @@
-{{-- Inicio del COMERCIAL: embudo, seguimientos, crédito por aprovechar y cobros --}}
+{{-- Inicio del COMERCIAL: empresas, presupuestos y catálogo --}}
 @php
-    $euros = fn ($n) => number_format((float) $n, 0, ',', '.') . ' €';
+    // Enlace a una ruta solo si existe
+    $ruta  = fn (string $nombre, $param = null) => \Illuminate\Support\Facades\Route::has($nombre) ? route($nombre, $param) : '#';
+    $euros = fn ($n) => number_format((float) $n, 2, ',', '.') . ' €';
+
+    // Mismos colores de modalidad que el catálogo y la tabla de formaciones
+    $modalidades = [
+        'PRESENCIAL'    => ['texto' => 'Presencial',    'franja' => 'bg-blue-500',   'chip' => 'bg-blue-100 text-blue-800'],
+        'TELEFORMACION' => ['texto' => 'Teleformación', 'franja' => 'bg-violet-500', 'chip' => 'bg-violet-100 text-violet-800'],
+        'MIXTA'         => ['texto' => 'Mixta',         'franja' => 'bg-amber-500',  'chip' => 'bg-amber-100 text-amber-800'],
+    ];
+    
+    $iniciales = fn ($texto) => collect(preg_split('/\s+/', trim($texto)))
+        ->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
+
     $boton = 'inline-flex items-center rounded-lg px-4 py-2 text-sm font-semibold';
-    $colores = ['PENDIENTE' => 'bg-stone-400', 'ENVIADO' => 'bg-sky-500', 'ACEPTADO' => 'bg-emerald-600', 'RECHAZADO' => 'bg-red-400'];
-    $maxEmbudo = max(1, collect($embudo)->max('importe'));
-    $pctObjetivo = $objetivo > 0 ? round(100 * $vendido / $objetivo) : null;
 @endphp
 
 <x-interfaz.layout.app titulo="Inicio" :rol="$rol" :usuario="$nombre" :contadores="[]">
 
-    <x-interfaz.panel.cabecera :titulo="'Hola, ' . $primerNombre" subtitulo="Quedan {{ $diasParaFinDeAnio }} días para que caduque el crédito de {{ $anio }}">
+    <x-interfaz.panel.cabecera :titulo="'Hola, ' . $primerNombre" subtitulo="Tus empresas, presupuestos y catálogo">
         <x-slot:acciones>
-            <a href="{{ route('comercial.agenda') }}" class="{{ $boton }} border border-stone-300 bg-white text-marca-950 hover:bg-stone-50">Agenda</a>
-            <a href="{{ route('presupuesto.create') }}" class="{{ $boton }} bg-marca-800 text-white hover:bg-marca-900">+ Nuevo presupuesto</a>
+            <a href="{{ $ruta('empresa.create') }}" class="{{ $boton }} border border-stone-300 bg-white text-marca-950 hover:bg-stone-50">
+                + Nueva empresa
+            </a>
+            <a href="{{ $ruta('presupuesto.create') }}" class="{{ $boton }} bg-marca-800 text-white hover:bg-marca-900">
+                + Nuevo presupuesto
+            </a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
+    {{-- Aviso: el crédito caduca a final de año --}}
+    <div class="mb-6 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+        <svg class="h-5 w-5 shrink-0 text-amber-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <p>
+            <strong>Quedan {{ $diasParaFinDeAnio }} {{ $diasParaFinDeAnio === 1 ? 'día' : 'días' }}</strong>
+            para que caduque el crédito {{ $anio }} de tus empresas. Buen momento para enviar presupuestos.
+        </p>
+    </div>
+
+    {{-- Indicadores --}}
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <x-interfaz.panel.metrica titulo="Abierto (sin enviar + enviado)" :valor="$euros($embudo['PENDIENTE']['importe'] + $embudo['ENVIADO']['importe'])"
-            :detalle="($embudo['PENDIENTE']['n'] + $embudo['ENVIADO']['n']) . ' presupuestos' . ($caducados ? ' · ' . $caducados . ' caducados' : '')" />
-        <x-interfaz.panel.metrica titulo="Aceptado en {{ $anio }}" :valor="$euros($embudo['ACEPTADO']['importe'])" tono="ok"
-            :detalle="$tasaAceptacion !== null ? $tasaAceptacion . ' % de aceptación' : 'Sin respuestas todavía'" />
-        <x-interfaz.panel.metrica titulo="Crédito por aprovechar" :valor="$euros($totalCreditoLibre)" tono="aviso" detalle="caduca el 31/12" />
-        <div class="rounded-xl border border-stone-200 bg-white p-5">
-            <p class="text-sm text-slate-600">Mi objetivo {{ $anio }}</p>
-            @if ($pctObjetivo !== null)
-                <p class="mt-2 text-3xl font-bold text-marca-950">{{ $pctObjetivo }} %</p>
-                <p class="mt-1 text-xs text-slate-600">{{ $euros($vendido) }} de {{ $euros($objetivo) }}</p>
-                <div class="mt-2 h-2 overflow-hidden rounded-full bg-stone-200"><div class="h-full rounded-full {{ $pctObjetivo >= 100 ? 'bg-emerald-600' : 'bg-marca-700' }}" style="width: {{ min(100, $pctObjetivo) }}%"></div></div>
+        <x-interfaz.panel.metrica titulo="Empresas" :valor="$totalEmpresas" />
+        <x-interfaz.panel.metrica titulo="Presupuestos" :valor="$totalPresupuestos" />
+        <x-interfaz.panel.metrica titulo="Importe presupuestado" :valor="$euros($importeTotal)" detalle="bonificable en total" />
+        <x-interfaz.panel.metrica titulo="Formaciones en catálogo" :valor="$totalFormaciones" />
+    </div>
+
+    <div class="mb-6 grid gap-6 lg:grid-cols-5">
+
+        {{-- Últimos presupuestos --}}
+        <x-interfaz.panel.tarjeta titulo="Últimos presupuestos" :enlace="$ruta('presupuesto.index')" class="lg:col-span-3">
+            @if ($presupuestos->isEmpty())
+                <p class="text-sm text-slate-500">Todavía no hay presupuestos.</p>
             @else
-                <p class="mt-2 text-3xl font-bold text-marca-950">{{ $euros($vendido) }}</p>
-                <p class="mt-1 text-xs text-slate-600">aceptado · sin objetivo fijado</p>
+                <ul class="divide-y divide-stone-200">
+                    @foreach ($presupuestos as $p)
+                        <li class="flex items-center justify-between gap-4 py-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-slate-900">{{ $p->nombre_formacion ?? 'Presupuesto #' . $p->id }}</p>
+                                <p class="text-xs text-slate-500">
+                                    {{ collect([
+                                        $p->numero_alumnos ? $p->numero_alumnos . ' alumnos' : null,
+                                        $p->horas_totales ? $p->horas_totales . ' h' : null,
+                                        $p->fecha_bonificado ? \Illuminate\Support\Carbon::parse($p->fecha_bonificado)->format('d/m/Y') : null,
+                                    ])->filter()->implode(' · ') }}
+                                </p>
+                            </div>
+                            <span class="whitespace-nowrap text-sm font-bold text-emerald-700">{{ $euros($p->importe_bonificado) }}</span>
+                        </li>
+                    @endforeach
+                </ul>
             @endif
-        </div>
+        </x-interfaz.panel.tarjeta>
+
+        {{-- Empresas recientes --}}
+        <x-interfaz.panel.tarjeta titulo="Empresas recientes" :enlace="$ruta('empresa.index')" texto-enlace="Ver todas" class="lg:col-span-2">
+            @if ($empresas->isEmpty())
+                <p class="text-sm text-slate-500">Todavía no hay empresas.</p>
+            @else
+                <ul class="divide-y divide-stone-200">
+                    @foreach ($empresas as $e)
+                        <li class="flex items-center gap-3 py-3">
+                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-marca-50 text-xs font-bold text-marca-800">
+                                {{ $iniciales($e->nombre) }}
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-semibold text-slate-900">{{ $e->nombre }}</p>
+                                <p class="text-xs text-slate-500">CIF {{ $e->cif }}</p>
+                            </div>
+                            @if ($e->total_trabajadores)
+                                <x-interfaz.panel.etiqueta>{{ $e->total_trabajadores }} trab.</x-interfaz.panel.etiqueta>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </x-interfaz.panel.tarjeta>
     </div>
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <x-interfaz.panel.tarjeta titulo="Embudo de presupuestos" :enlace="route('presupuesto.index')" textoEnlace="Ver presupuestos">
-            <div class="space-y-3">
-                @foreach ($embudo as $estado => $e)
-                    <a href="{{ route('presupuesto.index', ['estado' => $estado]) }}" class="block">
-                        <div class="mb-1 flex justify-between text-sm">
-                            <span class="font-medium text-slate-700">{{ $e['texto'] }} <span class="text-slate-400">({{ $e['n'] }})</span></span>
-                            <span class="font-semibold">{{ $euros($e['importe']) }}</span>
+    {{-- Destacados del catálogo --}}
+    <x-interfaz.panel.tarjeta titulo="Destacados del catálogo" :enlace="$ruta('formacion.index')" texto-enlace="Ver catálogo">
+        @if ($destacadas->isEmpty())
+            <p class="text-sm text-slate-500">El catálogo está vacío.</p>
+        @else
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                @foreach ($destacadas as $f)
+                    @php
+                        // La formación ya no tiene modalidad ni sector
+                        $mod = ['franja' => 'bg-marca-800'];
+                        $hayDetalle = \Illuminate\Support\Facades\Route::has('formacion.detalle');
+                    @endphp
+                    <article class="flex flex-col overflow-hidden rounded-xl border border-stone-200">
+                        <div class="h-2 {{ $mod['franja'] }}"></div>
+                        <div class="flex flex-1 flex-col gap-2 p-4">
+                            @if ($f->codigo_accion)
+                                <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Acción {{ $f->codigo_accion }}</span>
+                            @endif
+                            <h3 class="text-base font-bold text-marca-950">{{ $f->nombre }}</h3>
+                            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                                @if ($f->horas_totales) <span>{{ $f->horas_totales }} horas</span> @endif
+                            </div>
+                            <div class="mt-auto flex items-end justify-between gap-3 border-t border-stone-100 pt-3">
+                                <div>
+                                    <span class="block text-xs text-slate-500">Duración</span>
+                                    <span class="text-lg font-bold text-marca-950">{{ $f->horas_totales ? rtrim(rtrim(number_format((float) $f->horas_totales, 1, ',', ''), '0'), ',') . ' h' : '—' }}</span>
+                                </div>
+                                <a href="{{ $hayDetalle ? route('formacion.detalle', $f->id) : $ruta('formacion.index') }}"
+                                   class="rounded-lg bg-marca-800 px-3 py-2 text-xs font-semibold text-white hover:bg-marca-900">
+                                    Ver más información
+                                </a>
+                            </div>
                         </div>
-                        <div class="h-3 overflow-hidden rounded-full bg-stone-100">
-                            <div class="h-full rounded-full {{ $colores[$estado] }}" style="width: {{ round(100 * $e['importe'] / $maxEmbudo) }}%"></div>
-                        </div>
-                    </a>
+                    </article>
                 @endforeach
-                <p class="text-xs text-slate-500">Aceptados y rechazados: los de {{ $anio }}. Los abiertos no incluyen los caducados.</p>
             </div>
-        </x-interfaz.panel.tarjeta>
-
-        <x-interfaz.panel.tarjeta titulo="Para hoy" :enlace="route('comercial.agenda')" textoEnlace="Agenda completa">
-            <ul class="divide-y divide-stone-100 text-sm">
-                @forelse ($agenda as $a)
-                    <li class="flex items-center justify-between gap-2 py-2">
-                        <span>
-                            <span class="{{ $a->proxima_fecha->isToday() ? 'text-amber-700' : 'text-red-700' }} font-semibold">{{ $a->proxima_fecha->isToday() ? 'Hoy' : $a->proxima_fecha->format('d/m') }}</span>
-                            · <a href="{{ route('empresa.visualizar', ['empresa' => $a->empresa_id, 'pestana' => 'comercial']) }}" class="font-semibold text-marca-800 hover:underline">{{ $a->empresa?->nombre }}</a>
-                            · {{ $a->proxima_accion }}
-                        </span>
-                        <form method="POST" action="{{ route('comercial.accion.hecha', $a) }}">@csrf @method('PATCH')
-                            <button class="text-xs font-semibold text-marca-800 hover:underline">Hecha</button>
-                        </form>
-                    </li>
-                @empty
-                    <li class="py-2 text-slate-500">Nada pendiente para hoy.</li>
-                @endforelse
-            </ul>
-        </x-interfaz.panel.tarjeta>
-
-        <x-interfaz.panel.tarjeta titulo="Presupuestos que caducan esta semana">
-            <ul class="divide-y divide-stone-100 text-sm">
-                @forelse ($porCaducar as $p)
-                    <li class="flex items-center justify-between gap-2 py-2">
-                        <a href="{{ route('presupuesto.ver', $p->id) }}" class="hover:underline"><strong>{{ $p->numero }}</strong> · {{ $p->empresa?->nombre ?? 'Sin empresa' }}</a>
-                        <span class="whitespace-nowrap text-xs text-slate-600">{{ $euros($p->importe_bonificado) }} · {{ $p->validez_hasta->format('d/m') }}</span>
-                    </li>
-                @empty
-                    <li class="py-2 text-slate-500">Ninguno caduca en los próximos 7 días.</li>
-                @endforelse
-            </ul>
-        </x-interfaz.panel.tarjeta>
-
-        <x-interfaz.panel.tarjeta titulo="Clientes con crédito sin usar" :enlace="route('credito.index')" textoEnlace="Ver créditos">
-            <ul class="divide-y divide-stone-100 text-sm">
-                @forelse ($creditoLibre as $f)
-                    <li class="flex items-center justify-between gap-2 py-2">
-                        <a href="{{ route('empresa.visualizar', ['empresa' => $f['empresa']->id, 'pestana' => 'comercial']) }}" class="font-semibold text-marca-800 hover:underline">{{ $f['empresa']->nombre }}</a>
-                        <span class="flex items-center gap-3 whitespace-nowrap">
-                            <span class="font-semibold text-emerald-700">{{ $euros($f['libre']) }}</span>
-                            <a href="{{ route('presupuesto.create', ['empresa_id' => $f['empresa']->id]) }}" class="text-xs font-semibold text-marca-800 hover:underline">Presupuesto</a>
-                        </span>
-                    </li>
-                @empty
-                    <li class="py-2 text-slate-500">Ningún cliente tiene crédito libre registrado.</li>
-                @endforelse
-            </ul>
-        </x-interfaz.panel.tarjeta>
-
-        <x-interfaz.panel.tarjeta titulo="Facturado y pendiente de cobro" :enlace="route('facturacion.index')" textoEnlace="Ver facturas" class="lg:col-span-2">
-            <p class="mb-3 text-sm text-slate-500">Total facturado {{ $euros($totalFacturado) }} · pendiente de cobro <strong class="text-amber-700">{{ $euros($totalPendiente) }}</strong></p>
-            <x-tabla.tabla vacio="Todavía no hay facturas emitidas." :columnas="['Cliente', ['Facturado', 'right'], ['Pendiente', 'right']]">
-                @foreach ($cobros as $c)
-                    <tr class="border-b border-stone-100">
-                        <td class="px-4 py-2"><a href="{{ route('empresa.visualizar', ['empresa' => $c['id'], 'pestana' => 'comercial']) }}" class="hover:underline">{{ $c['nombre'] }}</a></td>
-                        <td class="px-4 py-2 text-right">{{ $euros($c['facturado']) }}</td>
-                        <td class="px-4 py-2 text-right font-semibold {{ $c['pendiente'] > 0 ? 'text-amber-700' : 'text-slate-500' }}">{{ $euros($c['pendiente']) }}</td>
-                    </tr>
-                @endforeach
-            </x-tabla.tabla>
-        </x-interfaz.panel.tarjeta>
-    </div>
+        @endif
+    </x-interfaz.panel.tarjeta>
 
 </x-interfaz.layout.app>

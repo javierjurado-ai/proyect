@@ -19,9 +19,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'rol'            => \App\Http\Middleware\ComprobarRol::class,
         ]);
 
-        // El coordinador solo entra en sus propios cursos
-        $middleware->web(append: [\App\Http\Middleware\CursoDelCoordinador::class]);
-
         // Rutas JSON (Postman) que no piden token CSRF.
         // OJO: Laravel decide solo por la dirección, no por el método. Por eso NO están
         // 'persona', 'empresa', 'formacion', 'centro', '   presupuesto' ni 'curso/{id}':

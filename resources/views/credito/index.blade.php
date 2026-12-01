@@ -1,6 +1,6 @@
 {{-- Créditos formativos FUNDAE de las empresas cliente, por año --}}
 @php
-    $euros = fn($n) => number_format((float) $n, 2, ',', '.') . ' €';
+    $euros = fn ($n) => number_format((float) $n, 2, ',', '.') . ' €';
     $boton = 'inline-flex items-center rounded-lg px-4 py-2 text-sm font-semibold';
 
     $puedeGestionar = in_array(
@@ -70,8 +70,7 @@
             </svg>
             <p>
                 <strong>{{ $euros($resumen['disponible']) }}</strong> de crédito sin usar caducan en
-                <strong>{{ $diasParaCaducar }} {{ $diasParaCaducar === 1 ? 'día' : 'días' }}</strong>
-                (31/12/{{ $anio }}).
+                <strong>{{ $diasParaCaducar }} {{ $diasParaCaducar === 1 ? 'día' : 'días' }}</strong> (31/12/{{ $anio }}).
             </p>
         </div>
     @endif
@@ -95,6 +94,9 @@
             :detalle="'Libre estimado ' . $euros($resumen['estimado']) . ($diasParaCaducar !== null ? ' · caduca el 31/12' : '')"
             :tono="$diasParaCaducar !== null ? 'aviso' : 'normal'"
         />
+        <x-interfaz.panel.metrica titulo="Disponible" :valor="$euros($resumen['disponible'])"
+            :detalle="'Libre estimado ' . $euros($resumen['estimado']) . ($diasParaCaducar !== null ? ' · caduca el 31/12' : '')" :tono="$diasParaCaducar !== null ? 'aviso' : 'normal'" />
+
 
         <div class="rounded-xl border border-stone-200 bg-white p-5">
             <p class="text-sm text-slate-600">Uso del crédito</p>
@@ -134,6 +136,10 @@
                 ['Acciones', 'center'],
             ]"
         >
+        <p class="-mt-2 mb-4 text-sm text-slate-500">Ordenadas por crédito libre estimado (disponible menos presupuestos aceptados aún sin curso): las de arriba son las que más pueden aprovechar.</p>
+
+        <x-tabla.tabla vacio="No hay créditos registrados en {{ $anio }}."
+            :columnas="['Empresa', ['Trab.', 'right'], ['Crédito', 'right'], ['Consumido', 'right'], ['Disponible', 'right'], ['Comprometido', 'right'], ['Libre estimado', 'right'], 'Uso', 'Estado', ['Acciones', 'center']]">
             @foreach ($filas as $f)
                 <x-tabla.fila>
                     <td class="px-4 py-3">
@@ -211,6 +217,16 @@
                                     mensaje="¿Eliminar el crédito {{ $anio }} de esta empresa?"
                                 />
                             @endif
+                            @if ($f->estimado > 0)
+                                <a href="{{ route('presupuesto.create', ['empresa_id' => $f->credito->empresa_id]) }}"
+                                   class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-marca-950 hover:bg-stone-50">
+                                    Presupuesto
+                                </a>
+                            @endif
+                            <x-tabla.boton-editar :href="route('credito.edit', $f->credito->id)" />
+                            <x-tabla.boton-eliminar :action="route('credito.destroy', $f->credito->id)"
+                                mensaje="¿Eliminar el crédito {{ $anio }} de esta empresa?" />
+
                         </div>
                     </td>
                 </x-tabla.fila>

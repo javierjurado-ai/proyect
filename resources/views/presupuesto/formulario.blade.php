@@ -1,233 +1,131 @@
 @php
     $presupuesto = $presupuesto ?? null;
     $editando = (bool) $presupuesto;
+<<<<<<< HEAD
     $fecha = fn ($f) => $f?->format('Y-m-d') ?? '';
     $num = fn ($n) => $n === null ? '' : (float) $n;
+=======
     $usuarioActual = $editando ? $persona->usuario : null;
     $esUsuario     = (string) old('es_usuario', $usuarioActual ? '1' : '0');
     $rolUsuario    = old('rol_usuario', $editando ? \App\Models\Rol::principal($persona->id) : '');
 
     $opcionesRol = collect(\App\Models\Rol::ROLES_DE_ACCESO)
         ->mapWithKeys(fn ($r) => [$r => ucfirst(strtolower($r))]);
+>>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
 @endphp
 
 <x-interfaz.layout.app :titulo="$editando ? 'Editar presupuesto' : 'Nuevo presupuesto'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
 
-    <x-interfaz.panel.cabecera :titulo="$editando ? 'Editar presupuesto ' . $presupuesto->numero : 'Nuevo presupuesto'" subtitulo="Los campos marcados con * son obligatorios">
+    <x-interfaz.panel.cabecera :titulo="$editando ? 'Editar presupuesto' : 'Nuevo presupuesto'" subtitulo="Los campos marcados con * son obligatorios">
         <x-slot:acciones>
-            <a href="{{ $editando ? route('presupuesto.ver', $presupuesto->id) : route('presupuesto.index') }}"
+            <a href="{{ route('presupuesto.index') }}"
                 class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
-                ← Volver
+                ← Volver a presupuestos
             </a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
     @if ($errors->any())
         <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-            Revisa los campos marcados en rojo ({{ $errors->count() }} {{ $errors->count() === 1 ? 'error' : 'errores' }}).
+            Revisa los campos marcados en rojo ({{ $errors->count() }}
+            {{ $errors->count() === 1 ? 'error' : 'errores' }}).
         </div>
     @endif
 
-    <form id="formPresupuesto" method="POST" action="{{ $editando ? route('presupuesto.update', $presupuesto->id) : route('presupuesto.store') }}"
-          class="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        @csrf
-        @if ($editando)
-            @method('PUT')
-        @endif
+    <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
+        <form id="formPresupuesto" method="POST"
+            action="{{ $editando ? route('presupuesto.update', $presupuesto->id) : route('presupuesto.store') }}">
+            @csrf
+            @if ($editando)
+                @method('PUT')
+            @endif
 
-        <div class="space-y-6 xl:col-span-2">
-            <section class="rounded-xl border border-stone-200 bg-white p-6">
-                <h2 class="mb-4 text-sm font-semibold uppercase tracking-wide text-marca-800">Cliente</h2>
+            {{-- El componente usa old() primero: si hay un error se conserva lo escrito --}}
+            <fieldset class="mb-8">
+                <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Formación</legend>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
-                    <x-formulario.seleccion name="empresa_id" label="Empresa *" placeholder="-- Elige la empresa --" :options="$empresas" :value="$empresaId ?? ''" />
-                    <x-formulario.seleccion name="contacto_id" label="Contacto" placeholder="-- Sin contacto --" :options="[]" :value="$presupuesto->contacto_id ?? ''" />
-                    <x-formulario.seleccion name="coordinador_id" label="Coordinador que creará el curso" placeholder="-- Sin asignar --" :options="$coordinadores" :value="$coordinadorActual ?? ''" />
-                </div>
-                <p id="infoEmpresa" class="mt-3 text-xs text-slate-500"></p>
-            </section>
+                    <x-formulario.seleccion name="formacion_id" id="formacion_id" label="Formacion *"
+                        placeholder="-- Elige un aula --" :options="$formaciones" :value="$presupuesto->formacion_id->value ?? ''" />
 
-            <section class="rounded-xl border border-stone-200 bg-white p-6">
-                <h2 class="mb-4 text-sm font-semibold uppercase tracking-wide text-marca-800">Formación</h2>
-                <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
-                    <x-formulario.seleccion name="formacion_id" label="Formación *" placeholder="-- Elige la formación --" :options="$formaciones" contenedor="md:col-span-3" :value="$presupuesto->formacion_id ?? ''" />
-                    <x-formulario.seleccion name="modalidad" label="Modalidad *" :options="$modalidades" :value="$presupuesto?->modalidad?->value ?? 'PRESENCIAL'" />
-                    <x-formulario.seleccion name="nivel" label="Nivel *" :options="$niveles" :value="$presupuesto?->nivel?->value ?? 'BASICO'" />
-                    <x-formulario.entrada name="numero_alumnos" label="Alumnos *" type="number" min="1" step="1" :value="$presupuesto->numero_alumnos ?? ''" />
-                    <x-formulario.entrada name="horas_totales" label="Horas totales *" type="number" min="1" step="0.5" :value="$num($presupuesto?->horas_totales)" />
-                    <x-formulario.entrada name="horas_teleformacion" label="De ellas, teleformación" type="number" min="0" step="0.5" contenedor="campo-mixta" :value="$num($presupuesto?->horas_teleformacion)" />
-                </div>
-            </section>
+                    <x-formulario.entrada name="horas_totales" label="Horas totales *" type="number" min="1"
+                        step="0.5" :value="$presupuesto->horas_totales ?? ''" />
 
-            <section class="rounded-xl border border-stone-200 bg-white p-6">
-                <h2 class="mb-4 text-sm font-semibold uppercase tracking-wide text-marca-800">Fechas</h2>
-                <div class="grid grid-cols-1 gap-5 md:grid-cols-4">
-                    <x-formulario.entrada name="fecha_inicio_prevista" label="Inicio previsto" type="date" :value="$fecha($presupuesto?->fecha_inicio_prevista)" />
-                    <x-formulario.entrada name="fecha_fin_prevista" label="Fin previsto" type="date" :value="$fecha($presupuesto?->fecha_fin_prevista)" />
-                    <x-formulario.entrada name="fecha_bonificado" label="Fecha de bonificación *" type="date" :min="$editando ? null : now()->toDateString()" :value="$fecha($presupuesto?->fecha_bonificado)" />
-                    <x-formulario.entrada name="validez_hasta" label="Válido hasta" type="date" :value="$fecha($presupuesto?->validez_hasta) ?: now()->addDays($validezDias)->toDateString()" />
-                </div>
-            </section>
-
-            <section class="rounded-xl border border-stone-200 bg-white p-6">
-                <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <h2 class="text-sm font-semibold uppercase tracking-wide text-marca-800">Precio</h2>
-                    <button type="button" id="btnRepartir" class="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-stone-50">
-                        Repartir el total ({{ 100 - $reparto['indirectos'] - $reparto['organizacion'] }} / {{ $reparto['indirectos'] }} / {{ $reparto['organizacion'] }} %)
-                    </button>
-                </div>
-                <div class="grid grid-cols-1 gap-5 md:grid-cols-4">
-                    <x-formulario.entrada name="importe_bonificado" label="Importe total (€) *" type="number" min="0" step="0.01" placeholder="0.00" :value="$num($presupuesto?->importe_bonificado)" />
-                    <x-formulario.entrada name="coste_directos" label="Costes directos *" type="number" min="0" step="0.01" :value="$num($presupuesto?->coste_directos)" />
-                    <x-formulario.entrada name="coste_indirectos" label="Costes indirectos *" type="number" min="0" step="0.01" :value="$num($presupuesto?->coste_indirectos)" />
-                    <x-formulario.entrada name="coste_organizacion" label="Costes de organización *" type="number" min="0" step="0.01" :value="$num($presupuesto?->coste_organizacion)" />
-                </div>
-                <p class="mt-3 text-xs text-slate-500">La formación bonificada está exenta de IVA. Indirectos como máximo el 10 % y organización según la plantilla del cliente.</p>
-
-                <div class="mt-5">
-                    <x-formulario.entrada name="observaciones" label="Observaciones" maxlength="500" :value="$presupuesto->observaciones ?? ''" />
-                </div>
-            </section>
-
-                    {{-- Al crear no puede ser pasada; al editar se puede dejar la que tenía --}}
-                    <x-formulario.entrada name="fecha_bonificado" label="Fecha de bonificación *" type="date"
-                        :min="$editando ? null : now()->toDateString()" :value="$presupuesto?->fecha_bonificado?->format('Y-m-d') ?? ''" />
-                    <x-formulario.seleccion name="empresa_id" id="empresa_id" label="Empresa Bonificar *"
-                        placeholder="-- Elige una empresa --" :options="$empresas" :value="$presupuesto->empresa_id->value ?? ''" />
+                    <x-formulario.entrada name="numero_alumnos" label="Número de alumnos *" type="number"
+                        min="1" step="1" :value="$presupuesto->numero_alumnos ?? ''" />
                 </div>
             </fieldset>
-            
+
+            <fieldset class="mb-8">
+                <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Bonificación</legend>
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+                    <x-formulario.entrada name="importe_bonificado" label="Importe bonificado (€) *" type="number"
+                        min="0" max="99999999.99" step="0.01" placeholder="0.00" :value="$presupuesto->importe_bonificado ?? ''" />
+
             <div class="flex flex-wrap items-center justify-between gap-3">
+                {{-- Eliminar solo al editar --}}
                 @if ($editando)
-                    <button type="button" onclick="if (confirm('¿Eliminar este presupuesto?')) document.getElementById('delete-form').submit();"
-                        class="rounded-lg border border-red-300 px-5 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Eliminar</button>
+                    <button type="button"
+                        onclick="if (confirm('¿Seguro que quieres eliminar este presupuesto?')) document.getElementById('delete-form').submit();"
+                        class="inline-flex items-center justify-center rounded-lg border border-red-300 px-5 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">
+                        Eliminar
+                    </button>
                 @else
                     <span></span>
                 @endif
-                <button type="submit" class="rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                    {{ $editando ? 'Guardar cambios' : 'Guardar presupuesto' }}
-                </button>
+
+                <div class="flex flex-wrap gap-3">
+                    <a href="{{ route('presupuesto.index') }}"
+                        class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100">
+                        Cancelar
+                    </a>
+                    <button type="reset"
+                        class="inline-flex items-center justify-center rounded-lg border border-stone-300 bg-white px-5 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
+                        Limpiar
+                    </button>
+                    <button type="submit"
+                        class="inline-flex items-center justify-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
+                        {{ $editando ? 'Actualizar presupuesto' : 'Guardar presupuesto' }}
+                    </button>
+                </div>
             </div>
-        </div>
-
-        {{-- Cálculo en directo --}}
-        <aside class="xl:col-span-1">
-            <section class="sticky top-4 rounded-xl border border-stone-200 bg-white p-6">
-                <h2 class="mb-4 text-sm font-semibold uppercase tracking-wide text-marca-800">Cálculo FUNDAE</h2>
-                <dl class="space-y-2 text-sm">
-                    <div class="flex justify-between"><dt class="text-slate-500">Módulo</dt><dd id="cModulo" class="font-semibold">—</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Máximo bonificable</dt><dd id="cMaximo" class="font-semibold">—</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Crédito disponible</dt><dd id="cCredito" class="font-semibold">—</dd></div>
-                    <div class="flex justify-between border-t border-stone-100 pt-2"><dt class="text-slate-500">Se bonifica</dt><dd id="cBonificable" class="font-bold text-emerald-700">—</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Paga la empresa</dt><dd id="cEmpresa" class="font-bold text-amber-700">—</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Cofinanciación exigida</dt><dd id="cCofin" class="font-semibold">—</dd></div>
-                </dl>
-                <ul id="cAvisos" class="mt-4 space-y-1 text-xs text-red-700"></ul>
-            </section>
-        </aside>
-    </form>
-
-    @if ($editando)
-        <form id="delete-form" action="{{ route('presupuesto.destroy', $presupuesto->id) }}" method="POST" style="display:none">
-            @csrf
-            @method('DELETE')
         </form>
-    @endif
+
+        {{-- Formulario oculto para el DELETE --}}
+        @if ($editando)
+            <form id="delete-form" action="{{ route('presupuesto.destroy', $presupuesto->id) }}" method="POST"
+                class="hidden">
+                @csrf
+                @method('DELETE')
+            </form>
+        @endif
+    </section>
 
     <script>
-        (() => {
-            const modulos = @json($modulos);
-            const reparto = @json($reparto);
-            const empresas = @json($infoEmpresas);
-            const contactos = @json($contactos);
-            const horasFormaciones = @json($horasFormaciones);
-            const contactoInicial = @json((string) old('contacto_id', $presupuesto->contacto_id ?? ''));
+        // El mensaje de éxito desaparece al empezar a escribir
+        document.getElementById('formPresupuesto').addEventListener('focusin', () => {
+            document.getElementById('success-alert')?.remove();
+        }, {
+            once: true
+        });
 
-            const $ = id => document.getElementById(id);
-            const val = id => parseFloat(($(id)?.value || '').replace(',', '.')) || 0;
-            const euros = n => n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }) + ' €';
+        const horasFormaciones = @json($horasFormaciones ?? []);
+        const selectFormacion = document.getElementById('formacion_id');
+        const inputHoras = document.getElementById('horas_totales');
 
-            function rellenarContactos() {
-                const sel = $('contacto_id');
-                const lista = contactos[$('empresa_id').value] || [];
-                const actual = sel.value || contactoInicial;
-                sel.innerHTML = '<option value="">-- Sin contacto --</option>';
-                lista.forEach(c => sel.add(new Option(c.nombre, c.id, false, String(c.id) === actual)));
+        // Al elegir formación, propone sus horas (se pueden seguir editando)
+        selectFormacion?.addEventListener('change', () => {
+            const horas = horasFormaciones[selectFormacion.value];
+            if (horas !== undefined && horas !== null) {
+                inputHoras.value = horas;
             }
+        });
 
-            function calcular() {
-                const emp = empresas[$('empresa_id').value];
-                const modalidad = $('modalidad').value;
-                const nivel = $('nivel').value || 'BASICO';
-                const alumnos = val('numero_alumnos');
-                const horas = val('horas_totales');
-                const tele = modalidad === 'MIXTA' ? Math.min(val('horas_teleformacion'), horas) : 0;
-                const total = val('importe_bonificado');
-                const avisos = [];
-
-                document.querySelectorAll('.campo-mixta').forEach(e => e.style.display = modalidad === 'MIXTA' ? '' : 'none');
-
-                const mPres = modulos.PRESENCIAL[nivel], mTele = modulos.TELEFORMACION[nivel];
-                let maximo;
-                if (modalidad === 'TELEFORMACION') { maximo = alumnos * horas * mTele; $('cModulo').textContent = euros(mTele) + '/h'; }
-                else if (modalidad === 'MIXTA') { maximo = alumnos * ((horas - tele) * mPres + tele * mTele); $('cModulo').textContent = euros(mPres) + ' / ' + euros(mTele); }
-                else { maximo = alumnos * horas * mPres; $('cModulo').textContent = euros(mPres) + '/h'; }
-                $('cMaximo').textContent = alumnos && horas ? euros(maximo) : '—';
-
-                let tope = maximo;
-                if (emp && emp.credito !== null) { $('cCredito').textContent = euros(emp.credito); tope = Math.min(tope, Math.max(emp.credito, 0)); }
-                else { $('cCredito').textContent = emp ? 'Sin registrar' : '—'; if (emp) avisos.push('La empresa no tiene crédito registrado este año.'); }
-
-                const bonificable = Math.min(total, tope);
-                $('cBonificable').textContent = total ? euros(bonificable) : '—';
-                $('cEmpresa').textContent = total ? euros(total - bonificable) : '—';
-
-                if (emp && emp.cofinanciacion !== null) {
-                    $('cCofin').textContent = emp.cofinanciacion + ' % del coste';
-                    const exigida = total * emp.cofinanciacion / 100;
-                    if (total && (total - bonificable) < exigida) avisos.push('Con ' + emp.trabajadores + ' trabajadores la empresa debe aportar al menos ' + euros(exigida) + ' (el ' + emp.cofinanciacion + ' %), en dinero o en salarios de los alumnos en horario laboral.');
-                } else { $('cCofin').textContent = emp ? 'Sin plantilla' : '—'; }
-
-                if (total > maximo && alumnos && horas) avisos.push('El importe supera el máximo por módulos: la diferencia la paga la empresa.');
-                if (emp && emp.credito !== null && total > emp.credito) avisos.push('El crédito disponible no cubre todo el importe.');
-                if (total && val('coste_indirectos') > total * 0.10 + 0.005) avisos.push('Los costes indirectos pasan del 10 %.');
-                if (emp && total && val('coste_organizacion') > total * emp.org_max / 100 + 0.005) avisos.push('Organización por encima del ' + emp.org_max + ' % permitido.');
-                const suma = val('coste_directos') + val('coste_indirectos') + val('coste_organizacion');
-                if (total && Math.abs(suma - total) > 0.01) avisos.push('El desglose suma ' + euros(suma) + ' y no el total.');
-                if (emp && !emp.encomienda) avisos.push('La empresa no tiene contrato de encomienda vigente.');
-
-                $('cAvisos').innerHTML = '';
-                avisos.forEach(a => { const li = document.createElement('li'); li.textContent = '• ' + a; $('cAvisos').appendChild(li); });
-
-                $('infoEmpresa').textContent = emp
-                    ? (emp.trabajadores ? emp.trabajadores + ' trabajadores' : 'Plantilla sin indicar') + ' · organización máx. ' + emp.org_max + ' %'
-                    : '';
-            }
-
-            function repartir() {
-                const total = val('importe_bonificado');
-                const ind = Math.round(total * reparto.indirectos) / 100;
-                const org = Math.round(total * reparto.organizacion) / 100;
-                $('coste_indirectos').value = ind.toFixed(2);
-                $('coste_organizacion').value = org.toFixed(2);
-                $('coste_directos').value = (total - ind - org).toFixed(2);
-                calcular();
-            }
-
-            $('empresa_id').addEventListener('change', () => { rellenarContactos(); calcular(); });
-            $('formacion_id').addEventListener('change', () => {
-                const h = horasFormaciones[$('formacion_id').value];
-                if (h) $('horas_totales').value = h;
-                calcular();
-            });
-            $('btnRepartir').addEventListener('click', repartir);
-            // Si el desglose está vacío, se reparte solo al escribir el total
-            $('importe_bonificado').addEventListener('change', () => { if (!val('coste_directos')) repartir(); });
-            $('formPresupuesto').addEventListener('input', calcular);
-            $('formPresupuesto').addEventListener('change', calcular);
-
-            rellenarContactos();
-            calcular();
-        })();
+        // El mensaje de éxito desaparece al empezar a escribir
+        document.getElementById('formPresupuesto').addEventListener('focusin', () => {
+            document.getElementById('success-alert')?.remove();
+        }, {
+            once: true
+        });
     </script>
 
 </x-interfaz.layout.app>

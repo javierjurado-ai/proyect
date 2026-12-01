@@ -25,15 +25,11 @@ class MovimientoAlmacen extends Model
         'persona_id',
         'referencia',
         'observaciones',
-        'documento_firmado',
-        'firmado_por',
-        'fecha_firma',
     ];
 
     protected $casts = [
         'tipo'  => TipoMovimiento::class,
         'fecha' => 'datetime',
-        'fecha_firma' => 'date',
     ];
 
     public function almacenOrigen(): BelongsTo
@@ -73,52 +69,8 @@ class MovimientoAlmacen extends Model
         return $this->belongsTo(Persona::class, 'persona_id', 'id');
     }
 
-    // Incidencias registradas en esta devolución
-    public function incidencias(): HasMany
-    {
-        return $this->hasMany(Incidencia::class, 'movimiento_almacen_id', 'id');
-    }
-
     public function lineas(): HasMany
     {
         return $this->hasMany(MovimientoAlmacenLinea::class, 'movimiento_almacen_id', 'id');
-    }
-
-    /* =========================================================
-     *  ALBARÁN: cada salida, devolución o traspaso es un albarán
-     * ========================================================= */
-
-    // ¿Este movimiento tiene albarán?
-    public function tieneAlbaran(): bool
-    {
-        return in_array($this->tipo, [TipoMovimiento::SalidaCurso, TipoMovimiento::DevolucionCurso, TipoMovimiento::Traspaso], true);
-    }
-
-    // AE-2026-000123 (entrega), AD-… (devolución), AT-… (traspaso)
-    public function getNumeroAlbaranAttribute(): ?string
-    {
-        $prefijo = match ($this->tipo) {
-            TipoMovimiento::SalidaCurso     => 'AE',
-            TipoMovimiento::DevolucionCurso => 'AD',
-            TipoMovimiento::Traspaso        => 'AT',
-            default                         => null,
-        };
-
-        return $prefijo ? sprintf('%s-%d-%06d', $prefijo, $this->fecha?->year ?? now()->year, $this->id) : null;
-    }
-
-    public function getTituloAlbaranAttribute(): string
-    {
-        return match ($this->tipo) {
-            TipoMovimiento::SalidaCurso     => 'Albarán de entrega',
-            TipoMovimiento::DevolucionCurso => 'Albarán de devolución',
-            TipoMovimiento::Traspaso        => 'Albarán de traspaso',
-            default                         => 'Albarán',
-        };
-    }
-
-    public function estaFirmado(): bool
-    {
-        return $this->documento_firmado !== null;
     }
 }

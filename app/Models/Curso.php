@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\Turno;
 use Illuminate\Database\Eloquent\Model;
@@ -38,12 +37,8 @@ class Curso extends Model
         'presupuesto_id',
         'formacion_id',
         'empresa_id',
-        'estado_curso',
         //eliminar cuando se elimine la columna curso.peticiones_logistica_id
         'peticiones_logistica_id',
-        'cerrado_at',
-        'cancelado_at',
-        'motivo_cancelacion',
     ];
 
     protected $casts = [
@@ -56,7 +51,6 @@ class Curso extends Model
         'nivel_formacion'     => 'integer',
         'cerrado_at'          => 'datetime',
         'cancelado_at'        => 'datetime',
-        'estado_curso'        => EstadoCurso::class,
     ];
 
     // --- Relaciones "pertenece a" ---
@@ -189,35 +183,5 @@ class Curso extends Model
     public function empresa(): BelongsTo
     {
         return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
-    }
-
-    public function documentos(): HasMany
-    {
-        return $this->hasMany(CursoDocumento::class, 'curso_id', 'id');
-    }
-
-    // Coordinadores del curso (curso_contacto)
-    public function contactos(): HasMany
-    {
-        return $this->hasMany(CursoContacto::class, 'curso_id', 'id');
-    }
-
-    public function estado(): EstadoCurso
-    {
-        $hoy = today();
-
-        return match (true) {
-            $this->cancelado_at !== null                     => EstadoCurso::Cancelado,
-            $this->cerrado_at !== null                       => EstadoCurso::Cerrado,
-            ! $this->fecha_inicio || $this->fecha_inicio->gt($hoy) => EstadoCurso::Planificado,
-            $this->fecha_fin && $this->fecha_fin->lt($hoy)   => EstadoCurso::Terminado,
-            default                                          => EstadoCurso::EnMarcha,
-        };
-    }
-
-    // El coordinador solo trabaja con sus cursos (los que tiene en curso_contacto)
-    public static function esDelCoordinador(int $cursoId, int $personaId): bool
-    {
-        return CursoContacto::where('curso_id', $cursoId)->where('persona_id', $personaId)->exists();
     }
 }

@@ -29,48 +29,7 @@ class CursoAlumno extends Model
         'erte',
         'fijo_discontinuo',
         'diploma',
-        'grupo_cotizacion',
-        'porcentaje_teleformacion',
-        'finalizado',
-        'apto',
-        'diploma_entregado',
-        'cuestionario_entregado',
-        'cuestionario_recibido',
     ];
-
-    // Grupos de cotización a la Seguridad Social (dato del participante para FUNDAE)
-    public const GRUPOS_COTIZACION = [
-        1  => '1 · Ingenieros y licenciados',
-        2  => '2 · Ingenieros técnicos, peritos y ayudantes titulados',
-        3  => '3 · Jefes administrativos y de taller',
-        4  => '4 · Ayudantes no titulados',
-        5  => '5 · Oficiales administrativos',
-        6  => '6 · Subalternos',
-        7  => '7 · Auxiliares administrativos',
-        8  => '8 · Oficiales de primera y segunda',
-        9  => '9 · Oficiales de tercera y especialistas',
-        10 => '10 · Peones',
-        11 => '11 · Trabajadores menores de 18 años',
-    ];
-
-    protected $casts = [
-        'grupo_cotizacion'         => 'integer',
-        'porcentaje_teleformacion' => 'decimal:2',
-        'diploma_entregado'        => 'date',
-        'cuestionario_entregado'   => 'date',
-        'cuestionario_recibido'    => 'date',
-    ];
-
-    // La empresa de cada alumno forma parte del curso (grupo_empresa): de ahí salen
-    // la facturación del curso, el reparto del alquiler y la documentación por empresa
-    protected static function booted(): void
-    {
-        static::saved(function (CursoAlumno $alumno) {
-            if ($alumno->curso_id && $alumno->empresa_id) {
-                GrupoEmpresa::firstOrCreate(['curso_id' => $alumno->curso_id, 'empresa_id' => $alumno->empresa_id]);
-            }
-        });
-    }
 
     public function persona(): BelongsTo
     {
@@ -85,26 +44,5 @@ class CursoAlumno extends Model
     public function empresa(): BelongsTo
     {
         return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
-    }
-
-    public function asistencias(): \Illuminate\Database\Eloquent\Relations\HasMany
-    {
-        return $this->hasMany(CursoAsistencia::class, 'curso_alumno_id', 'id');
-    }
-
-    // Datos que FUNDAE pide del participante y que faltan
-    public function datosQueFaltan(): array
-    {
-        $p = $this->persona;
-        $faltan = [];
-        if (! $p?->DNI && ! $p?->NIE) $faltan[] = 'DNI/NIE';
-        if (! $p?->numero_seguridad_social) $faltan[] = 'nº de la Seguridad Social';
-        if (! $p?->fecha_nacimiento) $faltan[] = 'fecha de nacimiento';
-        if (! $p?->genero) $faltan[] = 'sexo';
-        if (! $this->categoria_profesional) $faltan[] = 'categoría profesional';
-        if (! $this->nivel_estudio) $faltan[] = 'nivel de estudios';
-        if (! $this->grupo_cotizacion) $faltan[] = 'grupo de cotización';
-
-        return $faltan;
     }
 }

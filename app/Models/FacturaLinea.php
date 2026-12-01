@@ -19,8 +19,6 @@ class FacturaLinea extends Model
         'tipo_coste',
         'curso_id',
         'articulo_id',
-        'peticiones_logistica_id',
-        'incidencia_id',
         'cantidad',
         'precio_unitario',
         'descuento_pct',
@@ -72,18 +70,6 @@ class FacturaLinea extends Model
     public function curso(): BelongsTo
     {
         return $this->belongsTo(Curso::class, 'curso_id', 'id');
-    }
-
-    // Incidencia (material dañado o perdido) cuyo cargo cobra esta línea
-    public function incidencia(): BelongsTo
-    {
-        return $this->belongsTo(Incidencia::class, 'incidencia_id', 'id');
-    }
-
-    // Pedido de material cuyo alquiler cobra esta línea
-    public function peticionLogistica(): BelongsTo
-    {
-        return $this->belongsTo(PeticionesLogistica::class, 'peticiones_logistica_id', 'id');
     }
 
     public function articulo(): BelongsTo
