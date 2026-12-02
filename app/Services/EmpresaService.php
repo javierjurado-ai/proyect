@@ -1,0 +1,237 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CursoAlumno;
+use App\Models\Empresa;
+use App\Models\Enums\RolEmpresa;
+use App\Models\Enums\TipoAccionComercial;
+use App\Models\Enums\TipoRol;
+use App\Models\Persona;
+use App\Models\Rol;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class EmpresaService
+{
+    public function __construct(private ComercialService $comercial) {}
+
+    /* ------------------------------------------------------------------ */
+    /*  Usuario                                                            */
+    /* ------------------------------------------------------------------ */
+
+    public function rol(?int $personaId): ?string
+    {
+        return $personaId ? Rol::principal($personaId) : null;
+    }
+
+    // ['rol', 'nombre'] o null si la persona no tiene rol o no existe
+    public function datosAcceso(?int $personaId): ?array
+    {
+        $rol = $this->rol($personaId);
+        $persona = $personaId ? Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId) : null;
+
+        if (! $rol || ! $persona) {
+            return null;
+        }
+
+        $nombre = collect([$persona->nombre, $persona->primer_apellido, $persona->segundo_apellido])
+            ->filter()
+            ->implode(' ');
+
+        return compact('rol', 'nombre');
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Listado y ficha                                                    */
+    /* ------------------------------------------------------------------ */
+
+    // Cada rol solo ve su tipo de empresa (ver Empresa::visiblesPara)
+    public function listado(string $rol, string $tipo, int $porPagina = 15): LengthAwarePaginator
+    {
+        $tipos = $this->tiposConTexto($rol);
+
+        return Empresa::visiblesPara($rol)
+            ->with('roles')
+            ->when(array_key_exists($tipo, $tipos), fn ($q) => $q->conRol(RolEmpresa::from($tipo)))
+            ->orderBy('nombre')
+            ->paginate($porPagina)
+            ->withQueryString();
+    }
+
+    // Todos los datos de la vista empresa.visualizar
+    public function datosVisualizacion(Empresa $empresa, ?string $rol): array
+    {
+        $empresa->load([
+            'roles',
+            'centros',
+            'creditosFormativos' => fn ($q) => $q->orderByDesc('año'),
+            'cursosGrupo'        => fn ($q) => $q->with('formacion')->orderByDesc('fecha_inicio'),
+            'costes.curso.formacion',
+            'informesRlt',
+        ]);
+
+        // Los datos personales de los alumnos solo los ven administrador y coordinador
+        $puedeVerAlumnos = in_array($rol, [TipoRol::Administrador->value, TipoRol::Coordinador->value], true);
+        $alumnos = $puedeVerAlumnos ? $this->alumnosDeEmpresa($empresa) : collect();
+
+        // Crédito del año en curso
+        $creditoActual = $empresa->creditosFormativos->firstWhere('año', today()->year);
+
+        // Parte comercial: solo para clientes y para quien vende o administra
+        $esCliente = $empresa->tieneRol(RolEmpresa::Cliente);
+        $verComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL', 'COORDINADOR'], true);
+        $puedeEditarComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL'], true);
+        $comercial = $verComercial ? $this->datosComerciales($empresa) : [];
+
+        return compact('empresa', 'alumnos', 'puedeVerAlumnos', 'creditoActual', 'verComercial', 'puedeEditarComercial', 'comercial');
+    }
+
+    private function alumnosDeEmpresa(Empresa $empresa): Collection
+    {
+        return CursoAlumno::where('empresa_id', $empresa->id)->with(['persona', 'curso.formacion'])->get()
+            ->sortBy(fn ($a) => $a->persona?->primer_apellido . ' ' . $a->persona?->nombre)
+            ->values();
+    }
+
+    private function datosComerciales(Empresa $empresa): array
+    {
+        $empresa->load([
+            'contactos',
+            'comercial',
+            'accionesComerciales' => fn ($q) => $q->with(['persona', 'contacto'])->orderByDesc('fecha')->limit(50),
+        ]);
+
+        return [
+            'credito'      => $this->comercial->credito($empresa, today()->year),
+            'presupuestos' => $empresa->presupuestos()->with('formacion:id,nombre')->orderByDesc('id')->limit(30)->get(),
+            'facturacion'  => $this->facturacion($empresa->id),
+            'tipos'        => TipoAccionComercial::opciones(),
+        ];
+    }
+
+    // [persona_id => nombre] de quienes tienen rol comercial
+    public function comerciales(): Collection
+    {
+        return Persona::whereIn('id', Rol::where('rol', 'COMERCIAL')->join('rol_persona', 'rol_persona.rol_id', '=', 'rol.id')->select('rol_persona.persona_id'))
+            ->orderBy('nombre')
+            ->get()
+            ->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]);
+    }
+
+    // Facturado (emitido, sin anuladas) y pendiente de cobro de una empresa o de todas: [empresa_id => [facturado, pendiente]]
+    public function facturacion(?int $empresaId = null): mixed
+    {
+        // Las rectificativas restan (su total es negativo); las rectificadas cuentan por su importe original
+        $cobrado = DB::table('cobro')->selectRaw('factura_id, SUM(importe) c')->groupBy('factura_id');
+        $filas = DB::table('factura')
+            ->leftJoinSub($cobrado, 'cb', 'cb.factura_id', '=', 'factura.id')
+            ->where('factura.estado', '!=', 'BORRADOR')
+            ->when($empresaId, fn ($q) => $q->where('factura.empresa_id', $empresaId))
+            ->selectRaw('factura.empresa_id, SUM(factura.total) facturado, SUM(CASE WHEN factura.estado IN (\'EMITIDA\', \'COBRADA_PARCIAL\') AND factura.total - COALESCE(cb.c, 0) > 0 THEN factura.total - COALESCE(cb.c, 0) ELSE 0 END) pendiente')
+            ->groupBy('factura.empresa_id')
+            ->get()
+            ->keyBy('empresa_id');
+
+        return $empresaId ? ($filas->get($empresaId) ?? (object) ['facturado' => 0, 'pendiente' => 0]) : $filas;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Formulario                                                         */
+    /* ------------------------------------------------------------------ */
+
+    // $empresa: al editar
+    public function datosFormulario(?string $rol, ?Empresa $empresa = null): array
+    {
+        return [
+            'rolesDisponibles'   => RolEmpresa::cases(),
+            // Por defecto cliente; al editar, los que ya tiene
+            'rolesSeleccionados' => $empresa ? $empresa->roles->pluck('rol_empresa')->toArray() : [RolEmpresa::Cliente->value],
+            'comerciales'        => $this->comerciales(),
+            // Solo los tipos de empresa que puede asignar quien está conectado
+            'tipos'              => $this->tiposConTexto($rol),
+        ];
+    }
+
+    // [CLIENTE => 'Cliente', ...] con los tipos que ve el rol
+    public function tiposConTexto(?string $rol): array
+    {
+        return collect(Empresa::tiposVisiblesPara($rol))
+            ->mapWithKeys(fn ($t) => [$t => ucfirst(strtolower($t))])
+            ->all();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Crear, actualizar y eliminar                                       */
+    /* ------------------------------------------------------------------ */
+
+    public function crear(array $datos): Empresa
+    {
+        return DB::transaction(function () use ($datos) {
+            $empresa = Empresa::create(collect($datos)->except('roles')->all());
+            $this->sincronizarRoles($empresa, $datos['roles']);
+
+            return $empresa;
+        });
+    }
+
+    public function actualizar(Empresa $empresa, array $datos, ?string $rol): void
+    {
+        DB::transaction(function () use ($empresa, $datos, $rol) {
+            $roles = $this->rolesFinales($empresa, $datos['roles'], $rol);
+            $empresa->update(collect($datos)->except('roles')->all());
+            $this->sincronizarRoles($empresa, $roles);
+        });
+    }
+
+    // Lanza DomainException si es además de un tipo que quien borra no ve
+    // (y QueryException si tiene datos relacionados)
+    public function eliminar(Empresa $empresa, ?string $rol): void
+    {
+        $ocultos = $this->tiposQueNoVe($empresa, $rol);
+
+        // No se borra: se quedaría sin ella otro departamento. Eso lo decide el administrador.
+        if ($ocultos) {
+            throw new \DomainException(
+                'No se puede eliminar «' . $empresa->nombre . '»: también es ' . mb_strtolower(implode(' y ', $ocultos)) . '. Pídeselo al administrador.'
+            );
+        }
+
+        DB::transaction(function () use ($empresa) {
+            // Los roles no son datos: se quitan para que no impidan borrar la empresa
+            $empresa->roles()->detach();
+            $empresa->delete();
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Roles de empresa                                                   */
+    /* ------------------------------------------------------------------ */
+
+    // Tipos que tiene la empresa y que el rol no ve
+    private function tiposQueNoVe(Empresa $empresa, ?string $rol): array
+    {
+        $visibles = Empresa::tiposVisiblesPara($rol);
+
+        return $empresa->roles->pluck('rol_empresa')->filter()
+            ->map(fn ($r) => $r->value)
+            ->reject(fn ($t) => in_array($t, $visibles, true))
+            ->values()
+            ->all();
+    }
+
+    // Lo marcado sustituye a los tipos que ve, y se conservan los que no ve
+    private function rolesFinales(Empresa $empresa, array $marcados, ?string $rol): array
+    {
+        return array_values(array_unique(array_merge($marcados, $this->tiposQueNoVe($empresa, $rol))));
+    }
+
+    // Deja a la empresa exactamente con los roles indicados (tabla rol_empresa)
+    private function sincronizarRoles(Empresa $empresa, array $roles): void
+    {
+        $empresa->roles()->sync(
+            collect($roles)->map(fn ($rol) => Rol::idDeEmpresa($rol))->unique()->all()
+        );
+    }
+}
