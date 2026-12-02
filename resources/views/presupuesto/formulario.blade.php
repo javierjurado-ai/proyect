@@ -1,17 +1,14 @@
 @php
     $presupuesto = $presupuesto ?? null;
     $editando = (bool) $presupuesto;
-<<<<<<< HEAD
     $fecha = fn ($f) => $f?->format('Y-m-d') ?? '';
     $num = fn ($n) => $n === null ? '' : (float) $n;
-=======
     $usuarioActual = $editando ? $persona->usuario : null;
     $esUsuario     = (string) old('es_usuario', $usuarioActual ? '1' : '0');
     $rolUsuario    = old('rol_usuario', $editando ? \App\Models\Rol::principal($persona->id) : '');
 
     $opcionesRol = collect(\App\Models\Rol::ROLES_DE_ACCESO)
         ->mapWithKeys(fn ($r) => [$r => ucfirst(strtolower($r))]);
->>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
 @endphp
 
 <x-interfaz.layout.app :titulo="$editando ? 'Editar presupuesto' : 'Nuevo presupuesto'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
