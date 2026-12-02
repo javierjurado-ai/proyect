@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
+        channels: __DIR__.'/../routes/channels.php',
         web: __DIR__ . '/../routes/web.php',
         api: __DIR__ . '/../routes/api.php',
         commands: __DIR__ . '/../routes/console.php',
@@ -15,11 +16,15 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'token.temporal' => \App\Http\Middleware\TokenTemporal::class,
+            'rol'            => \App\Http\Middleware\ComprobarRol::class,
         ]);
+
+        // El coordinador solo entra en sus propios cursos
+        $middleware->web(append: [\App\Http\Middleware\CursoDelCoordinador::class]);
 
         // Rutas JSON (Postman) que no piden token CSRF.
         // OJO: Laravel decide solo por la dirección, no por el método. Por eso NO están
-        // 'persona', 'empresa', 'formacion', 'centro', 'presupuesto' ni 'curso/{id}':
+        // 'persona', 'empresa', 'formacion', 'centro', '   presupuesto' ni 'curso/{id}':
         // comparten dirección con los formularios y botones de borrar de la web, que sí
         // deben llevar CSRF.
         $middleware->validateCsrfTokens(except: [

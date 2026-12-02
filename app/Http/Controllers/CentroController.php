@@ -8,6 +8,7 @@ use App\Models\Enums\TipoCentro;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use App\Models\Persona;
+use App\Models\Enums\TipoRol;
 use App\Models\Rol;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -25,7 +26,7 @@ class CentroController extends Controller
     {
         $personaId = Auth::user()->persona_id;
 
-        $rol     = Rol::where('persona_id', $personaId)->value('rol')?->value;
+        $rol     = Rol::principal($personaId);
         $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
 
         if (! $rol || ! $persona) {
@@ -120,9 +121,35 @@ class CentroController extends Controller
     {
         $persona = Persona::findOrFail($id);
 
-        $rol = Rol::updateOrCreate(['persona_id' => $persona->id], ['rol' => 'COORDINADOR']);
+        // Se añade a los roles que ya tenga (tabla rol_persona); no se repite si ya lo era
+        $persona->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Coordinador)]);
 
-        return response()->json($rol, 201);
+        return response()->json($persona->roles()->get(), 201);
+    }
+
+    /* =========================================================
+     *  VISTA DETALLADA DE CENTRO (web)
+     * ========================================================= */
+
+    // Muestra la vista con pestañas (Información y Aulas) de un centro
+    public function visualizarCentro(Request $request, Centro $centro)
+    {
+        $centro->load(['empresa', 'contactos']);
+        
+        $datosUsuario = $this->datosUsuario();
+        $rol = $datosUsuario['rol'];
+        $nombre = $datosUsuario['nombre'];
+
+        return view('centro.visualizar', compact('centro', 'rol', 'nombre'));
+    }
+
+    // Devuelve la sub-tabla de aulas asociadas a este centro (para la pestaña "Aulas")
+    public function crearTablaPorAula($id)
+    {
+        $centro = Centro::with('aulas.curso.formacion')->findOrFail($id);
+        $aulas = $centro->aulas;
+
+        return view('centro.aulas-tabla', compact('aulas', 'centro'));
     }
 
     /* =========================================================
@@ -322,7 +349,8 @@ class CentroController extends Controller
     // [id => nombre] de empresas y [valor => texto] de tipos de centro
     private function desplegables(): array
     {
-        $empresas = Empresa::orderBy('nombre')->pluck('nombre', 'id');
+        // Solo las empresas que ve su rol (coordinador: formadoras y clientes; administrador: todas)
+        $empresas = Empresa::visiblesPara(Rol::principal(Auth::user()->persona_id))->orderBy('nombre')->pluck('nombre', 'id');
 
         $tiposCentro = collect(TipoCentro::cases())
             ->mapWithKeys(fn ($t) => [$t->value => ucfirst(strtolower($t->value))]);
@@ -335,7 +363,7 @@ class CentroController extends Controller
     {
         $personaId = Auth::user()->persona_id;
 
-        $rol     = Rol::where('persona_id', $personaId)->value('rol')?->value;
+        $rol     = Rol::principal($personaId);
         $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
 
         $nombre = collect([$persona?->nombre, $persona?->primer_apellido, $persona?->segundo_apellido])
