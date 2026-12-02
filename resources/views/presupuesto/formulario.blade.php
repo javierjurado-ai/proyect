@@ -74,6 +74,14 @@
                     <button type="button" id="btnRepartir" class="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-stone-50">
                         Repartir el total ({{ 100 - $reparto['indirectos'] - $reparto['organizacion'] }} / {{ $reparto['indirectos'] }} / {{ $reparto['organizacion'] }} %)
                     </button>
+                    <x-formulario.seleccion name="formacion_id" id="formacion_id" label="Formación *"
+                        placeholder="-- Elige una formación --" :options="$formaciones" :value="$presupuesto?->formacion_id ?? ''" />
+
+                    <x-formulario.entrada name="horas_totales" label="Horas totales *" type="number" min="1"
+                        step="0.5" :value="$presupuesto?->horas_totales ?? ''" />
+
+                    <x-formulario.entrada name="numero_alumnos" label="Número de alumnos *" type="number"
+                        min="1" step="1" :value="$presupuesto?->numero_alumnos ?? ''" />
                 </div>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-4">
                     <x-formulario.entrada name="importe_bonificado" label="Importe total (€) *" type="number" min="0" step="0.01" placeholder="0.00" :value="$num($presupuesto?->importe_bonificado)" />
@@ -87,15 +95,22 @@
                     <x-formulario.entrada name="observaciones" label="Observaciones" maxlength="500" :value="$presupuesto->observaciones ?? ''" />
                 </div>
             </section>
+            <fieldset class="mb-8">
+                <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Bonificación</legend>
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+                    <x-formulario.entrada name="importe_bonificado" label="Importe bonificado (€) *" type="number"
+                        min="0" max="99999999.99" step="0.01" placeholder="0.00" :value="$presupuesto?->importe_bonificado ?? ''" />
 
                     {{-- Al crear no puede ser pasada; al editar se puede dejar la que tenía --}}
                     <x-formulario.entrada name="fecha_bonificado" label="Fecha de bonificación *" type="date"
                         :min="$editando ? null : now()->toDateString()" :value="$presupuesto?->fecha_bonificado?->format('Y-m-d') ?? ''" />
-                    <x-formulario.seleccion name="empresa_id" id="empresa_id" label="Empresa Bonificar *"
-                        placeholder="-- Elige una empresa --" :options="$empresas" :value="$presupuesto->empresa_id->value ?? ''" />
+
+                    {{-- Al editar manda la empresa del presupuesto; al crear, la que venga en la URL (?empresa_id=N) --}}
+                    <x-formulario.seleccion name="empresa_id" id="empresa_id" label="Empresa a bonificar"
+                        placeholder="-- Elige una empresa --" :options="$empresas" :value="$empresaSeleccionada ?? ''" />
                 </div>
             </fieldset>
-            
+
             <div class="flex flex-wrap items-center justify-between gap-3">
                 @if ($editando)
                     <button type="button" onclick="if (confirm('¿Eliminar este presupuesto?')) document.getElementById('delete-form').submit();"
