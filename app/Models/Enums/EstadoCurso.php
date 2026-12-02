@@ -12,11 +12,11 @@ enum EstadoCurso: string
     public function texto(): string
     {
         return match ($this) {
-            self::Planificado => 'Planificado',
-            self::EnMarcha    => 'En marcha',
-            self::Terminado   => 'Pendiente de cierre',
-            self::Cerrado     => 'Cerrado',
-            self::Cancelado   => 'Cancelado',
+            self::Planificado => 'PLANIFICADO',
+            self::EnMarcha    => 'EN MARCHA',
+            self::Terminado   => 'TERMINADO',
+            self::Cerrado     => 'CERRADO',
+            self::Cancelado   => 'CANCELADO',
         };
     }
 

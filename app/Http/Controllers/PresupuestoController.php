@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Concerns\DatosUsuario;
+use App\Models\CreditoFormativo;
 use App\Models\Empresa;
+<<<<<<< HEAD
 use App\Models\EmpresaContacto;
 use App\Models\CreditoFormativo;
+=======
+>>>>>>> 5c2a40dd0f4f117b51fa65c99145629d2bc1a93e
 use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelFormacion;
@@ -52,6 +55,7 @@ class PresupuestoController extends Controller
 
         $base = fn () => Presupuesto::query()
             // El coordinador solo ve los presupuestos en los que está asignado
+<<<<<<< HEAD
             ->when($esCoordinador, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
             ->when($request->boolean('mios'), fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
             ->when($request->filled('buscar'), fn ($q) => $q->where(fn ($w) => $w
@@ -66,6 +70,19 @@ class PresupuestoController extends Controller
             ->orderByRaw('CASE WHEN estado_presupuesto IN (?, ?) THEN 0 ELSE 1 END', $abiertos)
             ->orderByDesc('id')
             ->paginate(20)
+=======
+            ->when($esCoordinador, fn ($q) => $q->whereIn(
+                'id',
+                PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')
+            ))
+            // Filtro por estado desde la URL (?estado=PENDIENTE); si no es válido, se ignora
+            ->when(
+                EstadoPresupuesto::tryFrom((string) $estadoFiltro),
+                fn ($q, $estado) => $q->where('estado_presupuesto', $estado)
+            )
+            ->orderByDesc('fecha_bonificado')
+            ->paginate(15)
+>>>>>>> 5c2a40dd0f4f117b51fa65c99145629d2bc1a93e
             ->withQueryString();
 
         $contar = fn ($q) => $q->count();
@@ -82,10 +99,20 @@ class PresupuestoController extends Controller
         return view('presupuesto.index', compact('presupuestos', 'rol', 'nombre', 'esComercial', 'esCoordinador', 'filtro', 'pestanas', 'importeAbierto', 'puedeGestionar'));
     }
 
+<<<<<<< HEAD
     // ?empresa_id= deja la empresa elegida
     public function create(Request $request)
     {
         return view('presupuesto.formulario', $this->datosFormulario(null, $request->integer('empresa_id') ?: null));
+=======
+    // Muestra el formulario de alta (?empresa_id=N preselecciona la empresa)
+    public function create(Request $request)
+    {
+        return view(
+            'presupuesto.formulario',
+            $this->datosFormulario(null, $request->integer('empresa_id') ?: null)
+        );
+>>>>>>> 5c2a40dd0f4f117b51fa65c99145629d2bc1a93e
     }
 
     public function store(Request $request)
@@ -178,7 +205,7 @@ class PresupuestoController extends Controller
     }
 
     /* =========================================================
-     *  ESTADOS (comercial y administrador)
+     *  ESTADOS (comercial)
      * ========================================================= */
 
     public function enviar(Presupuesto $presupuesto)
@@ -308,6 +335,50 @@ class PresupuestoController extends Controller
         return back()->with('ok', 'Presupuesto cancelado.');
     }
 
+    // REVISAR: reconstruido a partir de un trozo suelto del merge (le faltaba la cabecera).
+    // Comprueba que el nombre coincide con la ruta en routes/web.php y que el campo
+    // del formulario se llama "coordinador_id".
+    // El comercial siempre queda vinculado al presupuesto; solo se cambia el coordinador.
+    public function asignarCoordinador(Request $request, Presupuesto $presupuesto)
+    {
+        $this->soloComercial();
+
+        $coordinadores = $this->coordinadores();
+
+        $datos = $request->validate([
+            'coordinador_id' => ['nullable', 'integer', Rule::in($coordinadores->keys()->all())],
+        ], [
+            'coordinador_id.in' => 'El coordinador elegido no es válido.',
+        ]);
+
+        $coordinador = $datos['coordinador_id'] ?? null;
+        $personaId   = Auth::user()->persona_id;
+
+        DB::transaction(function () use ($presupuesto, $coordinadores, $coordinador, $personaId) {
+            // El comercial que lo gestiona sigue asignado
+            PresupuestoPersona::firstOrCreate([
+                'presupuesto_id' => $presupuesto->id,
+                'persona_id'     => $personaId,
+            ]);
+
+            // Se quitan los demás coordinadores (menos el elegido y menos el propio usuario)
+            PresupuestoPersona::where('presupuesto_id', $presupuesto->id)
+                ->whereIn('persona_id', $coordinadores->keys())
+                ->where('persona_id', '!=', $personaId)
+                ->when($coordinador, fn ($q) => $q->where('persona_id', '!=', $coordinador))
+                ->delete();
+
+            if ($coordinador) {
+                PresupuestoPersona::firstOrCreate([
+                    'presupuesto_id' => $presupuesto->id,
+                    'persona_id'     => $coordinador,
+                ]);
+            }
+        });
+
+        return back()->with('ok', 'Coordinador actualizado.');
+    }
+
     /* =========================================================
      *  API (JSON)
      * ========================================================= */
@@ -359,7 +430,12 @@ class PresupuestoController extends Controller
     private function reglas(bool $creando = true): array
     {
         return [
+<<<<<<< HEAD
             'empresa_id'         => ['required', 'integer', 'exists:empresa,id'],
+=======
+            // Opcional al crear (el comercial puede indicarla después, pero es obligatoria para enviar)
+            'empresa_id'         => ['nullable', 'integer', 'exists:empresa,id'],
+>>>>>>> 5c2a40dd0f4f117b51fa65c99145629d2bc1a93e
             'formacion_id'       => ['required', 'integer', 'exists:formacion,id'],
             'horas_totales'      => ['required', 'numeric', 'min:1'],
             'numero_alumnos'     => ['required', 'integer', 'min:1'],
@@ -429,11 +505,70 @@ class PresupuestoController extends Controller
         ];
     }
 
+<<<<<<< HEAD
     // Las acciones de estado son del comercial (y del administrador)
+=======
+    // REVISAR: reconstruido. Datos para la vista presupuesto/formulario (alta y edición).
+    // $empresaId: empresa que llega preseleccionada desde la URL al crear.
+    private function datosFormulario(?Presupuesto $presupuesto = null, ?int $empresaId = null): array
+    {
+        $personaId = Auth::user()->persona_id;
+
+        $rol     = Rol::principal($personaId);
+        $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
+
+        $nombre = collect([$persona?->nombre, $persona?->primer_apellido, $persona?->segundo_apellido])
+            ->filter()
+            ->implode(' ');
+
+        $formaciones = Formacion::where('activo', true)
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id');
+
+        $empresas = Empresa::visiblesPara($rol)
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id');
+
+        $coordinadores = $this->coordinadores();
+
+        // Al editar manda la empresa del presupuesto; al crear, la de la URL
+        $empresaSeleccionada = $presupuesto?->empresa_id ?? $empresaId;
+
+        // Coordinador que ya tiene asignado el presupuesto (si lo hay)
+        $coordinadorActual = $presupuesto
+            ? $presupuesto->personas()->whereIn('persona.id', $coordinadores->keys())->value('persona.id')
+            : null;
+
+        return compact(
+            'presupuesto',
+            'formaciones',
+            'empresas',
+            'empresaSeleccionada',
+            'coordinadores',
+            'coordinadorActual',
+            'rol',
+            'nombre'
+        );
+    }
+
+    // REVISAR: reconstruido. Personas con rol coordinador: [id => nombre completo]
+    private function coordinadores()
+    {
+        return Persona::whereHas('roles', fn ($q) => $q->whereKey(Rol::idDePersona(TipoRol::Coordinador)))
+            ->orderBy('primer_apellido')
+            ->orderBy('nombre')
+            ->get()
+            ->mapWithKeys(fn ($p) => [
+                $p->id => collect([$p->nombre, $p->primer_apellido, $p->segundo_apellido])->filter()->implode(' '),
+            ]);
+    }
+
+>>>>>>> 5c2a40dd0f4f117b51fa65c99145629d2bc1a93e
     private function soloComercial(): void
     {
         abort_unless($this->puedeGestionar(Rol::principal(Auth::user()->persona_id)), 403);
     }
+<<<<<<< HEAD
 
     private function puedeGestionar(?string $rol): bool
     {
@@ -512,3 +647,6 @@ class PresupuestoController extends Controller
         ];
     }
 }
+=======
+}
+>>>>>>> 5c2a40dd0f4f117b51fa65c99145629d2bc1a93e
