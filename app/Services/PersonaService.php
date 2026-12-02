@@ -1,0 +1,209 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Empresa;
+use App\Models\Enums\Genero;
+use App\Models\Enums\LOPD;
+use App\Models\Enums\TipoRol;
+use App\Models\Persona;
+use App\Models\Rol;
+use App\Models\RolPersona;
+use App\Models\Usuario;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class PersonaService
+{
+    /* ------------------------------------------------------------------ */
+    /*  Usuario conectado                                                  */
+    /* ------------------------------------------------------------------ */
+
+    public function rol(?int $personaId): ?string
+    {
+        return $personaId ? Rol::principal($personaId) : null;
+    }
+
+    public function esAdmin(?int $personaId): bool
+    {
+        return $this->rol($personaId) === TipoRol::Administrador->value;
+    }
+
+    public function nombreCompleto(?int $personaId): string
+    {
+        $persona = $personaId ? Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId) : null;
+
+        return collect([$persona?->nombre, $persona?->primer_apellido, $persona?->segundo_apellido])
+            ->filter()
+            ->implode(' ');
+    }
+
+    // ['rol', 'nombre'] o null si la persona no tiene rol o no existe
+    public function datosAcceso(?int $personaId): ?array
+    {
+        $rol = $this->rol($personaId);
+
+        if (! $rol || ! Persona::whereKey($personaId)->exists()) {
+            return null;
+        }
+
+        return ['rol' => $rol, 'nombre' => $this->nombreCompleto($personaId)];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Consultas y formularios                                            */
+    /* ------------------------------------------------------------------ */
+
+    public function listar(): Collection
+    {
+        return Persona::all();
+    }
+
+    // Desplegables del formulario de alta
+    public function datosAlta(string $rol): array
+    {
+        return $this->opcionesFormulario() + [
+            // [id => nombre] de las empresas que ve su rol
+            'empresas' => Empresa::visiblesPara($rol)->orderBy('nombre')->pluck('nombre', 'id'),
+        ];
+    }
+
+    // Datos del formulario de edición de una persona
+    public function datosEdicion(Persona $persona, ?int $conectadoId): array
+    {
+        $rol = $this->rol($conectadoId);
+        $rolUsuario = Rol::principal($persona->id);
+
+        return $this->opcionesFormulario() + [
+            'persona'       => $persona,
+            'rol'           => $rol,
+            'nombre'        => $this->nombreCompleto($conectadoId),
+            'esAdmin'       => $rol === TipoRol::Administrador->value,
+            'usuarioActual' => $persona->usuario,
+            'rolUsuario'    => $rolUsuario,
+            // Si la persona editada es administradora, su acceso no se toca desde aquí
+            'editandoAdmin' => $rolUsuario === TipoRol::Administrador->value,
+        ];
+    }
+
+    private function opcionesFormulario(): array
+    {
+        $opciones = fn (array $casos) => collect($casos)->mapWithKeys(fn ($c) => [$c->value => ucfirst(strtolower($c->value))]);
+
+        return [
+            'generos' => $opciones(Genero::cases()),
+            'lopd'    => $opciones(LOPD::cases()),
+        ];
+    }
+
+    // Roles que se pueden asignar (todos los de acceso menos administrador)
+    public function rolesAsignables(): array
+    {
+        return array_values(array_diff(Rol::ROLES_DE_ACCESO, [TipoRol::Administrador->value]));
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Crear, actualizar y eliminar                                       */
+    /* ------------------------------------------------------------------ */
+
+    // Persona sin acceso a la aplicación
+    public function crear(array $datos): Persona
+    {
+        return Persona::create($datos);
+    }
+
+    // Alta desde el formulario. $acceso: ['usuario', 'contrasena', 'rol_usuario'] o null
+    public function crearConAcceso(array $datosPersona, ?array $acceso): Persona
+    {
+        return DB::transaction(function () use ($datosPersona, $acceso) {
+            $persona = $this->crear($datosPersona);
+
+            if ($acceso) {
+                Usuario::crearParaPersona($persona, $acceso['usuario'], $acceso['contrasena'], $acceso['rol_usuario']);
+            }
+
+            return $persona;
+        });
+    }
+
+    // Actualiza solo los datos de la persona
+    public function actualizar(Persona $persona, array $datos): Persona
+    {
+        $persona->update($datos);
+
+        return $persona;
+    }
+
+    // Actualiza la persona y, si se gestiona su acceso, su usuario y su rol de acceso.
+    // $acceso: datos del usuario, o null si se le quita el acceso
+    public function actualizarConAcceso(Persona $persona, array $datosPersona, bool $gestionaAcceso, ?array $acceso): void
+    {
+        DB::transaction(function () use ($persona, $datosPersona, $gestionaAcceso, $acceso) {
+            $usuarioActual = $persona->usuario;
+            $this->actualizar($persona, $datosPersona);
+
+            if (! $gestionaAcceso) {
+                return;
+            }
+
+            if ($acceso) {
+                $datosUsuario = ['usuario' => $acceso['usuario']];
+                if (! empty($acceso['contrasena'])) {
+                    $datosUsuario['contrasena'] = $acceso['contrasena']; // el cast 'hashed' la cifra
+                }
+
+                Usuario::updateOrCreate(['persona_id' => $persona->id], $datosUsuario);
+
+                // Sustituye su rol de acceso por el elegido
+                $this->quitarRolesDeAcceso($persona);
+                RolPersona::create([
+                    'persona_id' => $persona->id,
+                    'rol_id'     => Rol::idDePersona($acceso['rol_usuario']),
+                ]);
+            } elseif ($usuarioActual) {
+                // Ha pasado a "No": se le quita el acceso
+                $usuarioActual->delete();
+                $this->quitarRolesDeAcceso($persona);
+            }
+        });
+    }
+
+    // Lanza DomainException si no está permitido (y QueryException si tiene datos asociados)
+    public function eliminar(Persona $persona, int $conectadoId): void
+    {
+        if ((int) $persona->id === $conectadoId) {
+            throw new \DomainException('No puedes eliminar tu propia persona.');
+        }
+
+        if ($this->esAdmin($persona->id)) {
+            throw new \DomainException('No se puede eliminar a un administrador.');
+        }
+
+        DB::transaction(function () use ($persona) {
+            $persona->usuario()?->delete();
+            RolPersona::where('persona_id', $persona->id)->delete();
+            $persona->delete();
+        });
+    }
+
+    // Se añade a los que ya tenga (tabla rol_persona); no se repite
+    public function asignarRol(Persona $persona, string $rol): void
+    {
+        $persona->roles()->syncWithoutDetaching([Rol::idDePersona($rol)]);
+    }
+
+    // Separa los campos del usuario de los de la persona
+    public function soloPersona(array $datos): array
+    {
+        return Arr::except($datos, ['es_usuario', 'usuario', 'contrasena', 'rol_usuario']);
+    }
+
+    // DOCENTE y ALUMNO no se tocan
+    private function quitarRolesDeAcceso(Persona $persona): void
+    {
+        $ids = Rol::whereIn('rol', Rol::ROLES_DE_ACCESO)->pluck('id');
+
+        RolPersona::where('persona_id', $persona->id)->whereIn('rol_id', $ids)->delete();
+    }
+}

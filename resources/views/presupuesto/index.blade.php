@@ -1,5 +1,5 @@
 @php
-    $euros = fn ($n) => number_format((float) $n, 2, ',', '.') . ' €';
+    $euros = fn($n) => number_format((float) $n, 2, ',', '.') . ' €';
     $titulo = $esCoordinador ? 'Mis presupuestos' : 'Presupuestos';
     $chip = fn (bool $activo) => $activo ? 'bg-marca-800 text-white' : 'bg-white text-slate-700 border border-stone-300 hover:bg-stone-50';
 @endphp
@@ -8,10 +8,12 @@
 
     <x-interfaz.panel.cabecera :titulo="$titulo" subtitulo="{{ $abiertosTotal ?? $pestanas['abiertos'][1] }} abiertos por {{ $euros($importeAbierto) }}">
         <x-slot:acciones>
-            <a href="{{ route('presupuesto.create') }}"
-               class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                Nuevo presupuesto
-            </a>
+            @if ($esCoordinador)
+                <a href="{{ route('presupuesto.create') }}"
+                    class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
+                    Nuevo presupuesto
+                </a>
+            @endif
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
