@@ -53,7 +53,9 @@ Route::post('/persona/crearUsuario', [AuthController::class, 'crearUsuario'])->n
 |--------------------------------------------------------------------------
 */
 Route::middleware('auth')->group(function () {
-    Route::view('/chat', 'chat')->middleware('auth')->name('chat');
+    // La vista chat.blade.php no está en el repositorio: si no existe, vuelve al inicio en vez de dar error
+    Route::get('/chat', fn () => view()->exists('chat') ? view('chat') : redirect()->route('inicio.index'))
+        ->middleware('auth')->name('chat');
 
     Route::post('/mensajes', function (Request $request) {
         $datos = $request->validate(['mensaje' => 'required|string|max:500']);
