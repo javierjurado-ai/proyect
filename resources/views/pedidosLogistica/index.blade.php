@@ -67,6 +67,11 @@
                     <td class="px-4 py-3 text-slate-700">{{ $material ?: '—' }}</td>
                     <td class="px-4 py-3">
                         <x-interfaz.panel.etiqueta :color="$colorEstado[$p->estado->value] ?? 'gris'">{{ $textoEstado[$p->estado->value] ?? $p->estado->value }}</x-interfaz.panel.etiqueta>
+                        @if (($faltas[$p->id] ?? 0) > 0)
+                            <p class="mt-1 text-xs font-semibold text-red-700" title="Contando lo que reservan otros pedidos en esas fechas">
+                                Faltan {{ $faltas[$p->id] }} para sus fechas
+                            </p>
+                        @endif
                     </td>
                     <td class="px-4 py-3 text-right">
                         <a href="{{ route('pedidosLogistica.visualizar', $p->id) }}"
