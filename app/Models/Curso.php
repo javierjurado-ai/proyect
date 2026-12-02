@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Enums\EstadoCurso;
+use App\Models\Enums\EstadoGeneral;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\Turno;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str; 
+use Illuminate\Support\Str;
 
 class Curso extends Model
 {
@@ -18,7 +20,7 @@ class Curso extends Model
 
     protected $fillable = [
         'codigo_accion',
-        'codigo_grupo',        
+        'codigo_grupo',
         'fecha_inicio',
         'fecha_fin',
         'hora_inicio',
@@ -39,6 +41,7 @@ class Curso extends Model
         'empresa_id',
         //eliminar cuando se elimine la columna curso.peticiones_logistica_id
         'peticiones_logistica_id',
+        'estado_curso',
     ];
 
     protected $casts = [
@@ -51,7 +54,29 @@ class Curso extends Model
         'nivel_formacion'     => 'integer',
         'cerrado_at'          => 'datetime',
         'cancelado_at'        => 'datetime',
+        'estado_curso'        => EstadoCurso::class,
     ];
+
+    // --- Estado general (calculado) ---
+
+    // Cancelado / cerrado / pendiente de inicio / en curso / finalizado
+    public function estado(): EstadoGeneral
+    {
+        if ($this->cancelado_at) {
+            return EstadoGeneral::Cancelado;
+        }
+        if ($this->cerrado_at) {
+            return EstadoGeneral::Cerrado;
+        }
+        if ($this->fecha_inicio && $this->fecha_inicio->gt(today())) {
+            return EstadoGeneral::Pendiente;
+        }
+        if ($this->fecha_fin && $this->fecha_fin->lt(today())) {
+            return EstadoGeneral::Finalizado;
+        }
+
+        return EstadoGeneral::EnCurso;
+    }
 
     // --- Relaciones "pertenece a" ---
 
@@ -70,6 +95,11 @@ class Curso extends Model
         return $this->belongsTo(Centro::class, 'centro_id', 'id');
     }
 
+    public function empresa(): BelongsTo
+    {
+        return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
+    }
+
     // --- Relaciones "tiene muchos" ---
 
     public function aulas(): HasMany
@@ -85,6 +115,12 @@ class Curso extends Model
     public function docentes(): HasMany
     {
         return $this->hasMany(CursoDocente::class, 'curso_id', 'id');
+    }
+
+    // Personas de contacto del curso (tabla curso_contacto)
+    public function contactos(): HasMany
+    {
+        return $this->hasMany(CursoContacto::class, 'curso_id', 'id');
     }
 
     public function comunicacionesFundae(): HasMany
@@ -143,6 +179,7 @@ class Curso extends Model
     {
         return $this->belongsToMany(Empresa::class, 'grupo_empresa', 'curso_id', 'empresa_id');
     }
+
     public function calendario(): HasMany
     {
         return $this->hasMany(CursoCalendario::class, 'curso_id', 'id');
@@ -165,8 +202,6 @@ class Curso extends Model
         'empresas'             => 'empresas del grupo',
     ];
 
-   
-
     // Textos de las relaciones que tienen datos. Usa los withCount si vienen cargados
     public function relacionesActivas(): array
     {
@@ -178,10 +213,5 @@ class Curso extends Model
             }
         }
         return $activas;
-    }
-
-    public function empresa(): BelongsTo
-    {
-        return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
     }
 }

@@ -89,16 +89,11 @@ class EmpresaController extends Controller
     {
         $rolesDisponibles = RolEmpresa::cases();
         $rolesSeleccionados = [RolEmpresa::Cliente->value]; // Por defecto cliente
+        $tipos = collect(RolEmpresa::cases())
+        ->mapWithKeys(fn ($r) => [$r->value => ucfirst(strtolower($r->value))])
+        ->all();
 
-<<<<<<< HEAD
-        $comerciales = self::comerciales();
-
-        $tipos = $this->tiposConTexto($this->rolActual());
-
-        return view('empresa.formulario', compact('rolesDisponibles', 'rolesSeleccionados', 'comerciales', 'tipos'));
-=======
         return view('empresa.formulario', compact('rolesDisponibles', 'rolesSeleccionados','tipos'));
->>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
     }
 
     // Muestra el formulario de edición de la empresa
