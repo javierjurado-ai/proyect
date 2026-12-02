@@ -126,20 +126,12 @@ class EmpresaController extends Controller
     {
         $rolesDisponibles = RolEmpresa::cases();
         $rolesSeleccionados = [RolEmpresa::Cliente->value]; // Por defecto cliente
-<<<<<<< HEAD
         $comerciales = self::comerciales();
 
         // Solo los tipos de empresa que puede asignar quien está conectado
         $tipos = $this->tiposConTexto($this->rolActual());
 
         return view('empresa.formulario', compact('rolesDisponibles', 'rolesSeleccionados', 'comerciales', 'tipos'));
-=======
-        $tipos = collect(RolEmpresa::cases())
-        ->mapWithKeys(fn ($r) => [$r->value => ucfirst(strtolower($r->value))])
-        ->all();
-
-        return view('empresa.formulario', compact('rolesDisponibles', 'rolesSeleccionados','tipos'));
->>>>>>> 5c2a40dd0f4f117b51fa65c99145629d2bc1a93e
     }
 
     // Muestra el formulario de edición de la empresa

@@ -3,15 +3,6 @@
     $editando = (bool) $presupuesto;
     $fecha = fn ($f) => $f?->format('Y-m-d') ?? '';
     $num = fn ($n) => $n === null ? '' : (float) $n;
-<<<<<<< HEAD
-=======
-    $usuarioActual = $editando ? $persona->usuario : null;
-    $esUsuario     = (string) old('es_usuario', $usuarioActual ? '1' : '0');
-    $rolUsuario    = old('rol_usuario', $editando ? \App\Models\Rol::principal($persona->id) : '');
-
-    $opcionesRol = collect(\App\Models\Rol::ROLES_DE_ACCESO)
-        ->mapWithKeys(fn ($r) => [$r => ucfirst(strtolower($r))]);
->>>>>>> 6fc4503b0313ebee69c059357db702c5d04c969b
 @endphp
 
 <x-interfaz.layout.app :titulo="$editando ? 'Editar presupuesto' : 'Nuevo presupuesto'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">

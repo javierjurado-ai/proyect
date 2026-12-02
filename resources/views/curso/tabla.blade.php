@@ -1,7 +1,3 @@
-<<<<<<< HEAD
-=======
-
->>>>>>> 5c2a40dd0f4f117b51fa65c99145629d2bc1a93e
 
 @php
     $puedeGestionar = in_array($rol, [
