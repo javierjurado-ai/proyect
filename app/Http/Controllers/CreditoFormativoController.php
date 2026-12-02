@@ -2,21 +2,24 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Coste;
 use App\Models\CreditoFormativo;
-use App\Models\Empresa;
-use App\Models\Enums\RolEmpresa;
+use App\Services\CreditoFormativoGestionService;
+use App\Services\CreditoFormativoService;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
+use Throwable;
 
+/**
+ * Vistas web de los créditos formativos (ADMINISTRADOR y COMERCIAL).
+ * La lógica está en CreditoFormativoGestionService.
+ */
 class CreditoFormativoController extends Controller
 {
-    /* =========================================================
-     *  PANTALLA WEB (ADMINISTRADOR y COMERCIAL)
-     * ========================================================= */
+    public function __construct(private CreditoFormativoService $creditoService) {}
+
+    ///////////////////Listado////////////////////////
 
     // Listado de créditos de un año (vista credito/index.blade.php). ?anio=2026
     public function index(Request $request)
@@ -27,69 +30,27 @@ class CreditoFormativoController extends Controller
             $anio = $anioActual;
         }
 
-        $creditos = CreditoFormativo::with('empresa')->where('año', $anio)->get();
-        $imputado = $this->imputadoEnCursos($anio);
-
-        // Una fila por crédito, ordenadas por lo que le queda a cada empresa (oportunidades arriba)
-        // Estimado = crédito − lo ya gastado (o imputado en cursos) − presupuestos aceptados sin curso todavía
-        $comercial = app(\App\Services\ComercialService::class);
-        $filas = $creditos
-            ->map(function (CreditoFormativo $c) use ($imputado, $comercial, $anio) {
-                $fila = $this->fila($c, $imputado);
-                $est = $c->empresa ? $comercial->credito($c->empresa, $anio) : null;
-                $fila->comprometido = $est['comprometido'] ?? 0;
-                $fila->estimado = max(0, $est['disponible'] ?? $fila->disponible);
-
-                return $fila;
-            })
-            ->sortByDesc('estimado')
-            ->values();
-
-        // Clientes activos que todavía no tienen crédito registrado ese año
-        $empresasSinCredito = Empresa::conRol(RolEmpresa::Cliente)
-            ->where('activo', true)
-            ->whereNotIn('id', $creditos->pluck('empresa_id'))
-            ->orderBy('nombre')
-            ->get();
-
-        // Años para el selector: los que tienen créditos + el actual y el siguiente
-        $anios = CreditoFormativo::query()->distinct()->pluck('año')
-            ->map(fn($a) => (int) $a)
-            ->merge([$anioActual, $anioActual + 1, $anio])
-            ->unique()->sortDesc()->values();
-
-        // El crédito caduca el 31 de diciembre
-        $diasParaCaducar = $anio === $anioActual
-            ? (int) today()->diffInDays(Carbon::create($anio, 12, 31)->startOfDay())
-            : null;
-
-        $resumen = [
-            'total'      => $filas->sum('total'),
-            'consumido'  => $filas->sum('consumido'),
-            'disponible' => $filas->sum('disponible'),
-            'estimado'   => $filas->sum('estimado'),
-        ];
-        $resumen['porcentaje'] = $resumen['total'] > 0 ? round(100 * $resumen['consumido'] / $resumen['total']) : 0;
-
-        return view('credito.index', compact(
-            'anio',
-            'anioActual',
-            'anios',
-            'filas',
-            'empresasSinCredito',
-            'diasParaCaducar',
-            'resumen'
-        ));
+        try {
+            return view('credito.index', $this->creditoService->datosIndex($anio));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se han podido cargar los créditos formativos.');
+        }
     }
+
+    ///////////////////Formulario de crédito////////////////////////
 
     // Formulario para registrar un crédito (?empresa_id=3&anio=2026 lo deja preseleccionado)
     public function crearFormulario(Request $request)
     {
-        return view('credito.formulario', [
-            'empresas'          => $this->opcionesEmpresas(),
-            'empresaPorDefecto' => $request->integer('empresa_id') ?: null,
-            'anioPorDefecto'    => $request->integer('anio') ?: today()->year,
-        ]);
+        try {
+            return view('credito.formulario', [
+                'empresas'          => $this->creditoService->opcionesEmpresas(),
+                'empresaPorDefecto' => $request->integer('empresa_id') ?: null,
+                'anioPorDefecto'    => $request->integer('anio') ?: today()->year,
+            ]);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del crédito.');
+        }
     }
 
     // Guarda el crédito desde el formulario web
@@ -97,24 +58,27 @@ class CreditoFormativoController extends Controller
     {
         $datos = $this->validarWeb($request);
 
-        CreditoFormativo::create($datos);
+        try {
+            $this->creditoService->crear($datos);
 
-        return redirect()
-            ->route('credito.index', ['anio' => $datos['año']])
-            ->with('exito', 'Crédito formativo registrado correctamente.');
+            return redirect()
+                ->route('credito.index', ['anio' => $datos['año']])
+                ->with('exito', 'Crédito formativo registrado correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido guardar el crédito formativo.');
+        }
     }
 
-    // Formulario de edición, con lo imputado en cursos de ese año como referencia
+    // Formulario de edición
     public function editarFormulario($id)
     {
-        $credito = CreditoFormativo::with('empresa')->findOrFail($id);
-        $fila    = $this->fila($credito, $this->imputadoEnCursos((int) $credito->año, $credito->empresa_id));
+        $credito = CreditoFormativo::findOrFail($id);
 
-        return view('credito.formulario', [
-            'credito'  => $credito,
-            'fila'     => $fila,
-            'empresas' => $this->opcionesEmpresas($credito->empresa),
-        ]);
+        try {
+            return view('credito.formulario', $this->creditoService->datosEdicion($credito));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del crédito.');
+        }
     }
 
     // Actualiza el crédito desde el formulario web
@@ -123,45 +87,45 @@ class CreditoFormativoController extends Controller
         $credito = CreditoFormativo::findOrFail($id);
         $datos   = $this->validarWeb($request, $credito->id);
 
-        $credito->update($datos);
+        try {
+            $this->creditoService->actualizar($credito, $datos);
 
-        return redirect()
-            ->route('credito.index', ['anio' => $datos['año']])
-            ->with('exito', 'Crédito formativo actualizado correctamente.');
+            return redirect()
+                ->route('credito.index', ['anio' => $datos['año']])
+                ->with('exito', 'Crédito formativo actualizado correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido actualizar el crédito formativo.');
+        }
     }
 
     // Elimina el crédito desde la tabla web
     public function eliminarCreditoWeb($id)
     {
         $credito = CreditoFormativo::findOrFail($id);
-        $anio    = $credito->año;
+        $anio    = $credito->año; // antes de borrar
 
         try {
-            $credito->delete();
+            $this->creditoService->eliminar($credito);
+
+            return redirect()
+                ->route('credito.index', ['anio' => $anio])
+                ->with('exito', 'Crédito formativo eliminado.');
         } catch (QueryException $e) {
+            report($e);
+
             return redirect()
                 ->route('credito.index', ['anio' => $anio])
                 ->withErrors(['credito' => 'No se puede eliminar: el crédito tiene datos relacionados.']);
+        } catch (Throwable $e) {
+            report($e);
+
+            return redirect()
+                ->route('credito.index', ['anio' => $anio])
+                ->withErrors(['credito' => 'No se ha podido eliminar el crédito formativo.']);
         }
-
-        return redirect()
-            ->route('credito.index', ['anio' => $anio])
-            ->with('exito', 'Crédito formativo eliminado.');
-    }
-    // Reglas de validación comunes a crear y actualizar
-    private function reglas(): array
-    {
-        return [
-            'empresa_id'        => 'required|integer|exists:empresa,id',
-            'año'               => 'required|integer|between:2000,2100',
-            'importe_total'     => 'required|numeric|min:0|max:99999999.99|decimal:0,2',
-            'importe_consumido' => 'sometimes|required|numeric|min:0|max:99999999.99|decimal:0,2|lte:importe_total',
-        ];
     }
 
-    /* =========================================================
-     *  AUXILIARES DE LA PANTALLA WEB
-     * ========================================================= */
+    ///////////////////Validación////////////////////////
 
     // Valida el formulario web. El campo se llama "anio" en el formulario y "año" en la BD.
     private function validarWeb(Request $request, ?int $id = null): array
@@ -197,79 +161,21 @@ class CreditoFormativoController extends Controller
         ];
     }
 
-    // Suma de la tabla coste por empresa, en los cursos que empiezan ese año.
-    // OJO: el alias no puede ser "total" porque Coste tiene un accessor getTotalAttribute que lo taparía.
-    private function imputadoEnCursos(int $anio, ?int $empresaId = null): Collection
+    ///////////////////Auxiliares////////////////////////
+
+    // Error en un formulario o acción: se registra y se vuelve atrás conservando lo escrito
+    private function errorAtras(Throwable $e, string $mensaje): RedirectResponse
     {
-        return Coste::query()
-            ->join('curso', 'curso.id', '=', 'coste.curso_id')
-            ->whereYear('curso.fecha_inicio', $anio)
-            ->when($empresaId, fn($q) => $q->where('coste.empresa_id', $empresaId))
-            ->groupBy('coste.empresa_id')
-            ->selectRaw('coste.empresa_id,
-                SUM(coste.directos + coste.indirectos + coste.organizacion + coste.salariales) AS importe_cursos,
-                COUNT(*) AS cursos')
-            ->get()
-            ->keyBy('empresa_id');
+        report($e);
+
+        return back()->withInput()->with('error', $mensaje);
     }
 
-    // Datos ya calculados de un crédito para la tabla y el formulario
-    private function fila(CreditoFormativo $c, Collection $imputado): object
+    // Error al cargar una página: 500 (redirigir atrás podría provocar un bucle)
+    private function errorVista(Throwable $e, string $mensaje): never
     {
-        $total      = (float) $c->importe_total;
-        $consumido  = (float) $c->importe_consumido;
-        $porcentaje = $total > 0 ? round(100 * $consumido / $total) : 0;
-        $enCursos   = (float) ($imputado[$c->empresa_id]->importe_cursos ?? 0);
+        report($e);
 
-        $estado = match (true) {
-            $total > 0 && $consumido >= $total => ['Agotado', 'rojo'],
-            $porcentaje >= 80                  => ['Casi agotado', 'ambar'],
-            $consumido <= 0                    => ['Sin usar', 'azul'],
-            default                            => ['En uso', 'verde'],
-        };
-
-        // Avisos cuando lo guardado no cuadra con los costes de los cursos
-        $aviso = match (true) {
-            $enCursos > $total + 0.005                => 'Los cursos (' . $this->euros($enCursos) . ') superan el crédito',
-            abs($enCursos - $consumido) > 0.005       => 'En cursos hay ' . $this->euros($enCursos) . ' imputados',
-            default                                   => null,
-        };
-
-        return (object) [
-            'credito'    => $c,
-            'empresa'    => $c->empresa,
-            'total'      => $total,
-            'consumido'  => $consumido,
-            'disponible' => max(0, $total - $consumido),
-            'porcentaje' => $porcentaje,
-            'enCursos'   => $enCursos,
-            'numCursos'  => (int) ($imputado[$c->empresa_id]->cursos ?? 0),
-            'estado'     => $estado,
-            'aviso'      => $aviso,
-        ];
-    }
-
-    // Empresas cliente activas para el desplegable (y la del crédito, aunque ya no lo sea)
-    private function opcionesEmpresas(?Empresa $incluir = null, ?int $anio = null): array
-    {
-        $anio ??= now()->year;
-
-        $empresas = Empresa::conRol(RolEmpresa::Cliente)
-            ->where('activo', true)
-            ->whereDoesntHave('creditosFormativos', fn($q) => $q->where('año', $anio))
-            ->orderBy('nombre')
-            ->get();
-
-        // Al editar, la empresa del crédito tiene ya crédito, así que se añade a mano
-        if ($incluir && ! $empresas->contains('id', $incluir->id)) {
-            $empresas->push($incluir);
-        }
-
-        return $empresas->mapWithKeys(fn($e) => [$e->id => $e->nombre . ' (' . $e->cif . ')'])->all();
-    }
-
-    private function euros(float $n): string
-    {
-        return number_format($n, 2, ',', '.') . ' €';
+        abort(500, $mensaje);
     }
 }

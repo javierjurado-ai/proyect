@@ -2,41 +2,37 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Curso;
-use App\Models\CursoAlumno;
 use App\Models\Persona;
 use App\Models\Rol;
+use App\Services\AlumnoGestionService;
+use App\Services\AlumnoService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Throwable;
 
 /**
- * Alumnos: personas apuntadas a algún curso (tabla curso_alumno).
+ * Vistas web de los alumnos (la lógica, en AlumnoGestionService).
  * Solo para administrador y coordinador.
  */
 class AlumnoController extends Controller
 {
+    public function __construct(private AlumnoService $alumnoService) {}
+
+    ///////////////////Listado y ficha////////////////////////
+
     // Listado con buscador y filtro por curso
     public function index(Request $request)
     {
         $this->soloAdministradorYCoordinador();
 
-        $buscar  = trim((string) $request->query('buscar', ''));
-        $cursoId = $request->integer('curso') ?: null;
-
-        $alumnos = Persona::query()
-            // Solo las personas que están en curso_alumno (del curso elegido, si hay filtro)
-            ->whereIn('id', CursoAlumno::select('persona_id')->when($cursoId, fn($q) => $q->where('curso_id', $cursoId)))
-            ->when($buscar !== '', fn($q) => $this->filtroBusqueda($q, $buscar))
-            ->withCount(['cursoAlumno as cursos_count'])
-            ->withCount(['cursoAlumno as diplomas_count' => fn($q) => $q->where('diploma', 'SI')])
-            ->with(['empresasComoAlumno:id,nombre'])
-            ->orderBy('primer_apellido')->orderBy('segundo_apellido')->orderBy('nombre')
-            ->paginate(15)
-            ->withQueryString();
-
-        $cursos = $this->cursosParaFiltro(CursoAlumno::class);
-
-        return view('alumno.index', compact('alumnos', 'cursos', 'buscar', 'cursoId'));
+        try {
+            return view('alumno.index', $this->alumnoService->datosIndex(
+                trim((string) $request->query('buscar', '')),
+                $request->integer('curso') ?: null
+            ));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar el listado de alumnos.');
+        }
     }
 
     // Ficha de un alumno: datos personales y sus cursos
@@ -44,11 +40,11 @@ class AlumnoController extends Controller
     {
         $this->soloAdministradorYCoordinador();
 
-        $inscripciones = CursoAlumno::where('persona_id', $persona->id)
-            ->with(['curso.formacion', 'curso.calendario', 'empresa'])
-            ->get()
-            ->sortByDesc(fn($i) => $i->curso?->fecha_inicio)
-            ->values();
+        try {
+            $inscripciones = $this->alumnoService->inscripciones($persona);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar la ficha del alumno.');
+        }
 
         // Si no está en ningún curso no es alumno
         abort_if($inscripciones->isEmpty(), 404);
@@ -56,7 +52,7 @@ class AlumnoController extends Controller
         return view('alumno.visualizar', compact('persona', 'inscripciones'));
     }
 
-    /* ---------------- Auxiliares ---------------- */
+    ///////////////////Auxiliares////////////////////////
 
     private function soloAdministradorYCoordinador(): void
     {
@@ -64,28 +60,11 @@ class AlumnoController extends Controller
         abort_unless(in_array($rol, ['ADMINISTRADOR', 'COORDINADOR'], true), 403, 'No tienes acceso a los datos de los alumnos.');
     }
 
-    // Nombre, apellidos, nombre completo, DNI, NIE o email
-    private function filtroBusqueda($q, string $buscar)
+    // Error al cargar una página: 500 (redirigir atrás podría provocar un bucle)
+    private function errorVista(Throwable $e, string $mensaje): never
     {
-        $like = '%' . $buscar . '%';
+        report($e);
 
-        return $q->where(fn($w) => $w
-            ->where('nombre', 'like', $like)
-            ->orWhere('primer_apellido', 'like', $like)
-            ->orWhere('segundo_apellido', 'like', $like)
-            ->orWhereRaw("CONCAT_WS(' ', nombre, primer_apellido, segundo_apellido) LIKE ?", [$like])
-            ->orWhere('DNI', 'like', $like)
-            ->orWhere('NIE', 'like', $like)
-            ->orWhere('email', 'like', $like));
-    }
-
-    // [id => "acción/grupo · formación"] de los cursos que tienen alumnos
-    private function cursosParaFiltro(string $tabla)
-    {
-        return Curso::with('formacion')
-            ->whereIn('id', $tabla::select('curso_id'))
-            ->orderByDesc('fecha_inicio')
-            ->get()
-            ->mapWithKeys(fn($c) => [$c->id => $c->codigo_accion . '/' . $c->codigo_grupo . ' · ' . ($c->formacion?->nombre ?? 'Sin formación')]);
+        abort(500, $mensaje);
     }
 }
