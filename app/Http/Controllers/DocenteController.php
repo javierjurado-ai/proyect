@@ -8,7 +8,7 @@ use App\Services\DocenteService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Vistas web de los docentes (la lógica, en DocenteService).
  * Solo para administrador y coordinador.

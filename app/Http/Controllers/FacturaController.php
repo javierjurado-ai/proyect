@@ -7,7 +7,7 @@ use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * API de facturas (JSON). La lógica, en FacturaService.
  *

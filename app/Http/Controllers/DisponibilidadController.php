@@ -6,7 +6,7 @@ use App\Http\Controllers\Concerns\DatosUsuario;
 use App\Services\DisponibilidadService;
 use Illuminate\Http\Request;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Calendario de material libre por día en un almacén (la lógica, en DisponibilidadService).
  * Las reservas salen de los pedidos pendientes.

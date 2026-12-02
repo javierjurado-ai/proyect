@@ -8,7 +8,7 @@ use App\Services\FacturaService;
 use DomainException;
 use Illuminate\Http\Request;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Pantallas de facturación (administrador y comercial). La lógica, en FacturacionService,
  * que usa FacturaService (el mismo que la API).

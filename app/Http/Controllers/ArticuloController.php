@@ -13,7 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Vistas web del catálogo de artículos.
  * (lo que hay en cada almacén va aparte, en AlmacenController; la lógica, en ArticuloGestionService)

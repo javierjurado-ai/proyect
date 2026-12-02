@@ -27,7 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 class CursoController extends Controller
 {
     public function __construct(private CursoService $cursoService) {}

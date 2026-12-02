@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Vistas web de los centros y sus contactos (la lógica, en CentroGestionService).
  */

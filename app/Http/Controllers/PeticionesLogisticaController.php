@@ -14,7 +14,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Logística: pedidos de material de los cursos y traspasos entre almacenes.
  * La lógica, en PeticionesLogisticaService. Servir y devolver responden en JSON o a la página

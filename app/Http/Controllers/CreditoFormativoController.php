@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use App\Services\CreditoFormativoService;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Vistas web de los créditos formativos (ADMINISTRADOR y COMERCIAL).
  * La lógica está en CreditoFormativoGestionService.

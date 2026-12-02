@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 class EmpresaController extends Controller
 {
     public function __construct(private EmpresaService $empresaService) {}

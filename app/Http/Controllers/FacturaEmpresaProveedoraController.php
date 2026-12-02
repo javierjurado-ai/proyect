@@ -8,7 +8,7 @@ use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Facturas RECIBIDAS de proveedores, formadoras o docentes autónomos (compras).
  * La lógica, en FacturaEmpresaProveedoraService. Sirve a la vez la web y la API (JSON):

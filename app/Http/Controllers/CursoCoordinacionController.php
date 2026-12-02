@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Trabajo del coordinador dentro de cada curso (la lógica, en CursoCoordinacionService):
  * comunicaciones FUNDAE, asistencia y hojas de firmas, cierre del grupo, cancelación,

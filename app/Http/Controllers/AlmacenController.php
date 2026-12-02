@@ -8,7 +8,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Vistas web de los almacenes.
  * (el catálogo de artículos va aparte, en ArticuloController; la lógica, en AlmacenGestionService)

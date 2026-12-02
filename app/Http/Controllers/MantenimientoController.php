@@ -13,7 +13,7 @@ use App\Models\MovimientoAlmacenLinea;
 use App\Services\MantenimientoService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-
+use Illuminate\Routing\Controller;
 // Mantenimiento de equipos con nº de serie e historial de cada unidad
 class MantenimientoController extends Controller
 {

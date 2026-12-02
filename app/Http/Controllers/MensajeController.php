@@ -8,7 +8,7 @@ use App\Services\MensajeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Chat de los tickets de logística de un curso (la lógica, en MensajeService).
  *

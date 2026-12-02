@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Presupuestos de formación bonificada para un cliente.
  *

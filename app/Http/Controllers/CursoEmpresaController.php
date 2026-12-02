@@ -9,7 +9,7 @@ use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Empresas de un curso (la lógica, en CursoEmpresaService): precio pactado con cada una
  * e informe a la RLT. Las empresas de los alumnos entran solas; aquí se añaden las demás.

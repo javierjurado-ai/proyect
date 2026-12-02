@@ -9,7 +9,7 @@ use App\Services\AlumnoService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Vistas web de los alumnos (la lógica, en AlumnoGestionService).
  * Solo para administrador y coordinador.

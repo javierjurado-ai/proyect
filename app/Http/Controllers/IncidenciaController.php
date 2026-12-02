@@ -7,7 +7,7 @@ use App\Models\Incidencia;
 use App\Services\IncidenciaService;
 use Illuminate\Http\Request;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Material dañado, incompleto o perdido en las devoluciones (la lógica, en IncidenciaService).
  *

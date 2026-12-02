@@ -16,7 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 class PersonaController extends Controller
 {
     public function __construct(private PersonaService $personaService) {}
@@ -201,8 +201,7 @@ class PersonaController extends Controller
             return redirect($this->urlVolver($request, route('persona.index')))
                 ->with('ok', $conUsuario ? 'Persona y usuario guardados correctamente.' : 'Persona guardada correctamente.');
         } catch (Throwable $e) {
-            report($e);
-            dd(get_class($e), $e->getMessage());
+            return $this->errorAtras($e, 'No se ha podido guardar la persona.');
         }
     }
 

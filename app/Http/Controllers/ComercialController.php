@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * CRM del comercial (la lógica, en ComercialCrmService): contactos de cada cliente,
  * llamadas y visitas con su próxima acción, contrato de encomienda, agenda y objetivo anual.

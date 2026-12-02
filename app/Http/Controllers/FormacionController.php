@@ -9,7 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Vistas web y API REST de las formaciones. La lógica está en FormacionService.
  */

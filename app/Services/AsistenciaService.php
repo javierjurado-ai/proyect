@@ -6,6 +6,7 @@ use App\Models\Curso;
 use App\Models\CursoAlumno;
 use App\Models\CursoAsistencia;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Asistencia de los alumnos. Para bonificar, cada participante tiene que haber hecho
@@ -107,7 +108,7 @@ class AsistenciaService
     // Cursos con sesiones pasadas sin pasar lista: [curso_id => nº de sesiones]
     public function sesionesSinLista(Collection $cursoIds): Collection
     {
-        return \DB::table('curso_calendario as c')
+        return DB::table('curso_calendario as c')
             ->whereIn('c.curso_id', $cursoIds)
             ->whereDate('c.fecha', '<=', today())
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('curso_asistencia as a')->whereColumn('a.curso_calendario_id', 'c.id'))

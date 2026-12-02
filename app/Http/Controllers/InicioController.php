@@ -7,7 +7,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Página de inicio: cada rol tiene su propio panel (views/<rol>/index.blade.php).
  * La lógica, en InicioService.
