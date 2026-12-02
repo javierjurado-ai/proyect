@@ -1,4 +1,4 @@
-<x-tabla.tabla vacio="Todavía no hay cursos guardados." :columnas="[['Acciones', 'center'],'Acción / Grupo', 'Formación', 'Estado', 'Modalidad', 'Empresa formadora', 'Inicio', 'Fin', 'Turno', 'Horario', 'Aula']">
+
 
 @php
     $puedeGestionar = in_array($rol, [

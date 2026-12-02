@@ -1,6 +1,10 @@
 @php
-    $total = method_exists($cursos, 'total') ? $cursos->total() : $cursos->count();
-    $hayFiltro = !empty($fInicio) || !empty($fFin) || !empty($formacionNombre) || !empty($empresaCliente) || !empty($modalidad) || !empty($codigoAccion) || !empty($codigoGrupo);
+    // Número de cursos distintos (el listado tiene una fila por curso y cliente)
+    $total = $totalCursos ?? (method_exists($cursos, 'total') ? $cursos->total() : $cursos->count());
+
+    $hayFiltro = !empty($fInicio) || !empty($fFin) || !empty($formacionNombre) || !empty($empresaFormadora)
+        || !empty($empresaCliente) || !empty($estadoCurso) || !empty($modalidad)
+        || !empty($codigoAccion) || !empty($codigoGrupo) || request('fundae') === 'pendientes';
 @endphp
 
 <x-interfaz.layout.app titulo="Cursos" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
@@ -14,26 +18,25 @@
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
-    {{-- Formulario con 7 filtros independientes --}}
-    {{-- Formulario compacto en una sola fila --}}
+    {{-- Formulario de filtros independientes (se reenvía solo, sin recargar la página) --}}
     <form id="filtros-cursos" method="GET" action="{{ route('curso.crearTablaCurso') }}"
-      class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
-        
-        {{-- 1. Fecha Inicio --}}
+          class="mb-6 flex flex-wrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
+
+        {{-- 1. Fecha inicio --}}
         <div class="w-36 shrink-0">
             <label for="fecha_inicio" class="mb-1 block text-xs font-medium text-slate-700">Fecha inicio</label>
             <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ $fInicio ?? '' }}"
                    class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
 
-        {{-- 2. Fecha Fin --}}
+        {{-- 2. Fecha fin --}}
         <div class="w-36 shrink-0">
             <label for="fecha_fin" class="mb-1 block text-xs font-medium text-slate-700">Fecha fin</label>
             <input id="fecha_fin" name="fecha_fin" type="date" value="{{ $fFin ?? '' }}"
                    class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
 
-        {{-- 3. Nombre Formación --}}
+        {{-- 3. Nombre formación --}}
         <div class="min-w-44 flex-1">
             <x-formulario.buscador-desplegable
                 name="formacion_nombre"
@@ -45,19 +48,43 @@
             />
         </div>
 
-        {{-- 4. Empresa Cliente --}}
+        {{-- 4. Empresa formadora --}}
+        <div class="min-w-40 flex-1">
+            <x-formulario.buscador-desplegable
+                name="empresa_formadora"
+                label="Empresa Formadora"
+                placeholder="Escribe o selecciona..."
+                texto-todos="-- Todas las empresas --"
+                :options="$empresasFiltro ?? []"
+                :value="$empresaFormadora ?? ''"
+            />
+        </div>
+
+        {{-- 5. Empresa cliente --}}
         <div class="min-w-40 flex-1">
             <x-formulario.buscador-desplegable
                 name="empresa_cliente"
                 label="Empresa Cliente"
                 placeholder="Escribe o selecciona..."
                 texto-todos="-- Todas las empresas --"
-                :options="$empresasFiltro ?? []"
+                :options="$clientesFiltro ?? []"
                 :value="$empresaCliente ?? ''"
             />
         </div>
 
-        {{-- 5. Modalidad --}}
+        {{-- 6. Estado del curso --}}
+        <div class="w-36 shrink-0">
+            <label for="estado_curso" class="mb-1 block text-xs font-medium text-slate-700">Estado del curso</label>
+            <select id="estado_curso" name="estado_curso"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                <option value="">Todos</option>
+                @foreach ($estadosFiltro ?? [] as $val => $text)
+                    <option value="{{ $val }}" @selected(($estadoCurso ?? '') == $val)>{{ $text }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        {{-- 7. Modalidad --}}
         <div class="w-36 shrink-0">
             <label for="modalidad" class="mb-1 block text-xs font-medium text-slate-700">Modalidad</label>
             <select id="modalidad" name="modalidad"
@@ -69,19 +96,24 @@
             </select>
         </div>
 
-        {{-- 6. Código Acción --}}
+        {{-- 8. Código acción --}}
         <div class="w-28 shrink-0">
             <label for="codigo_accion" class="mb-1 block text-xs font-medium text-slate-700">Cód. Acción</label>
             <input id="codigo_accion" name="codigo_accion" type="search" value="{{ $codigoAccion ?? '' }}" placeholder="Código..."
                    class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
 
-        {{-- 7. Código Grupo --}}
+        {{-- 9. Código grupo --}}
         <div class="w-28 shrink-0">
             <label for="codigo_grupo" class="mb-1 block text-xs font-medium text-slate-700">Cód. Grupo</label>
             <input id="codigo_grupo" name="codigo_grupo" type="search" value="{{ $codigoGrupo ?? '' }}" placeholder="Grupo..."
                    class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
+
+        {{-- Se conserva el filtro FUNDAE si venía en la URL --}}
+        @if (request('fundae') === 'pendientes')
+            <input type="hidden" name="fundae" value="pendientes">
+        @endif
 
         {{-- Botones de acción --}}
         <div class="flex shrink-0 items-center gap-2">
