@@ -13,7 +13,6 @@ use App\Models\Empresa;
 use App\Models\Enums\Categoria;
 use App\Models\Enums\CategoriaProfesional;
 use App\Models\Enums\EstadoAula;
-use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\EstadoLogistica;
 use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\LOPD;
@@ -76,6 +75,35 @@ class CursoController extends Controller
 
         // Una fila por combinación de curso y empresa cliente.
         // Así, varios alumnos de la misma empresa cuentan como una sola pareja.
+        if ($rol == TipoRol::Coordinador->value) {
+            $cursos = Curso::query()
+                ->with(['formacion', 'empresa'])
+                ->whereIn('id', CursoContacto::where('persona_id', $personaId)->select('curso_id'))
+                 ->when($fInicio, fn ($q) => $q->whereDate('fecha_fin', '>=', $fInicio))
+            ->when($fFin,    fn ($q) => $q->whereDate('fecha_inicio', '<=', $fFin))
+            ->when($formacionNombre !== '', fn($q) => $q->whereHas('formacion', fn($sub) => $sub->where('nombre', 'like', "%{$formacionNombre}%")))
+            ->when($empresaCliente !== '', fn($q) => $q->whereHas('empresa', fn($sub) => $sub->where('nombre', 'like', "%{$empresaCliente}%")))
+            ->when($modalidad !== '', fn($q) => $q->where('modalidad', $modalidad))
+            ->when($codigoAccion !== '', fn($q) => $q->where('codigo_accion', 'like', "%{$codigoAccion}%"))
+            ->when($codigoGrupo !== '', fn($q) => $q->where('codigo_grupo', 'like', "%{$codigoGrupo}%"))
+            ->when($request->query('fundae') === 'pendientes', fn ($q) => $q->whereHas('comunicacionesFundae', fn ($c) => $c->whereNull('fecha_envio')))
+            ->with(['comunicacionesFundae' => fn ($c) => $c->whereNull('fecha_envio')])
+            ->orderBy('fecha_inicio', 'asc')
+            ->paginate(15)
+            ->withQueryString();
+        } else {
+            $cursos = Curso::query()
+            ->with(['formacion', 'empresa'])
+            ->when($fInicio, fn ($q) => $q->whereDate('fecha_fin', '>=', $fInicio))
+            ->when($fFin,    fn ($q) => $q->whereDate('fecha_inicio', '<=', $fFin))
+            ->when($formacionNombre !== '', fn($q) => $q->whereHas('formacion', fn($sub) => $sub->where('nombre', 'like', "%{$formacionNombre}%")))
+            ->when($empresaCliente !== '', fn($q) => $q->whereHas('empresa', fn($sub) => $sub->where('nombre', 'like', "%{$empresaCliente}%")))
+            ->when($modalidad !== '', fn($q) => $q->where('modalidad', $modalidad))
+            ->when($codigoAccion !== '', fn($q) => $q->where('codigo_accion', 'like', "%{$codigoAccion}%"))
+            ->when($codigoGrupo !== '', fn($q) => $q->where('codigo_grupo', 'like', "%{$codigoGrupo}%"))
+            ->when($request->query('fundae') === 'pendientes', fn ($q) => $q->whereHas('comunicacionesFundae', fn ($c) => $c->whereNull('fecha_envio')))
+            ->with(['comunicacionesFundae' => fn ($c) => $c->whereNull('fecha_envio')])
+            ->orderBy('fecha_inicio', 'asc')
         $parejas = DB::table('curso_alumno')
             ->select('curso_id', 'empresa_id')
             ->whereNotNull('empresa_id')
@@ -124,8 +152,10 @@ class CursoController extends Controller
             ->orderBy('curso.fecha_inicio', 'asc')
             ->orderBy('curso.id')
             ->orderBy('ec.nombre')
+             parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
             ->paginate(15)
             ->withQueryString();
+        }
 
         // Opciones para los filtros.
         $empresasFiltro = Empresa::whereHas('cursos')
@@ -160,23 +190,17 @@ class CursoController extends Controller
 
         return view('curso.index', compact(
             'cursos',
-            'totalCursos',
             'rol',
             'nombre',
-            'puedeGestionar',
             'fInicio',
             'fFin',
             'formacionNombre',
-            'empresaFormadora',
             'empresaCliente',
-            'estadoCurso',
             'modalidad',
             'codigoAccion',
             'codigoGrupo',
             'formacionesFiltro',
             'empresasFiltro',
-            'clientesFiltro',
-            'estadosFiltro',
             'modalidadesFiltro',
             'accionesFiltro',
             'gruposFiltro'

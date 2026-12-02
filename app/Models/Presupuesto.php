@@ -24,11 +24,14 @@ class Presupuesto extends Model
         'importe_bonificado',
         'fecha_bonificado',
         'estado_presupuesto',
+<<<<<<< HEAD
         'fecha_envio',
         'fecha_respuesta',
         'motivo_rechazo',
         'observaciones',
+=======
         'empresa_id'
+>>>>>>> parent of d717457 (Merge pull request #124 from javierjurado-ai/arreglando-cosas-varias)
     ];
 
     protected $casts = [
