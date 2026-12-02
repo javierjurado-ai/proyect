@@ -6,39 +6,39 @@ use App\Http\Controllers\Concerns\DatosUsuario;
 use App\Models\Incidencia;
 use App\Services\IncidenciaService;
 use Illuminate\Http\Request;
+use Throwable;
 
-// Material dañado, incompleto o perdido en las devoluciones
+/**
+ * Material dañado, incompleto o perdido en las devoluciones (la lógica, en IncidenciaService).
+ *
+ * Los abort() (findOrFail) van fuera del try para que sigan siendo 404.
+ */
 class IncidenciaController extends Controller
 {
     use DatosUsuario;
 
+    private const FILTROS = ['reparacion', 'cargos', 'todas'];
+
     public function __construct(private IncidenciaService $incidenciaService) {}
+
+    ///////////////////Listado////////////////////////
 
     // ?filtro=reparacion|cargos|todas
     public function index(Request $request)
     {
-        [$rol, $nombre] = $this->rolYNombre();
-        $filtro = in_array($request->query('filtro'), ['reparacion', 'cargos', 'todas'], true) ? $request->query('filtro') : 'reparacion';
+        $filtro = in_array($request->query('filtro'), self::FILTROS, true) ? $request->query('filtro') : 'reparacion';
 
-        $base = fn () => Incidencia::query();
-        $sinFacturar = fn ($q) => $q->where('importe_cargo', '>', 0)->whereDoesntHave('lineasFactura');
+        try {
+            [$rol, $nombre] = $this->rolYNombre();
+            $datos = $this->incidenciaService->datosIndex($filtro);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar el listado de incidencias.');
+        }
 
-        $incidencias = $base()
-            ->with(['articulo', 'unidad', 'empresa', 'persona', 'peticionLogistica.curso.formacion', 'lineasFactura.factura.serie'])
-            ->when($filtro === 'reparacion', fn ($q) => $q->whereNull('resuelta_at'))
-            ->when($filtro === 'cargos', $sinFacturar)
-            ->orderByDesc('fecha')
-            ->limit(200)
-            ->get();
-
-        $pestanas = [
-            'reparacion' => ['En reparación', $base()->whereNull('resuelta_at')->count()],
-            'cargos'     => ['Cargos sin facturar', $sinFacturar($base())->count()],
-            'todas'      => ['Todas', $base()->count()],
-        ];
-
-        return view('incidencias.index', compact('rol', 'nombre', 'incidencias', 'filtro', 'pestanas'));
+        return view('incidencias.index', compact('rol', 'nombre') + $datos);
     }
+
+    ///////////////////Acciones////////////////////////
 
     // La unidad en reparación vuelve a estar disponible
     public function resolver($id)
@@ -49,8 +49,30 @@ class IncidenciaController extends Controller
             return back()->withErrors(['incidencia' => 'Esta incidencia ya estaba resuelta.']);
         }
 
-        $this->incidenciaService->resolver($incidencia);
+        try {
+            $this->incidenciaService->resolver($incidencia);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, 'No se ha podido resolver la incidencia.');
+        }
 
         return back()->with('exito', 'Unidad reparada: vuelve a estar disponible.');
+    }
+
+    ///////////////////Auxiliares////////////////////////
+
+    // Error en una acción: se registra y se vuelve atrás con el mensaje
+    private function errorAccion(Throwable $e, string $mensaje)
+    {
+        report($e);
+
+        return back()->withErrors(['incidencia' => $mensaje]);
+    }
+
+    // Error al cargar una página: 500 (redirigir atrás podría provocar un bucle)
+    private function errorVista(Throwable $e, string $mensaje): never
+    {
+        report($e);
+
+        abort(500, $mensaje);
     }
 }
