@@ -13,6 +13,7 @@ use App\Services\AlquilerService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Pantallas de facturación (administrador y comercial).
@@ -257,6 +258,6 @@ class FacturacionController extends Controller
 
     private function anioSql(): string
     {
-        return \DB::connection()->getDriverName() === 'sqlite' ? "CAST(strftime('%Y', fecha_emision) AS INTEGER)" : 'YEAR(fecha_emision)';
+        return DB::connection()->getDriverName() === 'sqlite' ? "CAST(strftime('%Y', fecha_emision) AS INTEGER)" : 'YEAR(fecha_emision)';
     }
 }
