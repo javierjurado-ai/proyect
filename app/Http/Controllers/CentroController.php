@@ -3,58 +3,93 @@
 namespace App\Http\Controllers;
 
 use App\Models\Centro;
-use App\Models\Empresa;
+use App\Models\Enums\Contacto;
 use App\Models\Enums\TipoCentro;
-use Illuminate\Database\QueryException;
-use Illuminate\Http\Request;
 use App\Models\Persona;
-use App\Models\Enums\TipoRol;
 use App\Models\Rol;
+use App\Services\CentroGestionService;
+use App\Services\CentroService;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
-use App\Models\Enums\Contacto;
-use App\Models\CentroContactos;
+use Throwable;
 
+/**
+ * Vistas web de los centros y sus contactos (la lógica, en CentroGestionService).
+ */
 class CentroController extends Controller
 {
-    /* =========================================================
-     *  FORMULARIO Y TABLA (web)
-     * ========================================================= */
+    public function __construct(private CentroService $centroService) {}
+
+    ///////////////////Listado y ficha////////////////////////
 
     // Muestra el listado de centros (vista centro/index.blade.php)
     public function index(Request $request)
     {
-        $personaId = Auth::user()->persona_id;
+        try {
+            ['rol' => $rol, 'nombre' => $nombre] = $this->datosUsuario();
 
-        $rol     = Rol::principal($personaId);
-        $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
+            // Sin rol o sin persona asociada: se cierra la sesión
+            if (! $rol || $nombre === '') {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
 
-        if (! $rol || ! $persona) {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
+                return redirect()
+                    ->route('login')
+                    ->withErrors(['usuario' => 'No tienes acceso a la página.']);
+            }
 
-            return redirect()
-                ->route('login')
-                ->withErrors(['usuario' => 'No tienes acceso a la página.']);
+            $centros = $this->centroService->listado();
+
+            return view('centro.index', compact('centros', 'rol', 'nombre'));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se han podido cargar los centros.');
         }
-
-        $nombre = collect([$persona->nombre, $persona->primer_apellido, $persona->segundo_apellido])
-            ->filter()
-            ->implode(' ');
-
-        $centros = Centro::with('empresa')->orderBy('nombre')->paginate(15);
-
-        return view('centro.index', compact('centros', 'rol', 'nombre'));
     }
+
+    // Muestra la vista con pestañas (Información y Aulas) de un centro
+    public function visualizarCentro(Centro $centro)
+    {
+        try {
+            return view('centro.visualizar', array_merge(
+                $this->centroService->datosFicha($centro),
+                $this->datosUsuario()
+            ));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar la ficha del centro.');
+        }
+    }
+
+    // Devuelve la sub-tabla de aulas asociadas a este centro (para la pestaña "Aulas")
+    public function crearTablaPorAula($id)
+    {
+        $centro = Centro::findOrFail($id);
+
+        try {
+            return view('centro.aulas-tabla', $this->centroService->datosAulas($centro));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se han podido cargar las aulas del centro.');
+        }
+    }
+
+    ///////////////////Formulario de centro////////////////////////
 
     // Muestra el formulario de alta
     public function crearFormulario()
     {
-        return view('centro.formulario', array_merge(
-            $this->desplegables(),
-            $this->datosUsuario()
-        ));
+        try {
+            $usuario = $this->datosUsuario();
+
+            return view('centro.formulario', array_merge(
+                $this->centroService->desplegables($usuario['rol']),
+                $usuario
+            ));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del centro.');
+        }
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
@@ -62,14 +97,15 @@ class CentroController extends Controller
     {
         $datos = $request->validate($this->reglas(), $this->mensajes());
 
-        // numero_total_aula es NOT NULL en la BD y el formulario no lo envía
-        $datos['numero_total_aula'] ??= 0;
+        try {
+            $this->centroService->crear($datos);
 
-        Centro::create($datos);
-
-        return redirect()
-            ->route('centro.index')
-            ->with('ok', 'Centro guardado correctamente.');
+            return redirect()
+                ->route('centro.index')
+                ->with('ok', 'Centro guardado correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido guardar el centro.');
+        }
     }
 
     // Muestra el formulario de edición con los datos del centro
@@ -77,26 +113,34 @@ class CentroController extends Controller
     {
         $centro = Centro::findOrFail($id);
 
-        return view('centro.formulario', array_merge(
-            compact('centro'),
-            $this->desplegables(),
-            $this->datosUsuario()
-        ));
+        try {
+            $usuario = $this->datosUsuario();
+
+            return view('centro.formulario', array_merge(
+                compact('centro'),
+                $this->centroService->desplegables($usuario['rol']),
+                $usuario
+            ));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del centro.');
+        }
     }
 
     // Actualiza el centro desde el formulario web
     public function actualizarCentroWeb(Request $request, $id)
     {
         $centro = Centro::findOrFail($id);
-
         $datos = $request->validate($this->reglas(), $this->mensajes());
-        $datos['numero_total_aula'] ??= $centro->numero_total_aula ?? 0;
 
-        $centro->update($datos);
+        try {
+            $this->centroService->actualizar($centro, $datos);
 
-        return redirect()
-            ->route('centro.index')
-            ->with('ok', 'Centro actualizado correctamente.');
+            return redirect()
+                ->route('centro.index')
+                ->with('ok', 'Centro actualizado correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido actualizar el centro.');
+        }
     }
 
     // Elimina el centro desde la tabla web
@@ -105,55 +149,36 @@ class CentroController extends Controller
         $centro = Centro::findOrFail($id);
 
         try {
-            $centro->delete();
+            $this->centroService->eliminar($centro);
+
             return redirect()
                 ->route('centro.index')
                 ->with('ok', 'Centro eliminado correctamente.');
         } catch (QueryException $e) {
+            report($e);
+
             return redirect()
                 ->route('centro.index')
                 ->with('error', 'No se puede eliminar: el centro tiene cursos o contactos asociados.');
+        } catch (Throwable $e) {
+            report($e);
+
+            return redirect()
+                ->route('centro.index')
+                ->with('error', 'No se ha podido eliminar el centro.');
         }
     }
 
-    /* =========================================================
-     *  VISTA DETALLADA DE CENTRO (web)
-     * ========================================================= */
-
-    // Muestra la vista con pestañas (Información y Aulas) de un centro
-    public function visualizarCentro(Request $request, Centro $centro)
-    {
-        $centro->load(['empresa', 'contactos']);
-        
-        $datosUsuario = $this->datosUsuario();
-        $rol = $datosUsuario['rol'];
-        $nombre = $datosUsuario['nombre'];
-
-        return view('centro.visualizar', compact('centro', 'rol', 'nombre'));
-    }
-
-    // Devuelve la sub-tabla de aulas asociadas a este centro (para la pestaña "Aulas")
-    public function crearTablaPorAula($id)
-    {
-        $centro = Centro::with('aulas.curso.formacion')->findOrFail($id);
-        $aulas = $centro->aulas;
-
-        return view('centro.aulas-tabla', compact('aulas', 'centro'));
-    }
-
-    /* =========================================================
-     *  FORMULARIO DE CONTACTOS DE CENTRO (web)
-     * ========================================================= */
+    ///////////////////Contactos de centro////////////////////////
 
     // Muestra el formulario de alta de contacto de centro
     public function crearContactoFormulario()
     {
-        $centros = Centro::orderBy('nombre')->pluck('nombre', 'id');
-
-        $tiposContacto = collect(Contacto::cases())
-            ->mapWithKeys(fn($c) => [$c->value => ucfirst(strtolower($c->value))]);
-
-        return view('centro_contactos.formulario', compact('centros', 'tiposContacto'));
+        try {
+            return view('centro_contactos.formulario', $this->centroService->desplegablesContacto());
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario de contacto.');
+        }
     }
 
     // Guarda el contacto enviado desde el formulario y vuelve con mensaje
@@ -161,81 +186,18 @@ class CentroController extends Controller
     {
         $datos = $request->validate($this->reglasContacto(), $this->mensajes());
 
-        CentroContactos::create($datos);
-
-        return redirect()
-            ->route('centro_contactos.create')
-            ->with('success', 'Contacto del centro guardado correctamente.');
-    }
-
-    /* =========================================================
-     *  API (JSON)
-     * ========================================================= */
-
-    // Listar todos los centros
-    public function listarCentro()
-    {
-        return response()->json(Centro::all());
-    }
-
-    // Mostrar un centro por id
-    public function obtenerCentroPorID($id)
-    {
-        $centro = Centro::findOrFail($id);
-
-        return response()->json($centro);
-    }
-
-    // Crear un centro
-    public function agregarCentro(Request $request)
-    {
-        $datos = $request->validate($this->reglas(), $this->mensajes());
-        $datos['numero_total_aula'] ??= 0;
-        $centro = Centro::create($datos);
-
-        return response()->json($centro, 201);
-    }
-
-    // Actualizar un centro
-    public function actualizarCentro(Request $request, $id)
-    {
-        $centro = Centro::find($id);
-
-        if (! $centro) {
-            return response()->json(['mensaje' => 'Centro no encontrado'], 404);
-        }
-
-        $datos = $request->validate($this->reglas(), $this->mensajes());
-        $datos['numero_total_aula'] ??= $centro->numero_total_aula ?? 0;
-
-        $centro->update($datos);
-
-        return response()->json($centro);
-    }
-
-    // Eliminar un centro
-    public function eliminarCentro($id)
-    {
-        $centro = Centro::find($id);
-
-        if (! $centro) {
-            return response()->json(['mensaje' => 'Centro no encontrado'], 404);
-        }
-
         try {
-            $centro->delete();
-            return response()->json(['mensaje' => 'Centro eliminado']);
-        } catch (QueryException $e) {
-            return response()->json([
-                'mensaje' => 'No se puede eliminar: el centro tiene cursos asociados',
-            ], 409);
+            $this->centroService->crearContacto($datos);
+
+            return redirect()
+                ->route('centro_contactos.create')
+                ->with('success', 'Contacto del centro guardado correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido guardar el contacto del centro.');
         }
     }
 
-
-    /* =========================================================
-     *  AUXILIARES (compartidos por formulario y API)
-     * ========================================================= */
+    ///////////////////Validación////////////////////////
 
     private function reglas(): array
     {
@@ -283,17 +245,7 @@ class CentroController extends Controller
         ];
     }
 
-    // [id => nombre] de empresas y [valor => texto] de tipos de centro
-    private function desplegables(): array
-    {
-        // Solo las empresas que ve su rol (coordinador: formadoras y clientes; administrador: todas)
-        $empresas = Empresa::visiblesPara(Rol::principal(Auth::user()->persona_id))->orderBy('nombre')->pluck('nombre', 'id');
-
-        $tiposCentro = collect(TipoCentro::cases())
-            ->mapWithKeys(fn ($t) => [$t->value => ucfirst(strtolower($t->value))]);
-
-        return compact('empresas', 'tiposCentro');
-    }
+    ///////////////////Auxiliares////////////////////////
 
     // Rol y nombre del usuario conectado (menú y barra superior)
     private function datosUsuario(): array
@@ -308,5 +260,21 @@ class CentroController extends Controller
             ->implode(' ');
 
         return compact('rol', 'nombre');
+    }
+
+    // Error en un formulario o acción: se registra y se vuelve atrás conservando lo escrito
+    private function errorAtras(Throwable $e, string $mensaje): RedirectResponse
+    {
+        report($e);
+
+        return back()->withInput()->with('error', $mensaje);
+    }
+
+    // Error al cargar una página: 500 (redirigir atrás podría provocar un bucle)
+    private function errorVista(Throwable $e, string $mensaje): never
+    {
+        report($e);
+
+        abort(500, $mensaje);
     }
 }
