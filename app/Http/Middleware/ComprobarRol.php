@@ -17,7 +17,7 @@ class ComprobarRol
 {
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        $personaId = $request->user()?->persona_id;
+        $personaId = $request->user()?->persona_id; 
 
         $tieneRol = $personaId && Rol::dePersona($personaId)
             ->intersect(array_map('strtoupper', $roles))
