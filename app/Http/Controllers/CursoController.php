@@ -986,23 +986,6 @@ class CursoController extends Controller
         }
     }
 
-    ///////////////////API////////////////////////
-    public function listarCurso()
-    {
-        return response()->json(Curso::all(), 200);
-    }
-
-    public function obtenerCursoPorID($id)
-    {
-        $curso = Curso::find($id);
-
-        if (! $curso) {
-            return response()->json(['mensaje' => 'Curso no encontrado'], 404);
-        }
-
-        return response()->json($curso, 200);
-    }
-
     // Guardar un nuevo curso (formulario web)
     public function agregarCurso(Request $request)
     {
@@ -1053,25 +1036,6 @@ class CursoController extends Controller
             ->with('ok', 'Curso guardado correctamente.'
                 . ($anadidos ? " Se han creado {$anadidos} días en su calendario." : ''));
     }
-
-    // Actualizar un curso (API)
-    public function actualizarCurso($id, Request $request)
-    {
-        $curso = Curso::findOrFail($id);
-
-        $datos = $request->validate($this->reglas($request, $curso->id), $this->mensajes());
-
-        DB::transaction(function () use ($curso, $datos) {
-            $antes = $curso->only(CalendarioCursoService::CAMPOS);
-            $antesFundae = $curso->only(\App\Services\ComunicacionFundaeService::CAMPOS);
-            $curso->update($datos);
-            app(\App\Services\ComunicacionFundaeService::class)->alCambiarCurso($curso, $antesFundae);
-            app(CalendarioCursoService::class)->ajustar($curso, $antes);
-        });
-
-        return response()->json($curso->fresh(), 200);
-    }
-
     // Actualiza el curso enviado desde el formulario web
     public function actualizarCursoWeb(Request $request, $id)
     {

@@ -15,41 +15,6 @@ class MovimientoAlmacenController extends Controller
     public function __construct(private AlmacenService $almacenService)
     {
     }
-
-    // Listar movimientos (?tipo=, ?almacen_id=, ?articulo_id=, ?curso_id=, ?desde=, ?hasta=)
-    public function listarMovimientos(Request $request)
-    {
-        $movimientos = MovimientoAlmacen::with(['almacenOrigen', 'almacenDestino', 'persona', 'lineas.articulo'])
-            ->when($request->filled('tipo'), fn ($q) => $q->where('tipo', $request->tipo))
-            ->when($request->filled('almacen_id'), fn ($q) => $q->where(fn ($q) => $q
-                ->where('almacen_origen_id', $request->almacen_id)
-                ->orWhere('almacen_destino_id', $request->almacen_id)))
-            ->when($request->filled('articulo_id'), fn ($q) => $q->whereHas('lineas', fn ($l) => $l->where('articulo_id', $request->articulo_id)))
-            ->when($request->filled('curso_id'), fn ($q) => $q->where('curso_id', $request->curso_id))
-            ->when($request->filled('desde'), fn ($q) => $q->whereDate('fecha', '>=', $request->desde))
-            ->when($request->filled('hasta'), fn ($q) => $q->whereDate('fecha', '<=', $request->hasta))
-            ->orderByDesc('fecha')
-            ->orderByDesc('id')
-            ->get();
-
-        return response()->json($movimientos);
-    }
-
-    // Obtener un movimiento con sus líneas
-    public function obtenerMovimientoPorID($id)
-    {
-        $movimiento = MovimientoAlmacen::with([
-            'almacenOrigen', 'almacenDestino', 'curso', 'peticionLogistica',
-            'proveedor', 'facturaProveedora', 'persona', 'lineas.articulo', 'lineas.unidad',
-        ])->find($id);
-
-        if (! $movimiento) {
-            return response()->json(['mensaje' => 'Movimiento no encontrado'], 404);
-        }
-
-        return response()->json($movimiento);
-    }
-
     // Registrar una entrada de compra, traspaso, ajuste o baja.
     // Lineas: [{articulo_id, cantidad, coste_unitario?, articulo_serie_id? | numero_serie?}]
     public function registrarMovimiento(Request $request)

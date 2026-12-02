@@ -116,17 +116,6 @@ class CentroController extends Controller
         }
     }
 
-    // Asigna el rol COORDINADOR a una persona (ruta POST /rol/{id})
-    public function agregarRolCoordinador($id)
-    {
-        $persona = Persona::findOrFail($id);
-
-        // Se añade a los roles que ya tenga (tabla rol_persona); no se repite si ya lo era
-        $persona->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Coordinador)]);
-
-        return response()->json($persona->roles()->get(), 201);
-    }
-
     /* =========================================================
      *  VISTA DETALLADA DE CENTRO (web)
      * ========================================================= */
@@ -243,58 +232,6 @@ class CentroController extends Controller
         }
     }
 
-    /* =========================================================
-     *  API DE CONTACTOS DE CENTRO (JSON)
-     * ========================================================= */
-
-    public function listarContactos()
-    {
-        return response()->json(CentroContactos::with('centro')->get());
-    }
-
-    public function obtenerContactoPorID($id)
-    {
-        $contacto = CentroContactos::findOrFail($id);
-
-        return response()->json($contacto);
-    }
-
-    public function agregarContacto(Request $request)
-    {
-        $datos = $request->validate($this->reglasContacto(), $this->mensajes());
-
-        $contacto = CentroContactos::create($datos);
-
-        return response()->json($contacto, 201);
-    }
-
-    public function actualizarContacto(Request $request, $id)
-    {
-        $contacto = CentroContactos::find($id);
-
-        if (! $contacto) {
-            return response()->json(['mensaje' => 'Contacto no encontrado'], 404);
-        }
-
-        $datos = $request->validate($this->reglasContacto(), $this->mensajes());
-
-        $contacto->update($datos);
-
-        return response()->json($contacto);
-    }
-
-    public function eliminarContacto($id)
-    {
-        $contacto = CentroContactos::find($id);
-
-        if (! $contacto) {
-            return response()->json(['mensaje' => 'Contacto no encontrado'], 404);
-        }
-
-        $contacto->delete();
-
-        return response()->json(['mensaje' => 'Contacto eliminado']);
-    }
 
     /* =========================================================
      *  AUXILIARES (compartidos por formulario y API)
