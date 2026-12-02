@@ -109,16 +109,18 @@ class AlbaranController extends Controller
         return back()->with('exito', 'Albarán ' . $movimiento->numero_albaran . ' firmado guardado.');
     }
 
-    // Ver la copia firmada
-    public function verFirmado($id)
-    {
-        $movimiento = MovimientoAlmacen::findOrFail($id);
+   public function verFirmado($id)
+{
+    $movimiento = MovimientoAlmacen::findOrFail($id);
 
-        abort_unless($movimiento->documento_firmado && Storage::disk(self::DISCO)->exists($movimiento->documento_firmado), 404);
+    /** @var \Illuminate\Filesystem\FilesystemAdapter $disco */
+    $disco = Storage::disk(self::DISCO);
 
-        return Storage::disk(self::DISCO)->response(
-            $movimiento->documento_firmado,
-            $movimiento->numero_albaran . '-firmado.' . pathinfo($movimiento->documento_firmado, PATHINFO_EXTENSION)
-        );
-    }
+    abort_unless($movimiento->documento_firmado && $disco->exists($movimiento->documento_firmado), 404);
+
+    return $disco->response(
+        $movimiento->documento_firmado,
+        $movimiento->numero_albaran . '-firmado.' . pathinfo($movimiento->documento_firmado, PATHINFO_EXTENSION)
+    );
+}
 }

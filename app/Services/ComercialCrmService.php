@@ -121,7 +121,13 @@ class ComercialCrmService
     {
         $ext = pathinfo($empresa->encomienda_documento, PATHINFO_EXTENSION);
 
-        return Storage::disk(self::DISCO)->download($empresa->encomienda_documento, 'encomienda-' . str($empresa->nombre)->slug() . '.' . $ext);
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $disco */
+        $disco = Storage::disk(self::DISCO);
+
+        return $disco->download(
+            $empresa->encomienda_documento,
+            'encomienda-' . str($empresa->nombre)->slug() . '.' . $ext
+        );
     }
 
     /* ------------------------------------------------------------------ */
@@ -134,23 +140,23 @@ class ComercialCrmService
     {
         $pendientes = AccionComercial::with(['empresa:id,nombre,telefono', 'contacto', 'persona:id,nombre,primer_apellido'])
             ->whereNotNull('proxima_fecha')->whereNull('proxima_hecha_at')
-            ->when(! $todos, fn ($q) => $q->where(fn ($w) => $w->where('persona_id', $personaId)
+            ->when(! $todos, fn($q) => $q->where(fn($w) => $w->where('persona_id', $personaId)
                 ->orWhereIn('empresa_id', Empresa::where('comercial_id', $personaId)->select('id'))))
             ->whereDate('proxima_fecha', '<=', today()->addDays(30))
             ->orderBy('proxima_fecha')->get();
 
         $grupos = [
-            'Atrasadas'    => $pendientes->filter(fn ($a) => $a->proxima_fecha->lt(today())),
-            'Hoy'          => $pendientes->filter(fn ($a) => $a->proxima_fecha->isToday()),
-            'Esta semana'  => $pendientes->filter(fn ($a) => $a->proxima_fecha->gt(today()) && $a->proxima_fecha->lte(today()->addDays(7))),
-            'Más adelante' => $pendientes->filter(fn ($a) => $a->proxima_fecha->gt(today()->addDays(7))),
+            'Atrasadas'    => $pendientes->filter(fn($a) => $a->proxima_fecha->lt(today())),
+            'Hoy'          => $pendientes->filter(fn($a) => $a->proxima_fecha->isToday()),
+            'Esta semana'  => $pendientes->filter(fn($a) => $a->proxima_fecha->gt(today()) && $a->proxima_fecha->lte(today()->addDays(7))),
+            'Más adelante' => $pendientes->filter(fn($a) => $a->proxima_fecha->gt(today()->addDays(7))),
         ];
 
         // Clientes sin ningún contacto en 90 días
         $olvidados = Empresa::visiblesPara($rol)->conRol(RolEmpresa::Cliente)->where('activo', true)
-            ->when(! $todos, fn ($q) => $q->where('comercial_id', $personaId))
-            ->where(fn ($q) => $q->whereNull('estado_comercial')->orWhere('estado_comercial', '!=', 'PERDIDO'))
-            ->whereDoesntHave('accionesComerciales', fn ($q) => $q->where('fecha', '>=', now()->subDays(90)))
+            ->when(! $todos, fn($q) => $q->where('comercial_id', $personaId))
+            ->where(fn($q) => $q->whereNull('estado_comercial')->orWhere('estado_comercial', '!=', 'PERDIDO'))
+            ->whereDoesntHave('accionesComerciales', fn($q) => $q->where('fecha', '>=', now()->subDays(90)))
             ->withMax('accionesComerciales', 'fecha')
             ->orderBy('nombre')->limit(20)->get();
 

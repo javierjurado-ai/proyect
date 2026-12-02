@@ -121,7 +121,7 @@ class IncidenciaService
         });
 
         // Lo perdido no puede superar lo que sigue fuera
-        $normalizadas->where('tipo', TipoIncidencia::Perdido)->groupBy(fn ($n) => $n['linea']->id)
+        $normalizadas->where('tipo', TipoIncidencia::Perdido)->groupBy(fn($n) => $n['linea']->id)
             ->each(function ($grupo) {
                 $linea = $grupo->first()['linea'];
                 if ($grupo->sum('cantidad') > $linea->pendiente_devolucion) {
@@ -138,13 +138,13 @@ class IncidenciaService
     public function perdidasPorLinea(Collection $normalizadas): array
     {
         return $normalizadas->where('tipo', TipoIncidencia::Perdido)
-            ->groupBy(fn ($n) => $n['linea']->id)->map->sum('cantidad')->all();
+            ->groupBy(fn($n) => $n['linea']->id)->map->sum('cantidad')->all();
     }
 
     // Ids de unidades con nº de serie por tipo: perdidas (no vuelven) y con daño (tienen que volver)
     public function unidades(Collection $normalizadas, bool $perdidas): array
     {
-        return $normalizadas->filter(fn ($n) => $n['serie_id'] && (($n['tipo'] === TipoIncidencia::Perdido) === $perdidas))
+        return $normalizadas->filter(fn($n) => $n['serie_id'] && (($n['tipo'] === TipoIncidencia::Perdido) === $perdidas))
             ->pluck('serie_id')->all();
     }
 
@@ -162,7 +162,7 @@ class IncidenciaService
         $devueltas = $devolucion ? $devolucion->lineas->pluck('articulo_serie_id')->filter()->all() : [];
 
         // Dañado / incompleto: tiene que estar entre lo que vuelve ahora
-        $normalizadas->reject(fn ($n) => $n['tipo'] === TipoIncidencia::Perdido)->groupBy(fn ($n) => $n['linea']->id)
+        $normalizadas->reject(fn($n) => $n['tipo'] === TipoIncidencia::Perdido)->groupBy(fn($n) => $n['linea']->id)
             ->each(function ($grupo, $lineaId) use ($devueltoPorLinea, $devueltas) {
                 foreach ($grupo as $n) {
                     if ($n['serie_id'] && ! in_array($n['serie_id'], $devueltas, true)) {
@@ -269,5 +269,23 @@ class IncidenciaService
     public function cargoFacturado(Incidencia $incidencia): bool
     {
         return $incidencia->lineasFactura()->exists();
+    }
+    // IncidenciaService
+    public function datosIndex(string $filtro): array
+    {
+        $consulta = Incidencia::with(['articulo', 'unidad', 'empresa', 'peticion'])
+            ->latest('fecha');
+
+        match ($filtro) {
+            'reparacion' => $consulta->whereNull('resuelta_at')->whereNotNull('articulo_serie_id'),
+            'abiertas'   => $consulta->whereNull('resuelta_at'),
+            'resueltas'  => $consulta->whereNotNull('resuelta_at'),
+            'cargos'     => $consulta->where('importe_cargo', '>', 0),
+            default      => null, // 'todas'
+        };
+
+        $incidencias = $consulta->paginate(25)->withQueryString();
+
+        return compact('incidencias', 'filtro');
     }
 }

@@ -44,7 +44,7 @@ class DisponibilidadService
     public function cargar(int $almacenId, Collection $articulos): array
     {
         $ids = $articulos->pluck('id')->all();
-        $conSerie = $articulos->filter(fn ($a) => $a->controla_serie === LOPD::Si)->pluck('id')->all();
+        $conSerie = $articulos->filter(fn($a) => $a->controla_serie === LOPD::Si)->pluck('id')->all();
 
         $stock = Stock::where('almacen_id', $almacenId)->whereIn('articulo_id', $ids)->pluck('cantidad', 'articulo_id');
         $unidades = ArticuloSerie::where('almacen_id', $almacenId)->whereIn('articulo_id', $conSerie)
@@ -56,12 +56,12 @@ class DisponibilidadService
             $base[$id] = in_array($id, $conSerie, true) ? (int) ($unidades[$id] ?? 0) : (int) ($stock[$id] ?? 0);
         }
 
-        $pedidos = PeticionesLogistica::with(['curso.formacion', 'peticionProductos' => fn ($q) => $q->whereIn('articulo_id', $ids)])
+        $pedidos = PeticionesLogistica::with(['curso.formacion', 'peticionProductos' => fn($q) => $q->whereIn('articulo_id', $ids)])
             ->where('almacen_id', $almacenId)
             ->whereNull('almacen_destino_id')
             ->whereNotNull('curso_id')
             ->whereIn('estado', ['PENDIENTE', 'EN_PROCESO', 'ENTREGADA'])
-            ->whereHas('peticionProductos', fn ($q) => $q->whereIn('articulo_id', $ids))
+            ->whereHas('peticionProductos', fn($q) => $q->whereIn('articulo_id', $ids))
             ->get();
 
         $hoy = today();
@@ -88,7 +88,7 @@ class DisponibilidadService
 
         // En mantenimiento con fecha prevista: vuelve a estar libre ese día
         $enTaller = Mantenimiento::with('unidad')->whereNull('fecha_fin')->whereDate('fecha_prevista', '>=', $hoy)
-            ->whereHas('unidad', fn ($q) => $q->where('almacen_id', $almacenId)->whereIn('articulo_id', $conSerie)
+            ->whereHas('unidad', fn($q) => $q->where('almacen_id', $almacenId)->whereIn('articulo_id', $conSerie)
                 ->where('estado', EstadoSerie::EnReparacion->value))
             ->get();
         foreach ($enTaller as $m) {
@@ -121,8 +121,8 @@ class DisponibilidadService
     public function reservasDelDia(array $datos, int $articuloId, Carbon $dia, ?int $excluir = null): Collection
     {
         return collect($datos['reservas'][$articuloId] ?? [])
-            ->filter(fn ($r) => $r[3]->id !== $excluir && $r[0]->lte($dia) && $r[1]->gte($dia))
-            ->map(fn ($r) => ['pedido' => $r[3], 'cantidad' => $r[2], 'desde' => $r[0], 'hasta' => $r[1]])
+            ->filter(fn($r) => $r[3]->id !== $excluir && $r[0]->lte($dia) && $r[1]->gte($dia))
+            ->map(fn($r) => ['pedido' => $r[3], 'cantidad' => $r[2], 'desde' => $r[0], 'hasta' => $r[1]])
             ->values();
     }
 
@@ -144,7 +144,7 @@ class DisponibilidadService
             return [];
         }
 
-        $lineas = $p->peticionProductos->filter(fn ($l) => $l->articulo?->retornable === LOPD::Si && $l->cantidad > $l->cantidad_servida);
+        $lineas = $p->peticionProductos->filter(fn($l) => $l->articulo?->retornable === LOPD::Si && $l->cantidad > $l->cantidad_servida);
         if ($lineas->isEmpty()) {
             return [];
         }
@@ -181,5 +181,23 @@ class DisponibilidadService
     public function articulosDeAlmacen(int $almacenId): Collection
     {
         return Articulo::where('activo', true)->where('retornable', LOPD::Si->value)->orderBy('nombre')->get();
+    }
+    public function datosIndex(?int $almacenId, ?int $almacenPorDefecto, ?string $desde, int $dias = 14): array
+    {
+        $almacenId ??= $almacenPorDefecto;
+        $inicio = $desde ? Carbon::parse($desde)->startOfDay() : today();
+        $fechas = collect(range(0, $dias - 1))->map(fn($i) => $inicio->copy()->addDays($i));
+
+        $articulos = $almacenId ? $this->articulosDeAlmacen($almacenId) : collect();
+        $datos = $almacenId ? $this->cargar($almacenId, $articulos) : [];
+
+        $calendario = [];
+        foreach ($articulos as $a) {
+            foreach ($fechas as $dia) {
+                $calendario[$a->id][$dia->toDateString()] = $this->libres($datos, $a->id, $dia);
+            }
+        }
+
+        return compact('almacenId', 'articulos', 'fechas', 'calendario', 'datos');
     }
 }

@@ -29,7 +29,7 @@ class MaterialAlumnosController extends Controller
 
         $cursos = $this->servicio->cursosConMaterial();
         $situacion = $this->servicio->situacion($cursos->pluck('id'));
-        $pendiente = fn ($c) => $situacion[$c->id]['entregados'] < $situacion[$c->id]['alumnos'] || $situacion[$c->id]['recibis'] === 0;
+        $pendiente = fn($c) => $situacion[$c->id]['entregados'] < $situacion[$c->id]['alumnos'] || $situacion[$c->id]['recibis'] === 0;
 
         $pestanas = [
             'pendientes' => ['Pendientes', $cursos->filter($pendiente)->count()],
@@ -65,8 +65,8 @@ class MaterialAlumnosController extends Controller
             'fecha.*'    => 'nullable|date|before_or_equal:today',
         ], ['fecha.*.before_or_equal' => 'La fecha de entrega no puede ser futura.']);
 
-        $matriculados = $curso->alumnos()->pluck('persona_id')->map(fn ($id) => (int) $id);
-        $marcados = collect($datos['recibido'] ?? [])->map(fn ($id) => (int) $id)->intersect($matriculados);
+        $matriculados = $curso->alumnos()->pluck('persona_id')->map(fn($id) => (int) $id);
+        $marcados = collect($datos['recibido'] ?? [])->map(fn($id) => (int) $id)->intersect($matriculados);
 
         [$altas, $bajas] = DB::transaction(function () use ($curso, $datos, $marcados) {
             $existentes = EntregaMaterial::where('curso_id', $curso->id)->get()->keyBy('persona_id');
@@ -92,7 +92,7 @@ class MaterialAlumnosController extends Controller
                 $altas++;
             }
 
-            $quitar = $existentes->keys()->map(fn ($id) => (int) $id)->diff($marcados);
+            $quitar = $existentes->keys()->map(fn($id) => (int) $id)->diff($marcados);
             EntregaMaterial::where('curso_id', $curso->id)->whereIn('persona_id', $quitar)->delete();
 
             return [$altas, $quitar->count()];
@@ -152,9 +152,13 @@ class MaterialAlumnosController extends Controller
     public function verRecibi($id)
     {
         $recibi = RecibiMaterial::findOrFail($id);
-        abort_unless(Storage::disk(self::DISCO)->exists($recibi->documento), 404);
 
-        return Storage::disk(self::DISCO)->response($recibi->documento);
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $disco */
+        $disco = Storage::disk(self::DISCO);
+
+        abort_unless($disco->exists($recibi->documento), 404);
+
+        return $disco->response($recibi->documento);
     }
 
     public function borrarRecibi($id)

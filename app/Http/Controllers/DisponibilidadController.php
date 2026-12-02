@@ -7,6 +7,7 @@ use App\Services\DisponibilidadService;
 use Illuminate\Http\Request;
 use Throwable;
 use Illuminate\Routing\Controller;
+
 /**
  * Calendario de material libre por día en un almacén (la lógica, en DisponibilidadService).
  * Las reservas salen de los pedidos pendientes.
@@ -14,8 +15,7 @@ use Illuminate\Routing\Controller;
 class DisponibilidadController extends Controller
 {
     use DatosUsuario;
-
-    public function __construct(private DisponibilidadService $disponibilidad) {}
+    protected DisponibilidadService $disponibilidad;
 
     ///////////////////Calendario////////////////////////
 
