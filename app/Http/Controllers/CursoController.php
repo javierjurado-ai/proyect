@@ -215,7 +215,16 @@ class CursoController extends Controller
             'docentes.*.horas_virtuales'    => ['nullable', 'numeric', 'min:0'],
             'docentes.*.fecha_inicio'       => ['required', 'date'],
             'docentes.*.fecha_fin'          => ['required', 'date', 'after_or_equal:docentes.*.fecha_inicio'],
+            // Horario en este curso (se guarda en docente_calendario). Días: "LUNES,MIERCOLES,VIERNES"
+            'docentes.*.horario_dias'       => ['required', 'string', 'regex:/^(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO)(,(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO))*$/'],
+            'docentes.*.horario_inicio'     => ['required', 'date_format:H:i'],
+            'docentes.*.horario_fin'        => ['required', 'date_format:H:i', 'after:docentes.*.horario_inicio'],
         ], [
+            'docentes.*.horario_dias.required'    => 'Elige al menos un día de clase para cada docente.',
+            'docentes.*.horario_dias.regex'       => 'Los días del horario no son válidos.',
+            'docentes.*.horario_inicio.*'         => 'La hora de inicio del horario no es válida.',
+            'docentes.*.horario_fin.after'        => 'La hora de fin del horario tiene que ser posterior a la de inicio.',
+            'docentes.*.horario_fin.*'            => 'La hora de fin del horario no es válida.',
             'docentes.required'                   => 'Añade al menos un docente.',
             'docentes.*.required'                 => 'Faltan datos de algún docente.',
             'docentes.*.*.required'               => 'Faltan datos de algún docente.',
