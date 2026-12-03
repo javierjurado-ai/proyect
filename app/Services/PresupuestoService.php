@@ -32,56 +32,56 @@ class PresupuestoService
     public function listado(?string $rol, int $personaId, string $filtro, bool $soloMios, string $buscar, array $filtros = []): array
     {
         $esCoordinador = $rol === TipoRol::Coordinador->value;
-        $abiertos = [EstadoPresupuesto::Pendiente->value, EstadoPresupuesto::Enviado->value];
+        $pendientes = [EstadoPresupuesto::Pendiente->value, EstadoPresupuesto::Pendiente->value];
         $fl = $filtros + ['fDesde' => '', 'fHasta' => '', 'numeroTexto' => '', 'empresaNombre' => '', 'formacionNombre' => '', 'modalidad' => ''];
 
         // El número (P-2026-0012) se calcula con el id: se usan los últimos dígitos escritos
         $numeroId = preg_match('/(\d+)\s*$/', $fl['numeroTexto'], $m) ? (int) $m[1] : null;
 
         // Lo que este usuario puede ver (sin filtros de búsqueda): también da la cabecera y las opciones de los desplegables
-        $visibles = fn () => Presupuesto::query()
+        $visibles = fn() => Presupuesto::query()
             // El coordinador solo ve los presupuestos en los que está asignado
-            ->when($esCoordinador, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')));
+            ->when($esCoordinador, fn($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')));
 
-        $base = fn () => $visibles()
-            ->when($soloMios, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
+        $base = fn() => $visibles()
+            ->when($soloMios, fn($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
             // Buscador antiguo (empresa o formación): se sigue aceptando por si algún enlace lo usa
-            ->when($buscar !== '', fn ($q) => $q->where(fn ($w) => $w
-                ->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', '%' . $buscar . '%'))
-                ->orWhereHas('formacion', fn ($f) => $f->where('nombre', 'like', '%' . $buscar . '%'))))
-            ->when($fl['fDesde'] !== '', fn ($q) => $q->whereDate('validez_hasta', '>=', $fl['fDesde']))
-            ->when($fl['fHasta'] !== '', fn ($q) => $q->whereDate('validez_hasta', '<=', $fl['fHasta']))
-            ->when($fl['numeroTexto'] !== '', fn ($q) => $numeroId !== null ? $q->where('id', $numeroId) : $q->whereRaw('1 = 0'))
-            ->when($fl['empresaNombre'] !== '', fn ($q) => $q->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', "%{$fl['empresaNombre']}%")))
-            ->when($fl['formacionNombre'] !== '', fn ($q) => $q->whereHas('formacion', fn ($f) => $f->where('nombre', 'like', "%{$fl['formacionNombre']}%")))
-            ->when($fl['modalidad'] !== '', fn ($q) => $q->where('modalidad', $fl['modalidad']));
+            ->when($buscar !== '', fn($q) => $q->where(fn($w) => $w
+                ->whereHas('empresa', fn($e) => $e->where('nombre', 'like', '%' . $buscar . '%'))
+                ->orWhereHas('formacion', fn($f) => $f->where('nombre', 'like', '%' . $buscar . '%'))))
+            ->when($fl['fDesde'] !== '', fn($q) => $q->whereDate('validez_hasta', '>=', $fl['fDesde']))
+            ->when($fl['fHasta'] !== '', fn($q) => $q->whereDate('validez_hasta', '<=', $fl['fHasta']))
+            ->when($fl['numeroTexto'] !== '', fn($q) => $numeroId !== null ? $q->where('id', $numeroId) : $q->whereRaw('1 = 0'))
+            ->when($fl['empresaNombre'] !== '', fn($q) => $q->whereHas('empresa', fn($e) => $e->where('nombre', 'like', "%{$fl['empresaNombre']}%")))
+            ->when($fl['formacionNombre'] !== '', fn($q) => $q->whereHas('formacion', fn($f) => $f->where('nombre', 'like', "%{$fl['formacionNombre']}%")))
+            ->when($fl['modalidad'] !== '', fn($q) => $q->where('modalidad', $fl['modalidad']));
 
         $presupuestos = $base()
             ->with(['formacion:id,nombre', 'empresa:id,nombre', 'personas:id,nombre,primer_apellido', 'cursos:id,presupuesto_id,codigo_accion,codigo_grupo'])
-            ->when($filtro === 'abiertos', fn ($q) => $q->whereIn('estado_presupuesto', $abiertos))
-            ->when($filtro === 'caducados', fn ($q) => $q->whereIn('estado_presupuesto', $abiertos)->whereDate('validez_hasta', '<', today()))
-            ->when(EstadoPresupuesto::tryFrom($filtro), fn ($q, $e) => $q->where('estado_presupuesto', $e->value))
-            ->orderByRaw('CASE WHEN estado_presupuesto IN (?, ?) THEN 0 ELSE 1 END', $abiertos)
+            ->when($filtro === 'pendientes', fn($q) => $q->whereIn('estado_presupuesto', $pendientes))
+            ->when($filtro === 'caducados', fn($q) => $q->whereIn('estado_presupuesto', $pendientes)->whereDate('validez_hasta', '<', today()))
+            ->when(EstadoPresupuesto::tryFrom($filtro), fn($q, $e) => $q->where('estado_presupuesto', $e->value))
+            ->orderByRaw('CASE WHEN estado_presupuesto IN (?, ?) THEN 0 ELSE 1 END', $pendientes)
             ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
 
-        $contar = fn ($q) => $q->count();
+        $contar = fn($q) => $q->count();
         $pestanas = [
-            'abiertos'  => ['Abiertos', $contar($base()->whereIn('estado_presupuesto', $abiertos))],
-            'caducados' => ['Caducados', $contar($base()->whereIn('estado_presupuesto', $abiertos)->whereDate('validez_hasta', '<', today()))],
+            'pendientes'  => ['Pendientes', $contar($base()->whereIn('estado_presupuesto', $pendientes))],
+            'caducados' => ['Caducados', $contar($base()->whereIn('estado_presupuesto', $pendientes)->whereDate('validez_hasta', '<', today()))],
             'ACEPTADO'  => ['Aceptados', $contar($base()->where('estado_presupuesto', 'ACEPTADO'))],
             'RECHAZADO' => ['Rechazados', $contar($base()->where('estado_presupuesto', 'RECHAZADO'))],
             'todos'     => ['Todos', $contar($base())],
         ];
         // La cabecera (abiertos e importe) es la situación general: no depende de los filtros de búsqueda
-        $abiertosTotal  = $visibles()->whereIn('estado_presupuesto', $abiertos)->count();
-        $importeAbierto = (float) $visibles()->whereIn('estado_presupuesto', $abiertos)->sum('importe_bonificado');
+        $abiertosTotal  = $visibles()->whereIn('estado_presupuesto', $pendientes)->count();
+        $importeAbierto = (float) $visibles()->whereIn('estado_presupuesto', $pendientes)->sum('importe_bonificado');
 
         // Opciones de los desplegables: solo de los presupuestos que este usuario puede ver
         $empresasFiltro    = Empresa::whereIn('id', $visibles()->whereNotNull('empresa_id')->select('empresa_id'))->orderBy('nombre')->pluck('nombre');
         $formacionesFiltro = Formacion::whereIn('id', $visibles()->whereNotNull('formacion_id')->select('formacion_id'))->orderBy('nombre')->pluck('nombre');
-        $modalidadesFiltro = collect(Modalidad::cases())->mapWithKeys(fn ($x) => [$x->value => ucfirst(strtolower($x->value))]);
+        $modalidadesFiltro = collect(Modalidad::cases())->mapWithKeys(fn($x) => [$x->value => ucfirst(strtolower($x->value))]);
 
         return array_merge(
             compact('presupuestos', 'pestanas', 'importeAbierto', 'abiertosTotal', 'empresasFiltro', 'formacionesFiltro', 'modalidadesFiltro'),
@@ -92,7 +92,7 @@ class PresupuestoService
     // Filtros nuevos de la barra (estado, mios y buscar ya los recibe listado), ya limpios
     public function filtrosDe(Request $request): array
     {
-        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+        $fecha = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
 
         return [
             'fDesde'          => $fecha($request->query('validez_desde')),
@@ -178,25 +178,23 @@ class PresupuestoService
         }
 
         $presupuesto->update([
-            'estado_presupuesto' => EstadoPresupuesto::Enviado,
+            'estado_presupuesto' => EstadoPresupuesto::Revisado,
             'fecha_envio'        => today(),
             'validez_hasta'      => $presupuesto->validez_hasta ?? $this->validezPorDefecto(),
         ]);
     }
 
-    public function aceptar(Presupuesto $presupuesto): void
+    public function aceptar(Presupuesto $presupuesto): Presupuesto
     {
         if (! $presupuesto->estado_presupuesto?->puedeAceptarse()) {
-            throw new \DomainException('Solo se pueden aceptar presupuestos sin enviar o enviados.');
+            throw new \DomainException('Este presupuesto no puede aceptarse en su estado actual.');
         }
 
-        DB::transaction(function () use ($presupuesto) {
-            $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Aceptado, 'fecha_respuesta' => today()]);
-            // Un posible cliente que acepta pasa a cliente
-            if ($presupuesto->empresa && $presupuesto->empresa->estado_comercial?->value === 'POTENCIAL') {
-                $presupuesto->empresa->update(['estado_comercial' => 'CLIENTE']);
-            }
-        });
+        $presupuesto->estado_presupuesto = EstadoPresupuesto::Aceptado;
+        $presupuesto->fecha_respuesta = now();
+        $presupuesto->save();
+
+        return $presupuesto;
     }
 
     public function rechazar(Presupuesto $presupuesto, ?string $motivo): void
@@ -294,7 +292,7 @@ class PresupuestoService
             ]];
         });
         $contactos = EmpresaContacto::whereIn('empresa_id', $empresas->pluck('id'))->orderByDesc('principal')->orderBy('nombre')->get()
-            ->groupBy('empresa_id')->map(fn ($g) => $g->map(fn ($c) => ['id' => $c->id, 'nombre' => $c->nombre . ($c->cargo ? ' · ' . $c->cargo : '')])->values());
+            ->groupBy('empresa_id')->map(fn($g) => $g->map(fn($c) => ['id' => $c->id, 'nombre' => $c->nombre . ($c->cargo ? ' · ' . $c->cargo : '')])->values());
 
         $coordinadorActual = $presupuesto?->personas()->whereIn('persona.id', $this->coordinadores()->keys())->value('persona.id');
 
@@ -308,8 +306,8 @@ class PresupuestoService
             'coordinadorActual' => $coordinadorActual,
             'formaciones'       => Formacion::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
             'horasFormaciones'  => Formacion::pluck('horas_totales', 'id'),
-            'modalidades'       => collect(Modalidad::cases())->mapWithKeys(fn ($m) => [$m->value => ucfirst(strtolower($m->value))])->all(),
-            'niveles'           => collect(NivelFormacion::cases())->mapWithKeys(fn ($n) => [$n->value => $n->texto()])->all(),
+            'modalidades'       => collect(Modalidad::cases())->mapWithKeys(fn($m) => [$m->value => ucfirst(strtolower($m->value))])->all(),
+            'niveles'           => collect(NivelFormacion::cases())->mapWithKeys(fn($n) => [$n->value => $n->texto()])->all(),
             'modulos'           => config('fundae.modulos'),
             'reparto'           => config('fundae.reparto_por_defecto'),
             'validezDias'       => (int) config('fundae.validez_dias'),
@@ -320,7 +318,7 @@ class PresupuestoService
     public function coordinadores()
     {
         return Persona::whereIn('id', Rol::where('rol', TipoRol::Coordinador->value)->join('rol_persona', 'rol_persona.rol_id', '=', 'rol.id')->select('rol_persona.persona_id'))
-            ->orderBy('nombre')->get()->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]);
+            ->orderBy('nombre')->get()->mapWithKeys(fn($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]);
     }
 
     /* ------------------------------------------------------------------ */
@@ -334,7 +332,7 @@ class PresupuestoService
 
         $coordinadores = $this->coordinadores()->keys();
         PresupuestoPersona::where('presupuesto_id', $presupuesto->id)->whereIn('persona_id', $coordinadores)
-            ->where('persona_id', '!=', $personaId)->when($coordinador, fn ($q) => $q->where('persona_id', '!=', $coordinador))->delete();
+            ->where('persona_id', '!=', $personaId)->when($coordinador, fn($q) => $q->where('persona_id', '!=', $coordinador))->delete();
         if ($coordinador) {
             PresupuestoPersona::firstOrCreate(['presupuesto_id' => $presupuesto->id, 'persona_id' => $coordinador]);
         }

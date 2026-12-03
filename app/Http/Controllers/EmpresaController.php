@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Empresa;
 use App\Models\Enums\EstadoComercial;
+use App\Models\Rol;
 use App\Services\EmpresaService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
+
 class EmpresaController extends Controller
 {
     public function __construct(private EmpresaService $empresaService) {}
@@ -215,5 +218,19 @@ class EmpresaController extends Controller
         report($e);
 
         abort(500, $mensaje);
+    }
+    public function crearRapida(Request $request)
+    {
+        $datos = $request->validate([
+            'nombre'        => ['required', 'string', 'max:150'],
+            'direccion'     => ['nullable', 'string', 'max:200'],
+            'codigo_postal' => ['nullable', 'regex:/^\d{5}$/'],
+        ], [
+            'codigo_postal.regex' => 'El código postal debe tener 5 dígitos.',
+        ]);
+
+        $empresa = $this->empresaService->crearRapida($datos);
+
+        return response()->json(['id' => $empresa->id, 'nombre' => $empresa->nombre], 201);
     }
 }

@@ -50,7 +50,6 @@
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.index">Créditos</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="comercial.agenda">Agenda</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="comercial.objetivos">Objetivos</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="facturacion.index">Facturas</x-interfaz.layout.menu-enlace>
         </x-interfaz.layout.menu-seccion>
 
         {{-- Sistema: fijo abajo del todo --}}
@@ -77,6 +76,7 @@
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.index">Empresas</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="presupuesto.index" :contador="$contadores['presupuestos'] ?? null">Presupuestos</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.index">Créditos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="facturacion.index">Facturas</x-interfaz.layout.menu-enlace>
         </x-interfaz.layout.menu-seccion>
     </nav>
     @elseif (strtoupper($rol) === 'LOGISTA')
