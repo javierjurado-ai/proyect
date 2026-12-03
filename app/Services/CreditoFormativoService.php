@@ -6,6 +6,7 @@ use App\Models\Coste;
 use App\Models\CreditoFormativo;
 use App\Models\Empresa;
 use App\Models\Enums\RolEmpresa;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -16,6 +17,9 @@ use Illuminate\Support\Collection;
  */
 class CreditoFormativoService
 {
+    // Estados del filtro: [valor => texto de la etiqueta de la tabla]
+    private const ESTADOS_FILTRO = ['agotado' => 'Agotado', 'casi_agotado' => 'Casi agotado', 'en_uso' => 'En uso', 'sin_usar' => 'Sin usar'];
+
     public function __construct(private ComercialService $comercialService) {}
 
     /* ------------------------------------------------------------------ */
@@ -23,8 +27,11 @@ class CreditoFormativoService
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista credito.index
-    public function datosIndex(int $anio): array
+    // $filtros (opcional) sale de filtrosDe(); solo afectan a la tabla "Crédito por empresa"
+    public function datosIndex(int $anio, array $filtros = []): array
     {
+        $f = $filtros + ['empresaNombre' => '', 'cif' => '', 'estado' => '', 'libre' => '', 'conAvisos' => false];
+
         $anioActual = today()->year;
 
         $creditos = CreditoFormativo::with('empresa')->where('año', $anio)->get();
@@ -70,7 +77,35 @@ class CreditoFormativoService
         ];
         $resumen['porcentaje'] = $resumen['total'] > 0 ? round(100 * $resumen['consumido'] / $resumen['total']) : 0;
 
-        return compact('anio', 'anioActual', 'anios', 'filas', 'empresasSinCredito', 'diasParaCaducar', 'resumen');
+        // El resumen de arriba es del año entero: se calcula antes de filtrar la tabla
+        $numEmpresas    = $filas->count();
+        $empresasFiltro = $filas->map(fn ($x) => $x->empresa?->nombre)->filter()->unique()->sort()->values();
+        $estadosFiltro  = self::ESTADOS_FILTRO;
+
+        $contiene = fn ($texto, $buscado) => $buscado === '' || mb_stripos((string) $texto, $buscado) !== false;
+        $filas = $filas->filter(fn ($x) => $contiene($x->empresa?->nombre, $f['empresaNombre'])
+            && $contiene($x->empresa?->cif, $f['cif'])
+            // El estado se compara con el mismo texto que muestra la etiqueta de la tabla
+            && ($f['estado'] === '' || $x->estado[0] === self::ESTADOS_FILTRO[$f['estado']])
+            && ($f['libre'] === '' || ($f['libre'] === 'si' ? $x->estimado > 0 : $x->estimado <= 0))
+            && (! $f['conAvisos'] || $x->aviso !== null))->values();
+
+        return array_merge(
+            compact('anio', 'anioActual', 'anios', 'filas', 'empresasSinCredito', 'diasParaCaducar', 'resumen', 'numEmpresas', 'empresasFiltro', 'estadosFiltro'),
+            $f
+        );
+    }
+
+    // Filtros de la barra (el año ya lo recibe datosIndex), ya limpios
+    public function filtrosDe(Request $request): array
+    {
+        return [
+            'empresaNombre' => trim((string) $request->query('empresa', '')),
+            'cif'           => trim((string) $request->query('cif', '')),
+            'estado'        => array_key_exists((string) $request->query('estado'), self::ESTADOS_FILTRO) ? (string) $request->query('estado') : '',
+            'libre'         => in_array($request->query('libre'), ['si', 'no'], true) ? $request->query('libre') : '',
+            'conAvisos'     => $request->boolean('avisos'),
+        ];
     }
 
     // Datos del formulario de edición, con lo imputado en cursos de ese año como referencia

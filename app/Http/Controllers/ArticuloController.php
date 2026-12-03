@@ -35,7 +35,9 @@ class ArticuloController extends Controller
             return view('articulo.index', compact('rol', 'nombre') + $this->articuloService->datosIndex(
                 trim((string) $request->query('buscar', '')),
                 (string) $request->query('tipo', ''),
-                (string) $request->query('estado', 'activos')
+                (string) $request->query('estado', 'activos'),
+                // Filtros nuevos de la barra (proveedor, almacen_id, stock, serie)
+                $this->articuloService->filtrosDe($request)
             ));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el catálogo de artículos.');

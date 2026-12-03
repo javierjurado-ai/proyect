@@ -10,6 +10,7 @@ use App\Models\Persona;
 use App\Models\Rol;
 use App\Models\RolPersona;
 use App\Models\Usuario;
+use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,52 @@ class PersonaService
     public function listar(): Collection
     {
         return Persona::all();
+    }
+
+    // Listado de la vista persona.index con los filtros de la barra (sigue sin paginar, como antes).
+    // listar() se queda igual porque también lo usa la API.
+    public function listado(array $filtros = []): Collection
+    {
+        $f = $filtros + ['buscar' => '', 'rolFiltro' => '', 'acceso' => '', 'genero' => '', 'lopd' => ''];
+
+        return Persona::query()
+            // Persona: nombre, apellidos, nombre completo, DNI, NIE o email
+            ->when($f['buscar'] !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->where('nombre', 'like', "%{$f['buscar']}%")
+                ->orWhere('primer_apellido', 'like', "%{$f['buscar']}%")
+                ->orWhere('segundo_apellido', 'like', "%{$f['buscar']}%")
+                ->orWhereRaw("CONCAT_WS(' ', nombre, primer_apellido, segundo_apellido) LIKE ?", ["%{$f['buscar']}%"])
+                ->orWhere('DNI', 'like', "%{$f['buscar']}%")
+                ->orWhere('NIE', 'like', "%{$f['buscar']}%")
+                ->orWhere('email', 'like', "%{$f['buscar']}%")))
+            ->when($f['rolFiltro'] !== '', fn ($q) => $q->whereHas('roles', fn ($r) => $r->where('rol.rol', $f['rolFiltro'])))
+            // Acceso: si tiene usuario para entrar en el ERP
+            ->when($f['acceso'] === 'si', fn ($q) => $q->whereHas('usuario'))
+            ->when($f['acceso'] === 'no', fn ($q) => $q->whereDoesntHave('usuario'))
+            ->when($f['genero'] !== '', fn ($q) => $q->where('genero', $f['genero']))
+            ->when($f['lopd'] !== '', fn ($q) => $q->where('LOPD', $f['lopd']))
+            ->get();
+    }
+
+    // Filtros de la barra del listado, ya limpios (lo que no es válido se ignora)
+    public function filtrosDe(Request $request): array
+    {
+        return [
+            'buscar'    => trim((string) $request->query('buscar', '')),
+            'rolFiltro' => TipoRol::tryFrom((string) $request->query('rol', ''))?->value ?? '',
+            'acceso'    => in_array($request->query('acceso'), ['si', 'no'], true) ? $request->query('acceso') : '',
+            'genero'    => Genero::tryFrom((string) $request->query('genero', ''))?->value ?? '',
+            'lopd'      => LOPD::tryFrom((string) $request->query('lopd', ''))?->value ?? '',
+        ];
+    }
+
+    // Opciones de los desplegables de la barra de filtros
+    public function opcionesFiltro(): array
+    {
+        return [
+            'rolesFiltro'   => collect(TipoRol::cases())->mapWithKeys(fn ($r) => [$r->value => ucfirst(strtolower($r->value))]),
+            'generosFiltro' => collect(Genero::cases())->mapWithKeys(fn ($g) => [$g->value => ucfirst(strtolower($g->value))]),
+        ];
     }
 
     // Desplegables del formulario de alta

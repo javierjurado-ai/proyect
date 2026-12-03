@@ -15,6 +15,7 @@ use App\Models\Persona;
 use App\Models\Presupuesto;
 use App\Models\PresupuestoPersona;
 use App\Models\Rol;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 // Los métodos de estado lanzan DomainException cuando la acción no está permitida
@@ -27,18 +28,33 @@ class PresupuestoService
     /* ------------------------------------------------------------------ */
 
     // Devuelve ['presupuestos', 'pestanas', 'importeAbierto']
-    public function listado(?string $rol, int $personaId, string $filtro, bool $soloMios, string $buscar): array
+    // $filtros (opcional) sale de filtrosDe(): validez, número, empresa, formación y modalidad
+    public function listado(?string $rol, int $personaId, string $filtro, bool $soloMios, string $buscar, array $filtros = []): array
     {
         $esCoordinador = $rol === TipoRol::Coordinador->value;
         $abiertos = [EstadoPresupuesto::Pendiente->value, EstadoPresupuesto::Enviado->value];
+        $fl = $filtros + ['fDesde' => '', 'fHasta' => '', 'numeroTexto' => '', 'empresaNombre' => '', 'formacionNombre' => '', 'modalidad' => ''];
 
-        $base = fn () => Presupuesto::query()
+        // El número (P-2026-0012) se calcula con el id: se usan los últimos dígitos escritos
+        $numeroId = preg_match('/(\d+)\s*$/', $fl['numeroTexto'], $m) ? (int) $m[1] : null;
+
+        // Lo que este usuario puede ver (sin filtros de búsqueda): también da la cabecera y las opciones de los desplegables
+        $visibles = fn () => Presupuesto::query()
             // El coordinador solo ve los presupuestos en los que está asignado
-            ->when($esCoordinador, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
+            ->when($esCoordinador, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')));
+
+        $base = fn () => $visibles()
             ->when($soloMios, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
+            // Buscador antiguo (empresa o formación): se sigue aceptando por si algún enlace lo usa
             ->when($buscar !== '', fn ($q) => $q->where(fn ($w) => $w
                 ->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', '%' . $buscar . '%'))
-                ->orWhereHas('formacion', fn ($f) => $f->where('nombre', 'like', '%' . $buscar . '%'))));
+                ->orWhereHas('formacion', fn ($f) => $f->where('nombre', 'like', '%' . $buscar . '%'))))
+            ->when($fl['fDesde'] !== '', fn ($q) => $q->whereDate('validez_hasta', '>=', $fl['fDesde']))
+            ->when($fl['fHasta'] !== '', fn ($q) => $q->whereDate('validez_hasta', '<=', $fl['fHasta']))
+            ->when($fl['numeroTexto'] !== '', fn ($q) => $numeroId !== null ? $q->where('id', $numeroId) : $q->whereRaw('1 = 0'))
+            ->when($fl['empresaNombre'] !== '', fn ($q) => $q->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', "%{$fl['empresaNombre']}%")))
+            ->when($fl['formacionNombre'] !== '', fn ($q) => $q->whereHas('formacion', fn ($f) => $f->where('nombre', 'like', "%{$fl['formacionNombre']}%")))
+            ->when($fl['modalidad'] !== '', fn ($q) => $q->where('modalidad', $fl['modalidad']));
 
         $presupuestos = $base()
             ->with(['formacion:id,nombre', 'empresa:id,nombre', 'personas:id,nombre,primer_apellido', 'cursos:id,presupuesto_id,codigo_accion,codigo_grupo'])
@@ -58,9 +74,34 @@ class PresupuestoService
             'RECHAZADO' => ['Rechazados', $contar($base()->where('estado_presupuesto', 'RECHAZADO'))],
             'todos'     => ['Todos', $contar($base())],
         ];
-        $importeAbierto = (float) $base()->whereIn('estado_presupuesto', $abiertos)->sum('importe_bonificado');
+        // La cabecera (abiertos e importe) es la situación general: no depende de los filtros de búsqueda
+        $abiertosTotal  = $visibles()->whereIn('estado_presupuesto', $abiertos)->count();
+        $importeAbierto = (float) $visibles()->whereIn('estado_presupuesto', $abiertos)->sum('importe_bonificado');
 
-        return compact('presupuestos', 'pestanas', 'importeAbierto');
+        // Opciones de los desplegables: solo de los presupuestos que este usuario puede ver
+        $empresasFiltro    = Empresa::whereIn('id', $visibles()->whereNotNull('empresa_id')->select('empresa_id'))->orderBy('nombre')->pluck('nombre');
+        $formacionesFiltro = Formacion::whereIn('id', $visibles()->whereNotNull('formacion_id')->select('formacion_id'))->orderBy('nombre')->pluck('nombre');
+        $modalidadesFiltro = collect(Modalidad::cases())->mapWithKeys(fn ($x) => [$x->value => ucfirst(strtolower($x->value))]);
+
+        return array_merge(
+            compact('presupuestos', 'pestanas', 'importeAbierto', 'abiertosTotal', 'empresasFiltro', 'formacionesFiltro', 'modalidadesFiltro'),
+            $fl
+        );
+    }
+
+    // Filtros nuevos de la barra (estado, mios y buscar ya los recibe listado), ya limpios
+    public function filtrosDe(Request $request): array
+    {
+        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+
+        return [
+            'fDesde'          => $fecha($request->query('validez_desde')),
+            'fHasta'          => $fecha($request->query('validez_hasta')),
+            'numeroTexto'     => trim((string) $request->query('numero', '')),
+            'empresaNombre'   => trim((string) $request->query('empresa', '')),
+            'formacionNombre' => trim((string) $request->query('formacion_nombre', '')),
+            'modalidad'       => Modalidad::tryFrom((string) $request->query('modalidad', ''))?->value ?? '',
+        ];
     }
 
     public function buscarCompleto(int|string $id): Presupuesto

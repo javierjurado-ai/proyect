@@ -34,7 +34,8 @@ class FacturacionController extends Controller
 
         try {
             [$rol, $nombre] = $this->rolYNombre();
-            $datos = $this->facturacion->datosIndex($pestana, $anio);
+            // Filtros de la barra (empresa, formacion_nombre, codigo_accion, codigo_grupo, fecha_desde, fecha_hasta, numero, vencidas)
+            $datos = $this->facturacion->datosIndex($pestana, $anio, $this->facturacion->filtrosDe($request));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar la facturación.');
         }

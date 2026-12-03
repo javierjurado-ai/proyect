@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\Almacen;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
 use App\Models\Enums\EstadoSerie;
 use App\Models\Enums\TipoMantenimiento;
 use App\Models\Incidencia;
 use App\Models\Mantenimiento;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -174,5 +176,86 @@ class MantenimientoService
             return $u;
         })->filter(fn ($u) => $u->proxima_revision && $u->proxima_revision->lte($limite))
             ->sortBy(fn ($u) => $u->proxima_revision)->values();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Barra de filtros del listado (vista mantenimiento.index)          */
+    /* ------------------------------------------------------------------ */
+
+    // Filtros de la barra, ya limpios (las fechas solo se aceptan en formato AAAA-MM-DD).
+    // La fecha se aplica a la columna principal de cada pestaña:
+    // En mantenimiento → "Desde", Revisión pendiente → "Toca", Historial → "Terminado".
+    public function filtrosDe(Request $request): array
+    {
+        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+
+        return [
+            'fDesde'         => $fecha($request->query('fecha_desde')),
+            'fHasta'         => $fecha($request->query('fecha_hasta')),
+            'equipo'         => trim((string) $request->query('equipo', '')),
+            'articuloNombre' => trim((string) $request->query('articulo', '')),
+            'almacenId'      => $request->integer('almacen_id') ?: null,
+            'tipo'           => TipoMantenimiento::tryFrom((string) $request->query('tipo', ''))?->value ?? '',
+            'proveedorId'    => $request->integer('proveedor_id') ?: null,
+        ];
+    }
+
+    // Equipos en mantenimiento (con su parte abierto en ->parte) que cumplen los filtros
+    public function filtrarEnCurso(Collection $enCurso, array $f): Collection
+    {
+        return $enCurso->filter(fn ($u) => $this->unidadCoincide($u, $f)
+            && ($f['tipo'] === '' || $u->parte?->tipo?->value === $f['tipo'])
+            && (! $f['proveedorId'] || (int) $u->parte?->proveedor_id === $f['proveedorId'])
+            && $this->enFechas($u->parte?->fecha_inicio, $f))->values();
+    }
+
+    // Revisiones pendientes que cumplen los filtros (tipo y proveedor no se aplican: aún no tienen parte)
+    public function filtrarRevisiones(Collection $revisiones, array $f): Collection
+    {
+        return $revisiones->filter(fn ($u) => $this->unidadCoincide($u, $f) && $this->enFechas($u->proxima_revision, $f))->values();
+    }
+
+    // Consulta del historial (mantenimientos terminados) con los filtros; se filtra antes del límite de 100
+    public function consultaHistorial(array $f)
+    {
+        return Mantenimiento::whereNotNull('fecha_fin')
+            ->when($f['fDesde'] !== '', fn ($q) => $q->whereDate('fecha_fin', '>=', $f['fDesde']))
+            ->when($f['fHasta'] !== '', fn ($q) => $q->whereDate('fecha_fin', '<=', $f['fHasta']))
+            ->when($f['equipo'] !== '', fn ($q) => $q->whereHas('unidad', fn ($u) => $u->where('numero_serie', 'like', "%{$f['equipo']}%")))
+            ->when($f['articuloNombre'] !== '', fn ($q) => $q->whereHas('unidad.articulo', fn ($a) => $a->where('nombre', 'like', "%{$f['articuloNombre']}%")))
+            ->when($f['almacenId'], fn ($q) => $q->whereHas('unidad', fn ($u) => $u->where('almacen_id', $f['almacenId'])))
+            ->when($f['tipo'] !== '', fn ($q) => $q->where('tipo', $f['tipo']))
+            ->when($f['proveedorId'], fn ($q) => $q->where('proveedor_id', $f['proveedorId']));
+    }
+
+    // Opciones de los desplegables de artículo y almacén (tipo y proveedor ya los tiene la vista)
+    public function opcionesFiltro(): array
+    {
+        return [
+            'articulosFiltro' => Articulo::whereHas('unidades')->orderBy('nombre')->pluck('nombre'),
+            'almacenesFiltro' => Almacen::orderBy('nombre')->pluck('nombre', 'id'),
+        ];
+    }
+
+    // Nº de serie, artículo y almacén de la unidad
+    private function unidadCoincide($u, array $f): bool
+    {
+        $contiene = fn ($texto, $buscado) => $buscado === '' || mb_stripos((string) $texto, $buscado) !== false;
+
+        return $contiene($u->numero_serie, $f['equipo'])
+            && $contiene($u->articulo?->nombre, $f['articuloNombre'])
+            && (! $f['almacenId'] || (int) $u->almacen_id === $f['almacenId']);
+    }
+
+    // Fecha dentro del periodo de los filtros (sin periodo, todo vale; sin fecha, no entra si hay periodo)
+    private function enFechas($fecha, array $f): bool
+    {
+        if ($f['fDesde'] === '' && $f['fHasta'] === '') {
+            return true;
+        }
+
+        return $fecha !== null
+            && ($f['fDesde'] === '' || $fecha->toDateString() >= $f['fDesde'])
+            && ($f['fHasta'] === '' || $fecha->toDateString() <= $f['fHasta']);
     }
 }

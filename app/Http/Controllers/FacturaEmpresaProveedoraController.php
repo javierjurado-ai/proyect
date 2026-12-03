@@ -29,7 +29,8 @@ class FacturaEmpresaProveedoraController extends Controller
     {
         try {
             [$rol, $nombre] = $this->rolYNombre();
-            $datos = $this->compras->datosIndex((string) $request->query('estado', 'todas'));
+            // Filtros de la barra (fecha_desde, fecha_hasta, numero_factura, proveedor, concepto, vencimiento)
+            $datos = $this->compras->datosIndex((string) $request->query('estado', 'todas'), $this->compras->filtrosDe($request));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de compras.');
         }

@@ -15,21 +15,12 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 use Illuminate\Routing\Controller;
-/**
- * Logística: pedidos de material de los cursos y traspasos entre almacenes.
- * La lógica, en PeticionesLogisticaService. Servir y devolver responden en JSON o a la página
- * según $request->expectsJson().
- *
- * Las validaciones y los abort() van fuera del try. Los helpers de error dejan pasar las
- * ValidationException (errores de las líneas) y los 404 (findOrFail), que Laravel trata como siempre.
- */
+
 class PeticionesLogisticaController extends Controller
 {
     use DatosUsuario;
 
     public function __construct(private PeticionesLogisticaService $logistica) {}
-
-    ///////////////////Inicio de logística////////////////////////
 
     public function index(Request $request)
     {
@@ -47,10 +38,8 @@ class PeticionesLogisticaController extends Controller
         return view('logistica.index', $usuario + $datos);
     }
 
-    ///////////////////Servir y devolver material////////////////////////
 
-    // Sirve el material. Sin "lineas" sirve todo lo pendiente.
-    // lineas: [{peticion_producto_id, cantidad, articulo_serie_ids?: []}]
+  
     public function servirPeticion(Request $request, $id)
     {
         if ($error = $this->quitarLineasVacias($request)) {
@@ -76,13 +65,8 @@ class PeticionesLogisticaController extends Controller
         );
     }
 
-    // Devuelve el material retornable. Sin "lineas" devuelve todo lo pendiente (menos lo perdido).
-    // lineas: [{peticion_producto_id, cantidad, articulo_serie_ids?: []}]
-    // incidencias: [{peticion_producto_id, tipo: DANADO|INCOMPLETO|PERDIDO, cantidad?, articulo_serie_id?,
-    //               baja?, descripcion?, importe_cargo?, empresa_id?}]
     public function devolverPeticion(Request $request, $id)
     {
-        // Quita las filas de incidencia vacías del formulario
         if (is_array($request->input('incidencias'))) {
             $request->merge(['incidencias' => array_values(array_filter(
                 $request->input('incidencias'),
@@ -91,7 +75,6 @@ class PeticionesLogisticaController extends Controller
         }
         $hayIncidencias = ! empty($request->input('incidencias'));
 
-        // Todo a 0 con incidencias = solo se declaran pérdidas, no vuelve nada
         $sinDevolucion = false;
         if (is_array($request->input('lineas'))) {
             $conCantidad = array_values(array_filter($request->input('lineas'), fn ($l) => (int) ($l['cantidad'] ?? 0) > 0));
@@ -120,14 +103,16 @@ class PeticionesLogisticaController extends Controller
         return $this->ok($request, $peticion, $mensaje);
     }
 
-    ///////////////////Vistas de pedidos////////////////////////
 
-    // Pedidos de material de los cursos (?estado=servir|fuera|cerradas|todas, ?almacen_id=)
     public function vistaPedidos(Request $request)
     {
         try {
             [$rol, $nombre] = $this->rolYNombre();
-            $datos = $this->logistica->datosPedidos((string) $request->query('estado', 'servir'), $request->query('almacen_id'));
+            $datos = $this->logistica->datosPedidos(
+                (string) $request->query('estado', 'servir'),
+                $request->query('almacen_id'),
+                $this->logistica->filtrosPedidosDe($request)
+            );
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se han podido cargar los pedidos.');
         }
@@ -135,7 +120,6 @@ class PeticionesLogisticaController extends Controller
         return view('pedidosLogistica.index', compact('rol', 'nombre') + $datos);
     }
 
-    // Ficha de una petición (de curso o traspaso) con los formularios de servir y devolver
     public function vistaPeticion($id)
     {
         try {
@@ -145,15 +129,12 @@ class PeticionesLogisticaController extends Controller
             $this->errorVista($e, 'No se ha podido cargar la petición.');
         }
 
-        // Un carrito sin enviar todavía es cosa del coordinador
         abort_if($datos === null, 404);
 
         return view('pedidosLogistica.visualizar', compact('rol', 'nombre') + $datos);
     }
 
-    ///////////////////Cambios en pedidos pendientes////////////////////////
 
-    // Asigna un artículo del catálogo a una línea de texto libre (p. ej. "otro" del coordinador)
     public function asignarArticulo(Request $request, $id, $lineaId)
     {
         $datos = $request->validate(['articulo_id' => ['required', 'integer', Rule::exists('articulo', 'id')->where('activo', true)]],
@@ -168,7 +149,6 @@ class PeticionesLogisticaController extends Controller
         return back()->with('exito', "«{$texto}» queda como {$articulo->nombre}.");
     }
 
-    // Cambia el almacén del que sale un pedido que todavía no ha empezado a servirse
     public function cambiarAlmacen(Request $request, $id)
     {
         $datos = $request->validate(['almacen_id' => ['required', 'integer', Rule::exists('almacen', 'id')->where('activo', true)]]);
@@ -182,16 +162,19 @@ class PeticionesLogisticaController extends Controller
         return back()->with('exito', 'Ahora sale de ' . $almacen->nombre . '.');
     }
 
-    ///////////////////Traspasos entre almacenes////////////////////////
 
-    // Los que me piden (salen de mi almacén) y los que he pedido (llegan a él)
     public function vistaTraspasos(Request $request)
     {
         $lado = $request->query('lado') === 'pedido' ? 'pedido' : 'mepiden';
 
         try {
             [$rol, $nombre] = $this->rolYNombre();
-            $datos = $this->logistica->datosTraspasos($this->misAlmacenes(), $request->query('almacen_id'), $lado);
+            $datos = $this->logistica->datosTraspasos(
+                $this->misAlmacenes(),
+                $request->query('almacen_id'),
+                $lado,
+                $this->logistica->filtrosTraspasosDe($request)
+            );
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se han podido cargar los traspasos.');
         }
@@ -199,8 +182,7 @@ class PeticionesLogisticaController extends Controller
         return view('traspasos.index', compact('rol', 'nombre') + $datos);
     }
 
-    // Formulario para pedir material a otro almacén.
-    // Admite ?origen=, ?destino=, ?articulo_id=, ?cantidad=, ?curso_id= para venir rellenado desde una petición
+  
     public function formularioTraspaso(Request $request)
     {
         try {
@@ -218,10 +200,8 @@ class PeticionesLogisticaController extends Controller
         return view('traspasos.formulario', compact('rol', 'nombre') + $datos);
     }
 
-    // Guarda el traspaso pedido desde el formulario
     public function guardarTraspaso(Request $request)
     {
-        // Quita las filas vacías del formulario
         $request->merge(['productos' => array_values(array_filter(
             $request->input('productos', []),
             fn ($p) => ! empty($p['articulo_id']) && (int) ($p['cantidad'] ?? 0) > 0
@@ -253,10 +233,7 @@ class PeticionesLogisticaController extends Controller
             ->with('exito', 'Petición enviada. El otro almacén la verá en «Me piden».');
     }
 
-    ///////////////////Auxiliares////////////////////////
-
-    // Desde un formulario llegan todas las líneas, también las que se dejan a 0: se quitan.
-    // Si todas estaban a 0 no se hace nada (sin líneas se serviría todo lo pendiente).
+   
     private function quitarLineasVacias(Request $request)
     {
         if (! is_array($request->input('lineas'))) {
@@ -271,7 +248,6 @@ class PeticionesLogisticaController extends Controller
         return null;
     }
 
-    // Respuesta de éxito: JSON para la API, o volver a la página con un aviso si viene de un formulario
     private function ok(Request $request, $datos, string $mensaje, int $codigo = 200)
     {
         return $request->expectsJson()
@@ -286,10 +262,7 @@ class PeticionesLogisticaController extends Controller
             : back()->withInput()->withErrors(['peticion' => $mensaje]);
     }
 
-    // Error en una acción:
-    // - validación de las líneas o 404 (findOrFail) → se relanzan: Laravel los trata como siempre
-    // - regla de negocio (DomainException) → su mensaje y su status
-    // - error técnico → se registra y mensaje genérico (500 en JSON)
+   
     private function errorAccion(Request $request, Throwable $e, string $mensaje)
     {
         if ($e instanceof ValidationException || $e instanceof ModelNotFoundException || $e instanceof HttpExceptionInterface) {
@@ -307,7 +280,6 @@ class PeticionesLogisticaController extends Controller
         return $this->error($request, $mensaje, 500);
     }
 
-    // Usuario sin rol o sin persona: se cierra la sesión y se manda al login
     private function sinAcceso(Request $request): RedirectResponse
     {
         Auth::logout();
@@ -317,7 +289,6 @@ class PeticionesLogisticaController extends Controller
         return redirect()->route('login')->withErrors(['usuario' => 'No tienes acceso a la página.']);
     }
 
-    // Error al cargar una página: 500 (redirigir atrás podría provocar un bucle). Los 404 siguen siendo 404
     private function errorVista(Throwable $e, string $mensaje): never
     {
         if ($e instanceof ModelNotFoundException || $e instanceof HttpExceptionInterface) {

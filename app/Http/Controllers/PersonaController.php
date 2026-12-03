@@ -34,7 +34,10 @@ class PersonaController extends Controller
                 return $this->expulsar($request);
             }
 
-            return view('persona.index', ['personas' => $this->personaService->listar()] + $acceso);
+            // Filtros de la barra (buscar, rol, acceso, genero, lopd)
+            $filtros = $this->personaService->filtrosDe($request);
+
+            return view('persona.index', ['personas' => $this->personaService->listado($filtros)] + $acceso + $filtros + $this->personaService->opcionesFiltro());
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de personas.');
         }

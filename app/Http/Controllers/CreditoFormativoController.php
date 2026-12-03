@@ -30,7 +30,8 @@ class CreditoFormativoController extends Controller
         }
 
         try {
-            return view('credito.index', $this->creditoService->datosIndex($anio));
+            // Filtros de la barra (empresa, cif, estado, libre, avisos); el año sigue como antes
+            return view('credito.index', $this->creditoService->datosIndex($anio, $this->creditoService->filtrosDe($request)));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se han podido cargar los créditos formativos.');
         }

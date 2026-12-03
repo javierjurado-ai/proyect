@@ -30,7 +30,8 @@ class IncidenciaController extends Controller
 
         try {
             [$rol, $nombre] = $this->rolYNombre();
-            $datos = $this->incidenciaService->datosIndex($filtro);
+            // Filtros de la barra (fecha_desde, fecha_hasta, material, formacion_nombre, empresa, tipo)
+            $datos = $this->incidenciaService->datosIndex($filtro, $this->incidenciaService->filtrosDe($request));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de incidencias.');
         }

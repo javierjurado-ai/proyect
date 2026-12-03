@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Routing\Controller;
-// Entrega a los alumnos del material que se quedan y recibí firmado (FUNDAE)
 class MaterialAlumnosController extends Controller
 {
     use DatosUsuario;
@@ -21,15 +20,19 @@ class MaterialAlumnosController extends Controller
 
     public function __construct(private MaterialAlumnosService $servicio) {}
 
-    // Cursos con material entregado y su estado (?filtro=pendientes|todos)
     public function index(Request $request)
     {
         [$rol, $nombre] = $this->rolYNombre();
         $filtro = $request->query('filtro') === 'todos' ? 'todos' : 'pendientes';
 
+        $filtros = $this->servicio->filtrosDe($request);
+
         $cursos = $this->servicio->cursosConMaterial();
         $situacion = $this->servicio->situacion($cursos->pluck('id'));
-        $pendiente = fn($c) => $situacion[$c->id]['entregados'] < $situacion[$c->id]['alumnos'] || $situacion[$c->id]['recibis'] === 0;
+        $pendiente = fn ($c) => $situacion[$c->id]['entregados'] < $situacion[$c->id]['alumnos'] || $situacion[$c->id]['recibis'] === 0;
+
+        $formacionesFiltro = $cursos->pluck('formacion.nombre')->filter()->unique()->sort()->values();
+        $cursos = $this->servicio->filtrar($cursos, $situacion, $filtros);
 
         $pestanas = [
             'pendientes' => ['Pendientes', $cursos->filter($pendiente)->count()],
@@ -39,7 +42,10 @@ class MaterialAlumnosController extends Controller
             $cursos = $cursos->filter($pendiente)->values();
         }
 
-        return view('materialAlumnos.index', compact('rol', 'nombre', 'cursos', 'situacion', 'filtro', 'pestanas'));
+        return view('materialAlumnos.index', array_merge(
+            compact('rol', 'nombre', 'cursos', 'situacion', 'filtro', 'pestanas', 'formacionesFiltro'),
+            $filtros
+        ));
     }
 
     public function ver(Curso $curso)
@@ -55,7 +61,6 @@ class MaterialAlumnosController extends Controller
         return view('materialAlumnos.ver', compact('rol', 'nombre', 'curso', 'material', 'alumnos', 'entregas', 'recibis'));
     }
 
-    // Marca qué alumnos han recibido el material (desmarcar corrige un error)
     public function guardar(Request $request, Curso $curso)
     {
         $datos = $request->validate([
@@ -65,8 +70,8 @@ class MaterialAlumnosController extends Controller
             'fecha.*'    => 'nullable|date|before_or_equal:today',
         ], ['fecha.*.before_or_equal' => 'La fecha de entrega no puede ser futura.']);
 
-        $matriculados = $curso->alumnos()->pluck('persona_id')->map(fn($id) => (int) $id);
-        $marcados = collect($datos['recibido'] ?? [])->map(fn($id) => (int) $id)->intersect($matriculados);
+        $matriculados = $curso->alumnos()->pluck('persona_id')->map(fn ($id) => (int) $id);
+        $marcados = collect($datos['recibido'] ?? [])->map(fn ($id) => (int) $id)->intersect($matriculados);
 
         [$altas, $bajas] = DB::transaction(function () use ($curso, $datos, $marcados) {
             $existentes = EntregaMaterial::where('curso_id', $curso->id)->get()->keyBy('persona_id');
@@ -76,7 +81,6 @@ class MaterialAlumnosController extends Controller
                 $fecha = ! empty($datos['fecha'][$personaId]) ? $datos['fecha'][$personaId] : null;
                 $entrega = $existentes->get($personaId);
                 if ($entrega) {
-                    // Sin fecha nueva se mantiene la que tenía
                     if ($fecha && $entrega->fecha_entrega->toDateString() !== $fecha) {
                         $entrega->update(['fecha_entrega' => $fecha]);
                     }
@@ -92,7 +96,7 @@ class MaterialAlumnosController extends Controller
                 $altas++;
             }
 
-            $quitar = $existentes->keys()->map(fn($id) => (int) $id)->diff($marcados);
+            $quitar = $existentes->keys()->map(fn ($id) => (int) $id)->diff($marcados);
             EntregaMaterial::where('curso_id', $curso->id)->whereIn('persona_id', $quitar)->delete();
 
             return [$altas, $quitar->count()];
@@ -152,13 +156,9 @@ class MaterialAlumnosController extends Controller
     public function verRecibi($id)
     {
         $recibi = RecibiMaterial::findOrFail($id);
+        abort_unless(Storage::disk(self::DISCO)->exists($recibi->documento), 404);
 
-        /** @var \Illuminate\Filesystem\FilesystemAdapter $disco */
-        $disco = Storage::disk(self::DISCO);
-
-        abort_unless($disco->exists($recibi->documento), 404);
-
-        return $disco->response($recibi->documento);
+        return Storage::disk(self::DISCO)->response($recibi->documento);
     }
 
     public function borrarRecibi($id)
