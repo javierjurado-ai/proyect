@@ -1,4 +1,3 @@
-
 @php
     $puedeGestionar = in_array($rol, [
         \App\Models\Enums\TipoRol::Administrador->value,
@@ -10,14 +9,13 @@
         [
             'Acción / Grupo',
             'Formación',
-            'Estado general',
+            'Estado',
             'Modalidad',
             'Empresa formadora',
             'Empresa cliente',
             'Inicio',
             'Fin',
             'Turno',
-            'Estado del curso',
             'Horario',
             'Aula',
         ]
@@ -97,7 +95,7 @@
                 {{ $curso->formacion?->nombre ?? '—' }}
             </td>
 
-            {{-- ESTADO GENERAL --}}
+            {{-- ESTADO --}}
             <td class="px-4 py-3">
 
                 <x-interfaz.panel.etiqueta :color="$estadoCurso->color()">
@@ -174,17 +172,6 @@
                     </span>
                 @else
                     —
-                @endif
-            </td>
-
-            {{-- ESTADO DEL CURSO --}}
-            <td class="px-4 py-3 whitespace-nowrap">
-                @if ($curso->estado_curso)
-                    <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $curso->estado_curso->color() }}">
-                        {{ $curso->estado_curso->etiqueta() }}
-                    </span>
-                @else
-                    <span class="text-slate-400">—</span>
                 @endif
             </td>
 

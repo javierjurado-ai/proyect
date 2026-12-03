@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Models\Enums\EstadoCurso;
-use App\Models\Enums\EstadoProceso;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\Turno;
 use Illuminate\Database\Eloquent\Model;
@@ -57,8 +56,8 @@ class Curso extends Model
         'nivel_formacion'     => 'integer',
         'cerrado_at'          => 'datetime',
         'cancelado_at'        => 'datetime',
-        // Columna guardada (NO_INICIADO, EN_PROCESO...). El estado calculado es estado()
-        'estado_curso'        => EstadoProceso::class,
+        // Columna guardada (NO_INICIADO, EN_PROCESO...). Se rellena sola en booted() con estado()
+        'estado_curso'        => EstadoCurso::class,
     ];
 
     // --- Relaciones "pertenece a" ---
@@ -208,12 +207,26 @@ class Curso extends Model
         $hoy = today();
 
         return match (true) {
-            $this->cancelado_at !== null                     => EstadoCurso::Cancelado,
-            $this->cerrado_at !== null                       => EstadoCurso::Cerrado,
-            ! $this->fecha_inicio || $this->fecha_inicio->gt($hoy) => EstadoCurso::Planificado,
-            $this->fecha_fin && $this->fecha_fin->lt($hoy)   => EstadoCurso::Terminado,
-            default                                          => EstadoCurso::EnMarcha,
+            $this->cancelado_at !== null                           => EstadoCurso::Cancelado,
+            $this->cerrado_at !== null                             => EstadoCurso::Finalizado,
+            ! $this->fecha_inicio || $this->fecha_inicio->gt($hoy) => EstadoCurso::NoIniciado,
+            $this->fecha_fin && $this->fecha_fin->lt($hoy)         => EstadoCurso::Finalizado,
+            default                                                => EstadoCurso::EnProceso,
         };
+    }
+
+    // Un curso cerrado (y no cancelado) es un Finalizado con cerrado_at
+    public function estaCerrado(): bool
+    {
+        return $this->cerrado_at !== null && $this->cancelado_at === null;
+    }
+
+    // Guarda en estado_curso el estado calculado cada vez que se crea o actualiza el curso
+    protected static function booted(): void
+    {
+        static::saving(function (Curso $curso) {
+            $curso->estado_curso = $curso->estado();
+        });
     }
 
     // Filtra por el estado calculado, con la misma lógica que estado().
@@ -224,11 +237,12 @@ class Curso extends Model
         $abierto = fn ($q) => $q->whereNull('curso.cancelado_at')->whereNull('curso.cerrado_at');
 
         return match ($estado) {
-            EstadoCurso::Cancelado   => $query->whereNotNull('curso.cancelado_at'),
-            EstadoCurso::Cerrado     => $query->whereNull('curso.cancelado_at')->whereNotNull('curso.cerrado_at'),
-            EstadoCurso::Planificado => $query->where($abierto)->where(fn ($q) => $q->whereNull('curso.fecha_inicio')->orWhereDate('curso.fecha_inicio', '>', $hoy)),
-            EstadoCurso::Terminado   => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->whereNotNull('curso.fecha_fin')->whereDate('curso.fecha_fin', '<', $hoy),
-            EstadoCurso::EnMarcha    => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->where(fn ($q) => $q->whereNull('curso.fecha_fin')->orWhereDate('curso.fecha_fin', '>=', $hoy)),
+            EstadoCurso::Cancelado  => $query->whereNotNull('curso.cancelado_at'),
+            EstadoCurso::NoIniciado => $query->where($abierto)->where(fn ($q) => $q->whereNull('curso.fecha_inicio')->orWhereDate('curso.fecha_inicio', '>', $hoy)),
+            EstadoCurso::Finalizado => $query->whereNull('curso.cancelado_at')->where(fn ($q) => $q
+                ->whereNotNull('curso.cerrado_at')
+                ->orWhere(fn ($q) => $q->whereDate('curso.fecha_inicio', '<=', $hoy)->whereNotNull('curso.fecha_fin')->whereDate('curso.fecha_fin', '<', $hoy))),
+            EstadoCurso::EnProceso  => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->where(fn ($q) => $q->whereNull('curso.fecha_fin')->orWhereDate('curso.fecha_fin', '>=', $hoy)),
         };
     }
 
