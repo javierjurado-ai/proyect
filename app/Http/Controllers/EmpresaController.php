@@ -36,11 +36,14 @@ class EmpresaController extends Controller
 
             $tipo = (string) $request->query('tipo', '');
 
+            // Filtros nuevos de la barra (empresa, cif, provincia, municipio, activo)
+            $filtros = $this->empresaService->filtrosDe($request);
+
             return view('empresa.index', $acceso + [
-                'empresas' => $this->empresaService->listado($acceso['rol'], $tipo),
+                'empresas' => $this->empresaService->listado($acceso['rol'], $tipo, filtros: $filtros),
                 'tipos'    => $this->empresaService->tiposConTexto($acceso['rol']),
                 'tipo'     => $tipo,
-            ]);
+            ] + $filtros + $this->empresaService->opcionesFiltro($acceso['rol']));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de empresas.');
         }

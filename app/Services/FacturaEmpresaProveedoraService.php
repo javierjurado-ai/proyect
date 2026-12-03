@@ -15,6 +15,7 @@ use App\Models\Enums\TipoMovimiento;
 use App\Models\FacturaEmpresaProveedora;
 use App\Models\Rol;
 use DomainException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -38,9 +39,44 @@ class FacturaEmpresaProveedoraService
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista compras.index ($filtro: pendientes|pagadas|anuladas|todas)
-    public function datosIndex(string $filtro): array
+    // $filtros (opcional) sale de filtrosDe(). El resumen de arriba no depende de los filtros.
+    public function datosIndex(string $filtro, array $filtros = []): array
     {
+        $f = $filtros + ['fDesde' => '', 'fHasta' => '', 'numeroFactura' => '', 'proveedorTexto' => '', 'conceptoTexto' => '', 'vencimiento' => ''];
+
         $todas    = $this->consulta()->with(['empresa', 'docente', 'lineas'])->orderByDesc('fecha')->orderByDesc('id')->get();
+        $sinPagar = $todas->where('estado', EstadoFacturaProveedora::Pendiente);
+
+        // El resumen de arriba es la situación general: se calcula antes de aplicar los filtros
+        $resumen = [
+            'sinPagar'     => $sinPagar->count(),
+            'vencenSemana' => $sinPagar->filter(fn ($x) => $x->fecha_vencimiento && $x->fecha_vencimiento->lte(today()->addDays(7)))->count(),
+            'pendiente'    => (float) $sinPagar->sum('total'),
+            'esteMes'      => $todas->filter(fn ($x) => $x->fecha->isSameMonth(today()))->count(),
+        ];
+
+        // Nombre del proveedor tal y como se muestra en la tabla
+        $proveedorDe       = fn ($x) => $x->empresa?->nombre ?? ($x->docente ? trim($x->docente->nombre . ' ' . $x->docente->primer_apellido) : $x->proveedor_nombre);
+        $proveedoresFiltro = $todas->map($proveedorDe)->filter()->unique()->sort()->values();
+
+        // Se filtra sobre la lista ya cargada (no está paginada)
+        $contiene = fn ($texto, $buscado) => $buscado === '' || mb_stripos((string) $texto, $buscado) !== false;
+        $todas = $todas->filter(function ($x) use ($contiene, $proveedorDe, $f) {
+            $dia = $x->fecha?->toDateString();
+            if ($f['fDesde'] !== '' && $dia < $f['fDesde']) return false;
+            if ($f['fHasta'] !== '' && $dia > $f['fHasta']) return false;
+            if (! $contiene($x->numero_factura, $f['numeroFactura'])) return false;
+            if (! $contiene($proveedorDe($x), $f['proveedorTexto'])) return false;
+            if ($f['conceptoTexto'] !== '' && ! $x->lineas->contains(fn ($l) => $contiene($l->concepto, $f['conceptoTexto']))) return false;
+
+            // Vencimiento: solo tiene sentido en las que están sin pagar
+            $sinPagar = $x->estado === EstadoFacturaProveedora::Pendiente && $x->fecha_vencimiento;
+            if ($f['vencimiento'] === 'vencidas' && ! ($sinPagar && $x->fecha_vencimiento->lt(today()))) return false;
+            if ($f['vencimiento'] === 'semana' && ! ($sinPagar && $x->fecha_vencimiento->lte(today()->addDays(7)))) return false;
+
+            return true;
+        })->values();
+
         $sinPagar = $todas->where('estado', EstadoFacturaProveedora::Pendiente);
         $pagadas  = $todas->where('estado', EstadoFacturaProveedora::Pagada);
         $anuladas = $todas->where('estado', EstadoFacturaProveedora::Anulada);
@@ -52,12 +88,6 @@ class FacturaEmpresaProveedoraService
             default      => $todas,
         };
 
-        $resumen = [
-            'sinPagar'     => $sinPagar->count(),
-            'vencenSemana' => $sinPagar->filter(fn ($f) => $f->fecha_vencimiento && $f->fecha_vencimiento->lte(today()->addDays(7)))->count(),
-            'pendiente'    => (float) $sinPagar->sum('total'),
-            'esteMes'      => $todas->filter(fn ($f) => $f->fecha->isSameMonth(today()))->count(),
-        ];
         $pestanas = [
             'todas'      => ['Todas', $todas->count()],
             'pendientes' => ['Sin pagar', $sinPagar->count()],
@@ -65,7 +95,22 @@ class FacturaEmpresaProveedoraService
             'anuladas'   => ['Anuladas', $anuladas->count()],
         ];
 
-        return compact('compras', 'filtro', 'resumen', 'pestanas');
+        return array_merge(compact('compras', 'filtro', 'resumen', 'pestanas', 'proveedoresFiltro'), $f);
+    }
+
+    // Filtros de la barra del listado, ya limpios (las fechas solo se aceptan en formato AAAA-MM-DD)
+    public function filtrosDe(Request $request): array
+    {
+        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+
+        return [
+            'fDesde'         => $fecha($request->query('fecha_desde')),
+            'fHasta'         => $fecha($request->query('fecha_hasta')),
+            'numeroFactura'  => trim((string) $request->query('numero_factura', '')),
+            'proveedorTexto' => trim((string) $request->query('proveedor', '')),
+            'conceptoTexto'  => trim((string) $request->query('concepto', '')),
+            'vencimiento'    => in_array($request->query('vencimiento'), ['vencidas', 'semana'], true) ? $request->query('vencimiento') : '',
+        ];
     }
 
     // Datos de la vista compras.formulario

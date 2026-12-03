@@ -42,9 +42,13 @@ class CentroController extends Controller
                     ->withErrors(['usuario' => 'No tienes acceso a la página.']);
             }
 
-            $centros = $this->centroService->listado();
+            // Filtros de la barra (centro_nombre, empresa, provincia, municipio, codigo_postal, tipo_centro)
+            $filtros  = $this->centroService->filtrosDe($request);
+            $centros  = $this->centroService->listado($filtros);
+            $opciones = $this->centroService->opcionesFiltro();
 
-            return view('centro.index', compact('centros', 'rol', 'nombre'));
+            // La vista recibe cada filtro y cada lista de opciones como variable propia ($centroNombre, $centrosFiltro...)
+            return view('centro.index', array_merge(compact('centros', 'rol', 'nombre'), $filtros, $opciones));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se han podido cargar los centros.');
         }

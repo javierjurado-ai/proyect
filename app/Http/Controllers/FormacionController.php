@@ -29,12 +29,16 @@ class FormacionController extends Controller
             }
             [$rol, $nombre] = $usuario;
 
-            $formaciones = $this->formacionService->paginar();
+            // Filtros de la barra (formacion_nombre, codigo_accion, activo, fecha_inicio, fecha_fin, empresa_formadora, modalidad)
+            $filtros     = $this->formacionService->filtrosDe($request);
+            $formaciones = $this->formacionService->paginar($filtros);
+            $opciones    = $this->formacionService->opcionesFiltro();
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de formaciones.');
         }
 
-        return view('formacion.index', compact('formaciones', 'rol', 'nombre'));
+        // La vista recibe cada filtro y cada lista de opciones como variable propia ($fInicio, $formacionesFiltro...)
+        return view('formacion.index', array_merge(compact('formaciones', 'rol', 'nombre'), $filtros, $opciones));
     }
 
     // Formulario de alta

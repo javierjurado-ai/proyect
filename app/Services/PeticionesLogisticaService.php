@@ -5,17 +5,20 @@ namespace App\Services;
 use App\Models\Almacen;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
+use App\Models\Centro;
 use App\Models\Curso;
 use App\Models\Enums\Estado;
 use App\Models\Enums\EstadoLogistica;
 use App\Models\Enums\EstadoSerie;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\TipoMovimiento;
+use App\Models\Formacion;
 use App\Models\Persona;
 use App\Models\PeticionesLogistica;
 use App\Models\Rol;
 use App\Models\Stock;
 use DomainException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -32,6 +35,9 @@ use Illuminate\Validation\ValidationException;
 class PeticionesLogisticaService
 {
     private const PENDIENTES = ['PENDIENTE', 'EN_PROCESO'];
+
+    // Estados del filtro de traspasos: [valor => texto]
+    private const ESTADOS_TRASPASO = ['PENDIENTE' => 'Pendiente', 'EN_PROCESO' => 'Enviado en parte', 'COMPLETADA' => 'Recibido', 'CANCELADA' => 'Cancelada'];
 
     public function __construct(
         private AlmacenService $almacenService,
@@ -247,8 +253,11 @@ class PeticionesLogisticaService
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista pedidosLogistica.index ($filtro: servir|fuera|cerradas|todas)
-    public function datosPedidos(string $filtro, $almacenId): array
+    // $filtros (opcional) sale de filtrosPedidosDe(): fechas, formación, destino y material
+    public function datosPedidos(string $filtro, $almacenId, array $filtros = []): array
     {
+        $f = $filtros + ['fDesde' => '', 'fHasta' => '', 'formacionNombre' => '', 'centroNombre' => '', 'materialTexto' => ''];
+
         $grupos = [
             'servir'   => self::PENDIENTES,
             'fuera'    => ['ENTREGADA'],
@@ -258,6 +267,18 @@ class PeticionesLogisticaService
         // Los carritos sin enviar (estado NULL) no son de logística todavía
         $base = PeticionesLogistica::whereNull('almacen_destino_id')->whereNotNull('estado')
             ->when(filled($almacenId), fn ($q) => $q->where('almacen_id', $almacenId));
+
+        // El contador del menú no depende de los filtros de búsqueda
+        $contadores = ['pedidos' => (clone $base)->whereIn('estado', $grupos['servir'])->count() ?: null];
+
+        $base->when($f['fDesde'] !== '', fn ($q) => $q->whereDate('fecha_necesaria', '>=', $f['fDesde']))
+            ->when($f['fHasta'] !== '', fn ($q) => $q->whereDate('fecha_necesaria', '<=', $f['fHasta']))
+            ->when($f['formacionNombre'] !== '', fn ($q) => $q->whereHas('curso.formacion', fn ($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")))
+            ->when($f['centroNombre'] !== '', fn ($q) => $q->whereHas('centro', fn ($c) => $c->where('nombre', 'like', "%{$f['centroNombre']}%")))
+            // Material: nombre del artículo o texto libre de la línea
+            ->when($f['materialTexto'] !== '', fn ($q) => $q->whereHas('peticionProductos', fn ($l) => $l->where(fn ($w) => $w
+                ->where('producto', 'like', "%{$f['materialTexto']}%")
+                ->orWhereHas('articulo', fn ($a) => $a->where('nombre', 'like', "%{$f['materialTexto']}%")))));
 
         $contar   = fn (array $estados) => (clone $base)->whereIn('estado', $estados)->count();
         $pestanas = [
@@ -274,7 +295,12 @@ class PeticionesLogisticaService
             ->get();
 
         $almacenes  = Almacen::orderBy('nombre')->get();
-        $contadores = ['pedidos' => $pestanas['servir'][1] ?: null];
+
+        // Opciones de los desplegables: solo lo que aparece en pedidos de cursos
+        $pedidos           = PeticionesLogistica::whereNull('almacen_destino_id')->whereNotNull('estado');
+        $formacionesFiltro = Formacion::whereHas('cursos', fn ($c) => $c->whereIn('id', (clone $pedidos)->select('curso_id')))
+            ->orderBy('nombre')->pluck('nombre');
+        $centrosFiltro     = Centro::whereIn('id', (clone $pedidos)->select('centro_id'))->orderBy('nombre')->pluck('nombre');
 
         // Faltas por fechas de los pendientes (un cálculo por almacén)
         $faltas     = [];
@@ -286,7 +312,21 @@ class PeticionesLogisticaService
             }
         }
 
-        return compact('peticiones', 'pestanas', 'filtro', 'almacenes', 'contadores', 'faltas');
+        return array_merge(compact('peticiones', 'pestanas', 'filtro', 'almacenes', 'contadores', 'faltas', 'formacionesFiltro', 'centrosFiltro'), $f);
+    }
+
+    // Filtros de la barra de pedidos, ya limpios (las fechas solo se aceptan en formato AAAA-MM-DD)
+    public function filtrosPedidosDe(Request $request): array
+    {
+        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+
+        return [
+            'fDesde'          => $fecha($request->query('fecha_desde')),
+            'fHasta'          => $fecha($request->query('fecha_hasta')),
+            'formacionNombre' => trim((string) $request->query('formacion_nombre', '')),
+            'centroNombre'    => trim((string) $request->query('centro', '')),
+            'materialTexto'   => trim((string) $request->query('material', '')),
+        ];
     }
 
     // Datos de la vista pedidosLogistica.visualizar (null si es un carrito sin enviar)
@@ -396,8 +436,11 @@ class PeticionesLogisticaService
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista traspasos.index: los que me piden (salen de mi almacén) y los que he pedido (llegan a él)
-    public function datosTraspasos(Collection $misAlmacenes, $almacenId, string $lado): array
+    // $filtros (opcional) sale de filtrosTraspasosDe(): fechas, otro almacén, formación, material y estado
+    public function datosTraspasos(Collection $misAlmacenes, $almacenId, string $lado, array $filtros = []): array
     {
+        $f = $filtros + ['fDesde' => '', 'fHasta' => '', 'otroAlmacen' => '', 'formacionNombre' => '', 'materialTexto' => '', 'estado' => ''];
+
         $almacen = $misAlmacenes->firstWhere('id', (int) $almacenId) ?? $misAlmacenes->first();
 
         $consulta = fn () => PeticionesLogistica::whereNotNull('almacen_destino_id')
@@ -407,10 +450,54 @@ class PeticionesLogisticaService
         $hePedido = $almacen ? $consulta()->where('almacen_destino_id', $almacen->id)->orderByRaw("estado = 'COMPLETADA', fecha_necesaria")->get() : collect();
 
         $traspasos = $lado === 'pedido' ? $hePedido : $mePiden;
+        // Los contadores de las tarjetas y del menú no dependen de los filtros de búsqueda
         $porEnviar = $mePiden->whereIn('estado', [EstadoLogistica::Pendiente, EstadoLogistica::EnProceso])->count();
         $enCamino  = $hePedido->whereIn('estado', [EstadoLogistica::Pendiente, EstadoLogistica::EnProceso])->count();
 
-        return compact('misAlmacenes', 'almacen', 'lado', 'traspasos', 'porEnviar', 'enCamino');
+        // Opciones de los desplegables, sacadas de los traspasos de esta dirección
+        $otro              = fn ($t) => $lado === 'pedido' ? $t->almacen?->nombre : $t->almacenDestino?->nombre;
+        $almacenesFiltro   = $traspasos->map($otro)->filter()->unique()->sort()->values();
+        $formacionesFiltro = $traspasos->map(fn ($t) => $t->curso?->formacion?->nombre)->filter()->unique()->sort()->values();
+        $estadosFiltro     = self::ESTADOS_TRASPASO;
+
+        // Se filtra sobre la lista ya cargada (no está paginada)
+        $contiene  = fn ($texto, $buscado) => mb_stripos((string) $texto, $buscado) !== false;
+        $traspasos = $traspasos->filter(function ($t) use ($otro, $contiene, $f) {
+            $necesaria = $t->fecha_necesaria?->toDateString();
+
+            if ($f['fDesde'] !== '' && ($necesaria === null || $necesaria < $f['fDesde'])) return false;
+            if ($f['fHasta'] !== '' && ($necesaria === null || $necesaria > $f['fHasta'])) return false;
+            if ($f['otroAlmacen'] !== '' && ! $contiene($otro($t), $f['otroAlmacen'])) return false;
+            if ($f['formacionNombre'] !== '' && ! $contiene($t->curso?->formacion?->nombre, $f['formacionNombre'])) return false;
+            if ($f['estado'] !== '' && $t->estado?->value !== $f['estado']) return false;
+
+            // Material: nombre del artículo o texto libre de alguna línea
+            if ($f['materialTexto'] !== '' && ! $t->peticionProductos->contains(
+                fn ($l) => $contiene($l->articulo?->nombre, $f['materialTexto']) || $contiene($l->producto, $f['materialTexto'])
+            )) return false;
+
+            return true;
+        })->values();
+
+        return array_merge(
+            compact('misAlmacenes', 'almacen', 'lado', 'traspasos', 'porEnviar', 'enCamino', 'almacenesFiltro', 'formacionesFiltro', 'estadosFiltro'),
+            $f
+        );
+    }
+
+    // Filtros de la barra de traspasos, ya limpios (las fechas solo se aceptan en formato AAAA-MM-DD)
+    public function filtrosTraspasosDe(Request $request): array
+    {
+        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+
+        return [
+            'fDesde'          => $fecha($request->query('fecha_desde')),
+            'fHasta'          => $fecha($request->query('fecha_hasta')),
+            'otroAlmacen'     => trim((string) $request->query('otro_almacen', '')),
+            'formacionNombre' => trim((string) $request->query('formacion_nombre', '')),
+            'materialTexto'   => trim((string) $request->query('material', '')),
+            'estado'          => array_key_exists((string) $request->query('estado'), self::ESTADOS_TRASPASO) ? (string) $request->query('estado') : '',
+        ];
     }
 
     // Datos de la vista traspasos.formulario. $inicial: articulo_id, cantidad y curso_id para venir rellenado

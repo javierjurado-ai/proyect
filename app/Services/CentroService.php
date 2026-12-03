@@ -8,6 +8,7 @@ use App\Models\Empresa;
 use App\Models\Enums\Contacto;
 use App\Models\Enums\TipoCentro;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 /**
@@ -21,9 +22,48 @@ class CentroService
     /*  Listado y ficha                                                    */
     /* ------------------------------------------------------------------ */
 
-    public function listado(): LengthAwarePaginator
+    // Listado de la vista centro.index. $filtros sale de filtrosDe(); sin filtros devuelve todo, como antes.
+    public function listado(array $filtros = []): LengthAwarePaginator
     {
-        return Centro::with('empresa')->orderBy('nombre')->paginate(15);
+        $f = $filtros + ['centroNombre' => '', 'empresaNombre' => '', 'provincia' => '', 'municipio' => '',
+            'codigoPostal' => '', 'tipoCentro' => ''];
+
+        return Centro::with('empresa')
+            ->when($f['centroNombre'] !== '', fn ($q) => $q->where('nombre', 'like', "%{$f['centroNombre']}%"))
+            ->when($f['empresaNombre'] !== '', fn ($q) => $q->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', "%{$f['empresaNombre']}%")))
+            ->when($f['provincia'] !== '', fn ($q) => $q->where('provincia', 'like', "%{$f['provincia']}%"))
+            ->when($f['municipio'] !== '', fn ($q) => $q->where('municipio', 'like', "%{$f['municipio']}%"))
+            ->when($f['codigoPostal'] !== '', fn ($q) => $q->where('codigo_postal', 'like', "{$f['codigoPostal']}%"))
+            ->when($f['tipoCentro'] !== '', fn ($q) => $q->where('tipo_centro', $f['tipoCentro']))
+            ->orderBy('nombre')
+            ->paginate(15)
+            ->withQueryString();
+    }
+
+    // Filtros de la barra del listado, ya limpios (lo que no es válido se ignora)
+    public function filtrosDe(Request $request): array
+    {
+        return [
+            'centroNombre'  => trim((string) $request->query('centro_nombre', '')),
+            'empresaNombre' => trim((string) $request->query('empresa', '')),
+            'provincia'     => trim((string) $request->query('provincia', '')),
+            'municipio'     => trim((string) $request->query('municipio', '')),
+            'codigoPostal'  => trim((string) $request->query('codigo_postal', '')),
+            'tipoCentro'    => TipoCentro::tryFrom((string) $request->query('tipo_centro', ''))?->value ?? '',
+        ];
+    }
+
+    // Opciones de los desplegables de la barra de filtros
+    public function opcionesFiltro(): array
+    {
+        return [
+            'centrosFiltro'     => Centro::orderBy('nombre')->pluck('nombre'),
+            'empresasFiltro'    => Empresa::whereHas('centros')->orderBy('nombre')->pluck('nombre'),
+            'provinciasFiltro'  => Centro::whereNotNull('provincia')->distinct()->orderBy('provincia')->pluck('provincia'),
+            'municipiosFiltro'  => Centro::whereNotNull('municipio')->distinct()->orderBy('municipio')->pluck('municipio'),
+            'tiposCentroFiltro' => collect(TipoCentro::cases())
+                ->mapWithKeys(fn ($t) => [$t->value => ucfirst(strtolower($t->value))]),
+        ];
     }
 
     // Datos de la vista centro.visualizar (menos rol y nombre)
