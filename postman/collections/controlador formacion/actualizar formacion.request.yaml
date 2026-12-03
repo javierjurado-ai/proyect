@@ -4,21 +4,16 @@ url: http://127.0.0.1:8000/formaciones/2
 method: PUT
 body:
   type: json
-  content: "{\r
-
-    \    \r
-
-    \    \"nombre\": \"Programación en Python\",\r
-
-    \    \"codigo_accion\": \"AF-011\",\r
-
-    \    \"modalidad\": \"TELEFORMACION\",\r
-
-    \    \"sector\": \"Informática\",\r
-
-    \    \"horas_totales\": 50,\r
-
-    \    \"activo\": 1\r
-
-    }"
+  content: |-
+    {
+      "nombre": "Programación en Python",
+      "codigo_accion": "AF-011",
+      "area_profesional_id": 56,
+      "modalidad": "TELEFORMACION",
+      "nivel": "SUPERIOR",
+      "horas_teleformacion": 50,
+      "objetivos": "Programar scripts en Python para automatizar tareas.",
+      "contenidos": "1. Sintaxis\n2. Estructuras de datos\n3. Ficheros",
+      "activo": true
+    }
 order: 4000

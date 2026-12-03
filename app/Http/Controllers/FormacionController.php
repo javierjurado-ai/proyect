@@ -55,7 +55,7 @@ class FormacionController extends Controller
         }
         [$rol, $nombre] = $usuario;
 
-        return view('formacion.formulario', compact('rol', 'nombre'));
+        return view('formacion.formulario', compact('rol', 'nombre') + $this->formacionService->opcionesFormulario());
     }
 
     // Formulario de edición con los datos de la formación
@@ -74,13 +74,13 @@ class FormacionController extends Controller
         abort_if($formacion === null, 404);
         [$rol, $nombre] = $usuario;
 
-        return view('formacion.formulario', compact('formacion', 'rol', 'nombre'));
+        return view('formacion.formulario', compact('formacion', 'rol', 'nombre') + $this->formacionService->opcionesFormulario());
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
     public function store(Request $request)
     {
-        $datos = $request->validate(FormacionService::reglas());
+        $datos = $request->validate(FormacionService::reglas(), FormacionService::mensajes());
         // El checkbox sin marcar no se envía: se guarda como 0
         $datos['activo'] = $request->has('activo') ? 1 : 0;
 
@@ -99,12 +99,15 @@ class FormacionController extends Controller
         $formacion = $this->formacionService->buscar($id);
         abort_if($formacion === null, 404);
 
-        $datos = $request->validate(FormacionService::reglas());
+        $datos = $request->validate(FormacionService::reglas($formacion->id), FormacionService::mensajes());
         // El checkbox sin marcar no se envía: se guarda como 0
         $datos['activo'] = $request->has('activo') ? 1 : 0;
 
         try {
             $this->formacionService->actualizar($formacion, $datos);
+        } catch (\DomainException $e) {
+            // Regla de FUNDAE (grupos ya comunicados): el formulario la enseña arriba
+            return back()->withInput()->withErrors(['api' => $e->getMessage()]);
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido actualizar la formación.');
         }
@@ -185,10 +188,12 @@ class FormacionController extends Controller
             return response()->json(['mensaje' => 'Formación no encontrada'], 404);
         }
 
-        $datos = $request->validate(FormacionService::reglas());
+        $datos = $request->validate(FormacionService::reglas($formacion->id), FormacionService::mensajes());
 
         try {
             return response()->json($this->formacionService->actualizar($formacion, $datos));
+        } catch (\DomainException $e) {
+            return response()->json(['mensaje' => $e->getMessage()], 422);
         } catch (Throwable $e) {
             return $this->errorJson($e, 'No se ha podido actualizar la formación.');
         }

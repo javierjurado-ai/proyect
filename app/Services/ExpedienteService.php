@@ -42,6 +42,14 @@ class ExpedienteService
         $coms = $curso->comunicacionesFundae()->get();
         $puntos = [];
 
+        // 0. El grupo coincide con su acción formativa (modalidad, nivel y horas)
+        $formacion = $curso->formacion;
+        if ($formacion && ! $formacion->coincideCon($curso)) {
+            $puntos[] = $this->punto('Grupo y acción formativa', 'falta',
+                'El grupo es ' . mb_strtolower($formacion->describir($curso)) . ' y la acción, ' . mb_strtolower($formacion->describir())
+                . '. En FUNDAE son acciones distintas: crea otra acción para este grupo.', 'informacion');
+        }
+
         // 1. Encomienda de cada empresa
         $sinEncomienda = $empresas->reject->tieneEncomienda()->pluck('nombre');
         $puntos[] = $empresas->isEmpty()

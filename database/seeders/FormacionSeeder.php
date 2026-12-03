@@ -63,10 +63,16 @@ class FormacionSeeder extends Seeder
 
     public function run(): void
     {
-        foreach (self::FORMACIONES as $codigo => [$nombre, $area, $horas, $activo]) {
+        foreach (self::FORMACIONES as $codigo => [$nombre, $area, $horas, $activo, $objetivos, $contenidos]) {
             DB::table('formacion')->insert([
                 'nombre'              => $nombre,
-                'codigo_accion'       => $codigo,
+                'codigo_accion'       => (string) $codigo,
+                'objetivos'           => $objetivos,
+                'contenidos'          => $contenidos,
+                // Datos de prueba: presencial de nivel básico (un grupo de otra modalidad necesita otra acción)
+                'modalidad'           => 'PRESENCIAL',
+                'nivel'               => 'BASICO',
+                'horas_presenciales'  => $horas,
                 'horas_totales'       => $horas,
                 'activo'              => $activo ? 1 : 0,
                 'area_profesional_id' => $this->idDe('area_profesional', ['codigo' => $area]),

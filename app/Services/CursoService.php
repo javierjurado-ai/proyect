@@ -305,6 +305,7 @@ class CursoService
         }
 
         return DB::transaction(function () use ($datos, $cal, $personaId) {
+            $datos = $this->conDatosDeAccion($datos);
             $curso = Curso::create(
                 collect($datos)->except(['coordinador', 'actividad'])->all()
             );
@@ -340,7 +341,7 @@ class CursoService
             $antes = $curso->only(CalendarioCursoService::CAMPOS);
             $antesFundae = $curso->only(ComunicacionFundaeService::CAMPOS);
 
-            $curso->update($datos);
+            $curso->update($this->conDatosDeAccion($datos, $curso));
             $this->fundae->alCambiarCurso($curso, $antesFundae);
 
             if ($curso->wasChanged('presupuesto_id')) {
@@ -357,6 +358,54 @@ class CursoService
 
             return $cambios;
         });
+    }
+
+    /**
+     * El grupo hereda de su acción formativa el código, los objetivos, los contenidos, la modalidad,
+     * el nivel y las horas (en FUNDAE son de la acción). Si la acción aún no los tiene (acciones
+     * anteriores a este cambio), los toma de este grupo. Lanza DomainException si faltan.
+     *
+     * Al editar ($curso) un grupo que sigue en la misma acción pero no coincide con ella en modalidad,
+     * nivel u horas (grupos de antes de este cambio), no se le cambian en silencio: DomainException.
+     * Para arreglarlo, se crea una acción con los datos del grupo y se elige en el formulario.
+     */
+    private function conDatosDeAccion(array $datos, ?Curso $curso = null): array
+    {
+        $formacion = Formacion::findOrFail($datos['formacion_id']);
+
+        if ($curso && (int) $curso->formacion_id === (int) $formacion->id && ! $formacion->coincideCon($curso)) {
+            throw new \DomainException('Este grupo es ' . mb_strtolower($formacion->describir($curso)) . ' y su acción formativa «' . $formacion->nombre
+                . '» es ' . mb_strtolower($formacion->describir()) . '. En FUNDAE serían acciones distintas: crea una acción formativa con los datos de este grupo y elígela aquí.');
+        }
+
+        if (! $formacion->tieneDatosDeAccion()) {
+            if (empty($datos['modalidad']) || empty($datos['objetivos']) || empty($datos['contenido'])) {
+                throw new \DomainException('La acción formativa «' . $formacion->nombre . '» no tiene modalidad, objetivos ni contenidos: complétala en Formaciones o rellénalos aquí.');
+            }
+            $codigo = trim((string) ($datos['codigo_accion'] ?? ''));
+            if (! $formacion->codigo_accion && $codigo !== ''
+                && Formacion::where('codigo_accion', $codigo)->where('id', '!=', $formacion->id)->exists()) {
+                throw new \DomainException("El código de acción $codigo ya es de otra formación.");
+            }
+
+            $formacion->update([
+                'codigo_accion'       => $formacion->codigo_accion ?: ($codigo !== '' ? $codigo : null),
+                'objetivos'           => $datos['objetivos'],
+                'contenidos'          => $datos['contenido'],
+                'modalidad'           => $datos['modalidad'],
+                'nivel'               => (int) ($datos['nivel_formacion'] ?? 0) === 1 ? 'SUPERIOR' : 'BASICO',
+                'horas_presenciales'  => $datos['modalidad'] === 'TELEFORMACION' ? null : ($datos['horas_presenciales'] ?? null),
+                'horas_teleformacion' => $datos['modalidad'] === 'PRESENCIAL' ? null : ($datos['horas_teleformacion'] ?? null),
+                'horas_totales'       => (float) ($datos['horas_presenciales'] ?? 0) + (float) ($datos['horas_teleformacion'] ?? 0),
+            ]);
+        }
+
+        $heredados = $formacion->datosParaGrupo();
+        if (empty($heredados['codigo_accion']) && empty($datos['codigo_accion'])) {
+            throw new \DomainException('La acción formativa «' . $formacion->nombre . '» no tiene código de acción: ponlo en Formaciones.');
+        }
+
+        return array_merge($datos, $heredados);
     }
 
     // Borra el curso y su calendario. Lanza DomainException si tiene relaciones activas
@@ -889,7 +938,11 @@ class CursoService
 
         $modalidades = $this->modalidades();
 
-        return compact('formaciones', 'centrosEmpresa', 'presupuestosFormacion', 'turnos', 'modalidades', 'empresas');
+        // Datos de cada acción para rellenar el formulario del grupo al elegirla
+        $formacionesDatos = Formacion::whereIn('id', $formaciones->keys())->get()
+            ->mapWithKeys(fn (Formacion $f) => [$f->id => $f->datosParaGrupo()]);
+
+        return compact('formaciones', 'formacionesDatos', 'centrosEmpresa', 'presupuestosFormacion', 'turnos', 'modalidades', 'empresas');
     }
 
     /* ------------------------------------------------------------------ */
