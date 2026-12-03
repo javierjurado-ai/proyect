@@ -7,6 +7,7 @@ use App\Models\Enums\Genero;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\TipoRol;
 use App\Models\Persona;
+use App\Models\Rol;
 use App\Models\Usuario;
 use App\Services\PersonaService;
 use Illuminate\Database\QueryException;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
 use Illuminate\Routing\Controller;
+
 class PersonaController extends Controller
 {
     public function __construct(private PersonaService $personaService) {}
@@ -83,7 +85,14 @@ class PersonaController extends Controller
             return $this->errorAtras($e, 'No se ha podido guardar la persona.');
         }
     }
+    public function visualizarPersona(Persona $persona)
+    {
+        $conectadoId = Auth::user()?->persona_id;
 
+        abort_unless($this->personaService->puedeVerPersonas($conectadoId), 403);
+
+        return view('persona.visualizar', $this->personaService->datosVisualizar($persona, $conectadoId));
+    }
     // Muestra el formulario con los datos de la persona para editarla
     public function editarFormulario(Request $request, $id)
     {

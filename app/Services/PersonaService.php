@@ -51,7 +51,28 @@ class PersonaService
 
         return ['rol' => $rol, 'nombre' => $this->nombreCompleto($personaId)];
     }
+    // Solo administrador y coordinador ven los datos personales (igual que en la vista de curso)
+    public function puedeVerPersonas(?int $personaId): bool
+    {
+        return in_array($this->rol($personaId), [TipoRol::Administrador->value, TipoRol::Coordinador->value], true);
+    }
 
+    // Datos de la vista persona.visualizar
+    public function datosVisualizar(Persona $persona, ?int $conectadoId): array
+    {
+        $persona->load([
+            'usuario',
+            'roles',
+            'cursoAlumno.curso.formacion',
+            'cursoDocentes.curso.formacion',
+        ]);
+
+        return [
+            'persona' => $persona,
+            'rol'     => $this->rol($conectadoId),
+            'nombre'  => $this->nombreCompleto($conectadoId),
+        ];
+    }
     /* ------------------------------------------------------------------ */
     /*  Consultas y formularios                                            */
     /* ------------------------------------------------------------------ */
@@ -69,7 +90,7 @@ class PersonaService
 
         return Persona::query()
             // Persona: nombre, apellidos, nombre completo, DNI, NIE o email
-            ->when($f['buscar'] !== '', fn ($q) => $q->where(fn ($w) => $w
+            ->when($f['buscar'] !== '', fn($q) => $q->where(fn($w) => $w
                 ->where('nombre', 'like', "%{$f['buscar']}%")
                 ->orWhere('primer_apellido', 'like', "%{$f['buscar']}%")
                 ->orWhere('segundo_apellido', 'like', "%{$f['buscar']}%")
@@ -77,12 +98,12 @@ class PersonaService
                 ->orWhere('DNI', 'like', "%{$f['buscar']}%")
                 ->orWhere('NIE', 'like', "%{$f['buscar']}%")
                 ->orWhere('email', 'like', "%{$f['buscar']}%")))
-            ->when($f['rolFiltro'] !== '', fn ($q) => $q->whereHas('roles', fn ($r) => $r->where('rol.rol', $f['rolFiltro'])))
+            ->when($f['rolFiltro'] !== '', fn($q) => $q->whereHas('roles', fn($r) => $r->where('rol.rol', $f['rolFiltro'])))
             // Acceso: si tiene usuario para entrar en el ERP
-            ->when($f['acceso'] === 'si', fn ($q) => $q->whereHas('usuario'))
-            ->when($f['acceso'] === 'no', fn ($q) => $q->whereDoesntHave('usuario'))
-            ->when($f['genero'] !== '', fn ($q) => $q->where('genero', $f['genero']))
-            ->when($f['lopd'] !== '', fn ($q) => $q->where('LOPD', $f['lopd']))
+            ->when($f['acceso'] === 'si', fn($q) => $q->whereHas('usuario'))
+            ->when($f['acceso'] === 'no', fn($q) => $q->whereDoesntHave('usuario'))
+            ->when($f['genero'] !== '', fn($q) => $q->where('genero', $f['genero']))
+            ->when($f['lopd'] !== '', fn($q) => $q->where('LOPD', $f['lopd']))
             ->get();
     }
 
@@ -102,8 +123,8 @@ class PersonaService
     public function opcionesFiltro(): array
     {
         return [
-            'rolesFiltro'   => collect(TipoRol::cases())->mapWithKeys(fn ($r) => [$r->value => ucfirst(strtolower($r->value))]),
-            'generosFiltro' => collect(Genero::cases())->mapWithKeys(fn ($g) => [$g->value => ucfirst(strtolower($g->value))]),
+            'rolesFiltro'   => collect(TipoRol::cases())->mapWithKeys(fn($r) => [$r->value => ucfirst(strtolower($r->value))]),
+            'generosFiltro' => collect(Genero::cases())->mapWithKeys(fn($g) => [$g->value => ucfirst(strtolower($g->value))]),
         ];
     }
 
@@ -136,7 +157,7 @@ class PersonaService
 
     private function opcionesFormulario(): array
     {
-        $opciones = fn (array $casos) => collect($casos)->mapWithKeys(fn ($c) => [$c->value => ucfirst(strtolower($c->value))]);
+        $opciones = fn(array $casos) => collect($casos)->mapWithKeys(fn($c) => [$c->value => ucfirst(strtolower($c->value))]);
 
         return [
             'generos' => $opciones(Genero::cases()),

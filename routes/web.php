@@ -25,6 +25,7 @@ use App\Http\Controllers\MaterialAlumnosController;
 use App\Http\Controllers\FacturacionController;
 use App\Http\Controllers\AlmacenController;
 use App\Http\Controllers\ArticuloController;
+use App\Http\Controllers\ComercialController;
 use App\Http\Controllers\CursoEmpresaController;
 use App\Http\Controllers\MovimientoAlmacenController;
 use App\Http\Controllers\FacturaController;
@@ -287,27 +288,25 @@ Route::middleware('auth')->group(function () {
         Route::post('/peticionesLogistica/{id}/servir', [PeticionesLogisticaController::class, 'servirPeticion'])->whereNumber('id');
         Route::post('/peticionesLogistica/{id}/devolver', [PeticionesLogisticaController::class, 'devolverPeticion'])->whereNumber('id');
 
-        Route::get('/movimientoAlmacen/listar', [MovimientoAlmacenController::class, 'listarMovimientos']);
-        Route::get('/movimientoAlmacen/{id}', [MovimientoAlmacenController::class, 'obtenerMovimientoPorID'])->whereNumber('id');
         Route::post('/movimientoAlmacen', [MovimientoAlmacenController::class, 'registrarMovimiento']);
     });
 
     // CRM comercial: contactos, seguimiento, encomienda, agenda
     Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
-        Route::get('/view/agenda', [\App\Http\Controllers\ComercialController::class, 'agenda'])->name('comercial.agenda');
-        Route::post('/empresa/{empresa}/contactos', [\App\Http\Controllers\ComercialController::class, 'guardarContacto'])->name('empresa.contacto.store');
-        Route::put('/empresa/{empresa}/contactos/{contacto}', [\App\Http\Controllers\ComercialController::class, 'guardarContacto'])->name('empresa.contacto.update');
-        Route::delete('/empresa/{empresa}/contactos/{contacto}', [\App\Http\Controllers\ComercialController::class, 'borrarContacto'])->name('empresa.contacto.destroy');
-        Route::post('/empresa/{empresa}/acciones', [\App\Http\Controllers\ComercialController::class, 'guardarAccion'])->name('empresa.accion.store');
-        Route::patch('/accion-comercial/{accion}/hecha', [\App\Http\Controllers\ComercialController::class, 'hecha'])->name('comercial.accion.hecha');
-        Route::post('/empresa/{empresa}/encomienda', [\App\Http\Controllers\ComercialController::class, 'encomienda'])->name('empresa.encomienda');
+        Route::get('/view/agenda', [ComercialController::class, 'agenda'])->name('comercial.agenda');
+        Route::post('/empresa/{empresa}/contactos', [ComercialController::class, 'guardarContacto'])->name('empresa.contacto.store');
+        Route::put('/empresa/{empresa}/contactos/{contacto}', [ComercialController::class, 'guardarContacto'])->name('empresa.contacto.update');
+        Route::delete('/empresa/{empresa}/contactos/{contacto}', [ComercialController::class, 'borrarContacto'])->name('empresa.contacto.destroy');
+        Route::post('/empresa/{empresa}/acciones', [ComercialController::class, 'guardarAccion'])->name('empresa.accion.store');
+        Route::patch('/accion-comercial/{accion}/hecha', [ComercialController::class, 'hecha'])->name('comercial.accion.hecha');
+        Route::post('/empresa/{empresa}/encomienda', [ComercialController::class, 'encomienda'])->name('empresa.encomienda');
     });
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL')->group(function () {
-        Route::get('/empresa/{empresa}/encomienda', [\App\Http\Controllers\ComercialController::class, 'descargarEncomienda'])->name('empresa.encomienda.descargar');
+        Route::get('/empresa/{empresa}/encomienda', [ComercialController::class, 'descargarEncomienda'])->name('empresa.encomienda.descargar');
     });
     Route::middleware('rol:ADMINISTRADOR')->group(function () {
-        Route::get('/view/objetivos-comerciales', [\App\Http\Controllers\ComercialController::class, 'objetivos'])->name('comercial.objetivos');
-        Route::post('/view/objetivos-comerciales', [\App\Http\Controllers\ComercialController::class, 'guardarObjetivos'])->name('comercial.objetivos.guardar');
+        Route::get('/view/objetivos-comerciales', [ComercialController::class, 'objetivos'])->name('comercial.objetivos');
+        Route::post('/view/objetivos-comerciales', [ComercialController::class, 'guardarObjetivos'])->name('comercial.objetivos.guardar');
     });
 
     // Facturas emitidas a clientes (LOGISTA no las ve)
@@ -407,6 +406,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/persona/listar', [PersonaController::class, 'listarPersona']);
         Route::get('/persona/{id}', [PersonaController::class, 'obtenerUsuarioPorID']);
         Route::delete('/persona/{id}', [PersonaController::class, 'eliminarPersona']);
+        Route::get('/persona/{persona}/ver', [PersonaController::class, 'visualizarPersona'])->name('persona.visualizar');
 
         // Alumnos del curso
         Route::get('/view/formulario/crearTablaAlumno/{id}', [CursoController::class, 'crearTablaPorAlumno'])->name('curso.crearTablaPorAlumno');
