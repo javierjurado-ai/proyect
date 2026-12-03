@@ -426,7 +426,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/curso/{curso}/docentes', [CursoController::class, 'guardarDocentes'])->name('curso.docente.store');
         Route::post('/curso/rolDocente/{id}', [CursoController::class, 'agregarRolDocente']);
         Route::post('/curso/CursoDocente/{id}', [CursoController::class, 'agregarCursoDocente']);
-        Route::post('/curso/{curso}/estado', [\App\Http\Controllers\CursoCoordinacionController::class, 'cambiarEstado'])->name('curso.estado');
+
 
         // Listados de alumnos y docentes
         Route::get('/view/alumnos', [AlumnoController::class, 'index'])->name('alumno.index');
