@@ -300,6 +300,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/empresa/{empresa}/acciones', [ComercialController::class, 'guardarAccion'])->name('empresa.accion.store');
         Route::patch('/accion-comercial/{accion}/hecha', [ComercialController::class, 'hecha'])->name('comercial.accion.hecha');
         Route::post('/empresa/{empresa}/encomienda', [ComercialController::class, 'encomienda'])->name('empresa.encomienda');
+        Route::post('/empresa/rapida', [EmpresaController::class, 'crearRapida'])->name('empresa.crearRapida');
     });
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL')->group(function () {
         Route::get('/empresa/{empresa}/encomienda', [ComercialController::class, 'descargarEncomienda'])->name('empresa.encomienda.descargar');
@@ -312,7 +313,7 @@ Route::middleware('auth')->group(function () {
     // Facturas emitidas a clientes (LOGISTA no las ve)
     Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
         // Pantallas de facturación
-        Route::get('/view/facturas', [FacturacionController::class, 'index'])->name('facturacion.index');
+        
         Route::get('/view/facturas/{id}', [FacturacionController::class, 'ver'])->name('facturacion.ver')->whereNumber('id');
         Route::get('/view/facturas/{id}/imprimir', [FacturacionController::class, 'imprimir'])->name('facturacion.imprimir')->whereNumber('id');
         Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
@@ -394,7 +395,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
-
+        Route::get('/view/facturas', [FacturacionController::class, 'index'])->name('facturacion.index');
         // Personas
         Route::get('/view/persona', [PersonaController::class, 'index'])->name('persona.index');
         Route::get('/view/formularioPersona', [PersonaController::class, 'create'])->name('persona.crearFormulario');

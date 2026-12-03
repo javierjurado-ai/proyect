@@ -34,70 +34,101 @@ class FacturacionService
     // Datos de la vista facturacion.index ($pestana ya validada: pendientes|borradores|cobro|todas)
     // $filtros (opcional) sale de filtrosDe(). Empresa, formación, acción y grupo se aplican en todas las pestañas;
     // fechas, nº de factura y "solo vencidas", solo en las pestañas de facturas.
-    public function datosIndex(string $pestana, int $anio, array $filtros = []): array
+    public function datosIndex(string $pestana, int $anio, array $filtros = [], ?int $coordinadorId = null): array
     {
-        $f = $filtros + ['empresaNombre' => '', 'formacionNombre' => '', 'codigoAccion' => '', 'codigoGrupo' => '',
-            'fDesde' => '', 'fHasta' => '', 'numeroTexto' => '', 'soloVencidas' => false];
+        $f = $filtros + [
+            'empresaNombre' => '',
+            'formacionNombre' => '',
+            'codigoAccion' => '',
+            'codigoGrupo' => '',
+            'fDesde' => '',
+            'fHasta' => '',
+            'numeroTexto' => '',
+            'soloVencidas' => false
+        ];
 
-        $cursos   = $this->comoArrays($this->facturas->pendientesFacturar());
-        $alquiler = $this->comoArrays($this->facturas->alquileresPendientes());
-        $cargos   = $this->comoArrays($this->facturas->cargosPendientes());
+        // Si es coordinador, solo sus facturas (null = sin restricción)
+        $delCoordinador = fn($q) => $q->when(
+            $coordinadorId !== null,
+            fn($q) => $q->where('persona_id', $coordinadorId)
+        );
+
+        $cursos   = $coordinadorId === null ? $this->comoArrays($this->facturas->pendientesFacturar()) : collect();
+        $alquiler = $coordinadorId === null ? $this->comoArrays($this->facturas->alquileresPendientes()) : collect();
+        $cargos   = $coordinadorId === null ? $this->comoArrays($this->facturas->cargosPendientes()) : collect();
 
         // Opciones de los desplegables (antes de filtrar)
         $empresasFiltro = $cursos->pluck('empresa')
-            ->merge($alquiler->flatMap(fn ($c) => collect($c['empresas'])->pluck('empresa')))
+            ->merge($alquiler->flatMap(fn($c) => collect($c['empresas'])->pluck('empresa')))
             ->merge($cargos->pluck('empresa'))
-            ->merge(Factura::with('empresa:id,nombre')->get(['id', 'empresa_id', 'cliente_nombre'])->map(fn ($x) => $x->cliente_nombre ?? $x->empresa?->nombre))
+            ->merge($delCoordinador(Factura::with('empresa:id,nombre'))
+                ->get(['id', 'empresa_id', 'cliente_nombre'])
+                ->map(fn($x) => $x->cliente_nombre ?? $x->empresa?->nombre))
             ->filter()->unique()->sort()->values();
-        $formacionesFiltro = $cursos->pluck('formacion')->merge($alquiler->pluck('formacion'))->merge($cargos->pluck('formacion'))
-            ->merge(Formacion::whereHas('cursos', fn ($c) => $c->whereIn('id', Factura::whereNotNull('curso_id')->select('curso_id')))->pluck('nombre'))
+
+        $formacionesFiltro = $cursos->pluck('formacion')
+            ->merge($alquiler->pluck('formacion'))
+            ->merge($cargos->pluck('formacion'))
+            ->merge(Formacion::whereHas('cursos', fn($c) => $c->whereIn(
+                'id',
+                $delCoordinador(Factura::whereNotNull('curso_id'))->select('curso_id')
+            ))->pluck('nombre'))
             ->filter()->unique()->sort()->values();
 
         // Por facturar: se filtran las listas que ya devuelve FacturaService
-        $contiene = fn ($texto, $buscado) => $buscado === '' || mb_stripos((string) $texto, $buscado) !== false;
-        $delCurso = fn (array $x) => $contiene($x['formacion'] ?? '', $f['formacionNombre'])
-            && $contiene($x['codigo_accion'] ?? '', $f['codigoAccion']) && $contiene($x['codigo_grupo'] ?? '', $f['codigoGrupo']);
-        $cursos = $cursos->filter(fn ($x) => $delCurso($x) && $contiene($x['empresa'] ?? '', $f['empresaNombre']))->values();
-        $cargos = $cargos->filter(fn ($x) => $delCurso($x) && $contiene($x['empresa'] ?? '', $f['empresaNombre']))->values();
+        $contiene = fn($texto, $buscado) => $buscado === '' || mb_stripos((string) $texto, $buscado) !== false;
+        $delCurso = fn(array $x) => $contiene($x['formacion'] ?? '', $f['formacionNombre'])
+            && $contiene($x['codigo_accion'] ?? '', $f['codigoAccion'])
+            && $contiene($x['codigo_grupo'] ?? '', $f['codigoGrupo']);
+
+        $cursos = $cursos->filter(fn($x) => $delCurso($x) && $contiene($x['empresa'] ?? '', $f['empresaNombre']))->values();
+        $cargos = $cargos->filter(fn($x) => $delCurso($x) && $contiene($x['empresa'] ?? '', $f['empresaNombre']))->values();
+
         // Alquiler: un curso con varias empresas; se quitan las que no coinciden y el curso si se queda sin ninguna
         $alquiler = $alquiler->filter($delCurso)
             ->map(function ($c) use ($contiene, $f) {
-                $c['empresas'] = collect($c['empresas'])->filter(fn ($e) => $contiene($e['empresa'] ?? '', $f['empresaNombre']))->values()->all();
+                $c['empresas'] = collect($c['empresas'])
+                    ->filter(fn($e) => $contiene($e['empresa'] ?? '', $f['empresaNombre']))
+                    ->values()->all();
 
                 return $c;
             })
-            ->filter(fn ($c) => count($c['empresas']) > 0)->values();
+            ->filter(fn($c) => count($c['empresas']) > 0)->values();
 
         // Pestañas de facturas: los mismos filtros se usan en el listado y en los contadores
         $numeroDigitos = preg_match('/(\d+)\s*$/', $f['numeroTexto'], $m) ? (int) $m[1] : null;
-        $filtrar = fn ($q) => $q
-            ->when($f['empresaNombre'] !== '', fn ($q) => $q->where(fn ($w) => $w
+
+        $filtrar = fn($q) => $delCoordinador($q)
+            ->when($f['empresaNombre'] !== '', fn($q) => $q->where(fn($w) => $w
                 ->where('cliente_nombre', 'like', "%{$f['empresaNombre']}%")
-                ->orWhereHas('empresa', fn ($e) => $e->where('nombre', 'like', "%{$f['empresaNombre']}%"))))
-            ->when($f['formacionNombre'] !== '', fn ($q) => $q->whereHas('curso.formacion', fn ($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")))
-            ->when($f['codigoAccion'] !== '', fn ($q) => $q->whereHas('curso', fn ($c) => $c->where('codigo_accion', 'like', "%{$f['codigoAccion']}%")))
-            ->when($f['codigoGrupo'] !== '', fn ($q) => $q->whereHas('curso', fn ($c) => $c->where('codigo_grupo', 'like', "%{$f['codigoGrupo']}%")))
-            ->when($f['fDesde'] !== '', fn ($q) => $q->whereDate('fecha_emision', '>=', $f['fDesde']))
-            ->when($f['fHasta'] !== '', fn ($q) => $q->whereDate('fecha_emision', '<=', $f['fHasta']))
+                ->orWhereHas('empresa', fn($e) => $e->where('nombre', 'like', "%{$f['empresaNombre']}%"))))
+            ->when($f['formacionNombre'] !== '', fn($q) => $q->whereHas('curso.formacion', fn($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")))
+            ->when($f['codigoAccion'] !== '', fn($q) => $q->whereHas('curso', fn($c) => $c->where('codigo_accion', 'like', "%{$f['codigoAccion']}%")))
+            ->when($f['codigoGrupo'] !== '', fn($q) => $q->whereHas('curso', fn($c) => $c->where('codigo_grupo', 'like', "%{$f['codigoGrupo']}%")))
+            ->when($f['fDesde'] !== '', fn($q) => $q->whereDate('fecha_emision', '>=', $f['fDesde']))
+            ->when($f['fHasta'] !== '', fn($q) => $q->whereDate('fecha_emision', '<=', $f['fHasta']))
             // Nº factura (F-2026-00012 se calcula): número de la serie o, en los borradores, el id ("Borrador #12")
-            ->when($f['numeroTexto'] !== '', fn ($q) => $numeroDigitos === null
+            ->when($f['numeroTexto'] !== '', fn($q) => $numeroDigitos === null
                 ? $q->whereRaw('1 = 0')
-                : $q->where(fn ($w) => $w->where('numero', $numeroDigitos)
-                    ->orWhere(fn ($b) => $b->whereNull('numero')->where('id', $numeroDigitos))))
-            ->when($f['soloVencidas'], fn ($q) => $q
+                : $q->where(fn($w) => $w->where('numero', $numeroDigitos)
+                    ->orWhere(fn($b) => $b->whereNull('numero')->where('id', $numeroDigitos))))
+            ->when($f['soloVencidas'], fn($q) => $q
                 ->whereIn('estado', [EstadoFactura::Emitida->value, EstadoFactura::CobradaParcial->value])
                 ->whereDate('fecha_vencimiento', '<', today()));
 
         $facturas = $filtrar(Factura::with(['serie', 'empresa', 'curso.formacion'])->withSum('cobros as cobrado', 'importe'))
-            ->when($pestana === 'borradores', fn ($q) => $q->where('estado', EstadoFactura::Borrador->value))
-            ->when($pestana === 'cobro', fn ($q) => $q->whereIn('estado', [EstadoFactura::Emitida->value, EstadoFactura::CobradaParcial->value]))
-            ->when($pestana === 'todas', fn ($q) => $q->where(fn ($w) => $w->whereYear('fecha_emision', $anio)->orWhereNull('fecha_emision')))
-            ->orderByRaw('fecha_emision IS NULL DESC')->orderByDesc('fecha_emision')->orderByDesc('id')
+            ->when($pestana === 'borradores', fn($q) => $q->where('estado', EstadoFactura::Borrador->value))
+            ->when($pestana === 'cobro', fn($q) => $q->whereIn('estado', [EstadoFactura::Emitida->value, EstadoFactura::CobradaParcial->value]))
+            ->when($pestana === 'todas', fn($q) => $q->where(fn($w) => $w->whereYear('fecha_emision', $anio)->orWhereNull('fecha_emision')))
+            ->orderByRaw('fecha_emision IS NULL DESC')
+            ->orderByDesc('fecha_emision')
+            ->orderByDesc('id')
             ->get();
 
-        $contar = fn (array $estados) => $filtrar(Factura::whereIn('estado', $estados))->count();
+        $contar = fn(array $estados) => $filtrar(Factura::whereIn('estado', $estados))->count();
+
         $pestanas = [
-            'pendientes' => ['Por facturar', $cursos->count() + $alquiler->sum(fn ($c) => count($c['empresas'])) + $cargos->count()],
+            'pendientes' => ['Por facturar', $cursos->count() + $alquiler->sum(fn($c) => count($c['empresas'])) + $cargos->count()],
             'borradores' => ['Borradores', $contar([EstadoFactura::Borrador->value])],
             'cobro'      => ['Pendientes de cobro', $contar([EstadoFactura::Emitida->value, EstadoFactura::CobradaParcial->value])],
             'todas'      => ['Todas', null],
@@ -116,7 +147,7 @@ class FacturacionService
     // Filtros de la barra (la pestaña y el año ya los recibe datosIndex), ya limpios
     public function filtrosDe(Request $request): array
     {
-        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+        $fecha = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
 
         return [
             'empresaNombre'   => trim((string) $request->query('empresa', '')),
@@ -139,7 +170,7 @@ class FacturacionService
             return null;
         }
 
-        $formasPago = collect(FormaPago::cases())->mapWithKeys(fn ($f) => [$f->value => ucfirst(strtolower($f->value))])->all();
+        $formasPago = collect(FormaPago::cases())->mapWithKeys(fn($f) => [$f->value => ucfirst(strtolower($f->value))])->all();
 
         return compact('factura', 'formasPago');
     }
@@ -158,7 +189,7 @@ class FacturacionService
     public function filaPendiente(int $cursoId, int $empresaId): array
     {
         $fila = $this->comoArrays($this->facturas->pendientesFacturar())
-            ->first(fn ($f) => (int) $f['curso_id'] === $cursoId && (int) $f['empresa_id'] === $empresaId);
+            ->first(fn($f) => (int) $f['curso_id'] === $cursoId && (int) $f['empresa_id'] === $empresaId);
 
         if (! $fila) {
             throw new DomainException('Ese curso ya está facturado a esa empresa.');
@@ -182,7 +213,7 @@ class FacturacionService
             ['directos', 'costes directos', TipoCoste::Directo],
             ['indirectos', 'costes indirectos', TipoCoste::Indirecto],
             ['organizacion', 'costes de organización', TipoCoste::Organizacion],
-        ])->filter(fn ($c) => (float) ($fila[$c[0]] ?? 0) > 0)->map(fn ($c) => [
+        ])->filter(fn($c) => (float) ($fila[$c[0]] ?? 0) > 0)->map(fn($c) => [
             'concepto'        => $concepto . $c[1],
             'tipo_coste'      => $c[2]->value,
             'curso_id'        => $cursoId,
@@ -262,23 +293,23 @@ class FacturacionService
     private function borradoresDeCurso(): array
     {
         return Factura::where('estado', EstadoFactura::Borrador->value)->where('tipo', 'ORDINARIA')->whereNotNull('curso_id')
-            ->whereDoesntHave('lineas', fn ($q) => $q->whereNotNull('peticiones_logistica_id')->orWhereNotNull('incidencia_id'))
+            ->whereDoesntHave('lineas', fn($q) => $q->whereNotNull('peticiones_logistica_id')->orWhereNotNull('incidencia_id'))
             ->get(['id', 'curso_id', 'empresa_id'])
-            ->mapWithKeys(fn ($f) => [$f->curso_id . '-' . $f->empresa_id => $f->id])->all();
+            ->mapWithKeys(fn($f) => [$f->curso_id . '-' . $f->empresa_id => $f->id])->all();
     }
 
     // Series de facturas ordinarias, la del año en curso primero
     private function seriesOrdinarias(): Collection
     {
         return SerieFactura::where('codigo', '!=', 'R')->orderByDesc('anio')->orderBy('codigo')->get()
-            ->mapWithKeys(fn ($s) => [$s->id => $s->codigo . '-' . $s->anio . ' · ' . $s->descripcion]);
+            ->mapWithKeys(fn($s) => [$s->id => $s->codigo . '-' . $s->anio . ' · ' . $s->descripcion]);
     }
 
     // Años con facturas emitidas, más el actual, del más reciente al más antiguo
     private function aniosConFacturas(): Collection
     {
         return Factura::whereNotNull('fecha_emision')->selectRaw('DISTINCT ' . $this->anioSql() . ' AS anio')->pluck('anio')
-            ->push(today()->year)->map(fn ($a) => (int) $a)->unique()->sortDesc()->values();
+            ->push(today()->year)->map(fn($a) => (int) $a)->unique()->sortDesc()->values();
     }
 
     private function anioSql(): string

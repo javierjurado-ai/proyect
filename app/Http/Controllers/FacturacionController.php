@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\DatosUsuario;
+use App\Models\Enums\TipoRol;
 use App\Services\FacturacionService;
 use App\Services\FacturaService;
 use DomainException;
 use Illuminate\Http\Request;
 use Throwable;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+
 /**
  * Pantallas de facturación (administrador y comercial). La lógica, en FacturacionService,
  * que usa FacturaService (el mismo que la API).
@@ -34,8 +37,14 @@ class FacturacionController extends Controller
 
         try {
             [$rol, $nombre] = $this->rolYNombre();
+
+            // Si es coordinador, solo ve sus facturas (null = sin restricción)
+            $coordinadorId = $rol === TipoRol::Coordinador->value
+                ? (int) Auth::user()->persona_id
+                : null;
+
             // Filtros de la barra (empresa, formacion_nombre, codigo_accion, codigo_grupo, fecha_desde, fecha_hasta, numero, vencidas)
-            $datos = $this->facturacion->datosIndex($pestana, $anio, $this->facturacion->filtrosDe($request));
+            $datos = $this->facturacion->datosIndex($pestana, $anio, $this->facturacion->filtrosDe($request), $coordinadorId);
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar la facturación.');
         }

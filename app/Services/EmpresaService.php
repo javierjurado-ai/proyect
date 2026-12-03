@@ -57,17 +57,25 @@ class EmpresaService
 
         return Empresa::visiblesPara($rol)
             ->with('roles')
-            ->when(array_key_exists($tipo, $tipos), fn ($q) => $q->conRol(RolEmpresa::from($tipo)))
-            ->when($f['empresaNombre'] !== '', fn ($q) => $q->where('nombre', 'like', "%{$f['empresaNombre']}%"))
-            ->when($f['cif'] !== '', fn ($q) => $q->where('cif', 'like', "%{$f['cif']}%"))
-            ->when($f['provincia'] !== '', fn ($q) => $q->where('provincia', 'like', "%{$f['provincia']}%"))
-            ->when($f['municipio'] !== '', fn ($q) => $q->where('municipio', 'like', "%{$f['municipio']}%"))
-            ->when($f['activo'] !== '', fn ($q) => $q->where('activo', (int) $f['activo']))
+            ->when(array_key_exists($tipo, $tipos), fn($q) => $q->conRol(RolEmpresa::from($tipo)))
+            ->when($f['empresaNombre'] !== '', fn($q) => $q->where('nombre', 'like', "%{$f['empresaNombre']}%"))
+            ->when($f['cif'] !== '', fn($q) => $q->where('cif', 'like', "%{$f['cif']}%"))
+            ->when($f['provincia'] !== '', fn($q) => $q->where('provincia', 'like', "%{$f['provincia']}%"))
+            ->when($f['municipio'] !== '', fn($q) => $q->where('municipio', 'like', "%{$f['municipio']}%"))
+            ->when($f['activo'] !== '', fn($q) => $q->where('activo', (int) $f['activo']))
             ->orderBy('nombre')
             ->paginate($porPagina)
             ->withQueryString();
     }
-
+    public function crearRapida(array $datos): Empresa
+    {
+        return $this->crear([
+            'nombre'        => $datos['nombre'],
+            'direccion'     => $datos['direccion'] ?? null,
+            'codigo_postal' => $datos['codigo_postal'] ?? null,
+            'roles'         => [RolEmpresa::Cliente->value],
+        ]);
+    }
     // Filtros nuevos de la barra (tipo ya lo recibe listado), ya limpios
     public function filtrosDe(Request $request): array
     {
@@ -83,7 +91,7 @@ class EmpresaService
     // Opciones de los desplegables: solo de las empresas que este rol puede ver
     public function opcionesFiltro(string $rol): array
     {
-        $visibles = fn () => Empresa::visiblesPara($rol);
+        $visibles = fn() => Empresa::visiblesPara($rol);
 
         return [
             'empresasFiltro'   => $visibles()->orderBy('nombre')->pluck('nombre'),
@@ -98,8 +106,8 @@ class EmpresaService
         $empresa->load([
             'roles',
             'centros',
-            'creditosFormativos' => fn ($q) => $q->orderByDesc('año'),
-            'cursosGrupo'        => fn ($q) => $q->with('formacion')->orderByDesc('fecha_inicio'),
+            'creditosFormativos' => fn($q) => $q->orderByDesc('año'),
+            'cursosGrupo'        => fn($q) => $q->with('formacion')->orderByDesc('fecha_inicio'),
             'costes.curso.formacion',
             'informesRlt',
         ]);
@@ -123,7 +131,7 @@ class EmpresaService
     private function alumnosDeEmpresa(Empresa $empresa): Collection
     {
         return CursoAlumno::where('empresa_id', $empresa->id)->with(['persona', 'curso.formacion'])->get()
-            ->sortBy(fn ($a) => $a->persona?->primer_apellido . ' ' . $a->persona?->nombre)
+            ->sortBy(fn($a) => $a->persona?->primer_apellido . ' ' . $a->persona?->nombre)
             ->values();
     }
 
@@ -132,7 +140,7 @@ class EmpresaService
         $empresa->load([
             'contactos',
             'comercial',
-            'accionesComerciales' => fn ($q) => $q->with(['persona', 'contacto'])->orderByDesc('fecha')->limit(50),
+            'accionesComerciales' => fn($q) => $q->with(['persona', 'contacto'])->orderByDesc('fecha')->limit(50),
         ]);
 
         return [
@@ -149,7 +157,7 @@ class EmpresaService
         return Persona::whereIn('id', Rol::where('rol', 'COMERCIAL')->join('rol_persona', 'rol_persona.rol_id', '=', 'rol.id')->select('rol_persona.persona_id'))
             ->orderBy('nombre')
             ->get()
-            ->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]);
+            ->mapWithKeys(fn($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]);
     }
 
     // Facturado (emitido, sin anuladas) y pendiente de cobro de una empresa o de todas: [empresa_id => [facturado, pendiente]]
@@ -160,7 +168,7 @@ class EmpresaService
         $filas = DB::table('factura')
             ->leftJoinSub($cobrado, 'cb', 'cb.factura_id', '=', 'factura.id')
             ->where('factura.estado', '!=', 'BORRADOR')
-            ->when($empresaId, fn ($q) => $q->where('factura.empresa_id', $empresaId))
+            ->when($empresaId, fn($q) => $q->where('factura.empresa_id', $empresaId))
             ->selectRaw('factura.empresa_id, SUM(factura.total) facturado, SUM(CASE WHEN factura.estado IN (\'EMITIDA\', \'COBRADA_PARCIAL\') AND factura.total - COALESCE(cb.c, 0) > 0 THEN factura.total - COALESCE(cb.c, 0) ELSE 0 END) pendiente')
             ->groupBy('factura.empresa_id')
             ->get()
@@ -190,7 +198,7 @@ class EmpresaService
     public function tiposConTexto(?string $rol): array
     {
         return collect(Empresa::tiposVisiblesPara($rol))
-            ->mapWithKeys(fn ($t) => [$t => ucfirst(strtolower($t))])
+            ->mapWithKeys(fn($t) => [$t => ucfirst(strtolower($t))])
             ->all();
     }
 
@@ -247,8 +255,8 @@ class EmpresaService
         $visibles = Empresa::tiposVisiblesPara($rol);
 
         return $empresa->roles->pluck('rol_empresa')->filter()
-            ->map(fn ($r) => $r->value)
-            ->reject(fn ($t) => in_array($t, $visibles, true))
+            ->map(fn($r) => $r->value)
+            ->reject(fn($t) => in_array($t, $visibles, true))
             ->values()
             ->all();
     }
@@ -263,7 +271,46 @@ class EmpresaService
     private function sincronizarRoles(Empresa $empresa, array $roles): void
     {
         $empresa->roles()->sync(
-            collect($roles)->map(fn ($rol) => Rol::idDeEmpresa($rol))->unique()->all()
+            collect($roles)->map(fn($rol) => Rol::idDeEmpresa($rol))->unique()->all()
         );
+    }
+    private const CAMPOS_REVISION = [
+        'cif'                => 'CIF',
+        'direccion'          => 'dirección',
+        'codigo_postal'      => 'código postal',
+        'municipio'          => 'municipio',
+        'provincia'          => 'provincia',
+        'email_facturacion'  => 'email de facturación',
+        'telefono'           => 'teléfono',
+        'total_trabajadores' => 'nº de trabajadores',
+    ];
+
+    // Estos son numéricos: solo cuenta como vacío si es NULL (un 0 o un '' no se comparan igual)
+    private const CAMPOS_NUMERICOS = ['total_trabajadores'];
+
+    // Empresas activas con algún campo sin rellenar: [['id', 'nombre', 'faltan' => [...]], ...]
+    public function incompletas(): Collection
+    {
+        $campos = array_keys(self::CAMPOS_REVISION);
+
+        return Empresa::where(fn($q) => $q->where('activo', 1)->orWhereNull('activo'))
+            ->where(function ($q) use ($campos) {
+                foreach ($campos as $c) {
+                    $q->orWhereNull($c);
+                    if (! in_array($c, self::CAMPOS_NUMERICOS, true)) {
+                        $q->orWhere($c, '');
+                    }
+                }
+            })
+            ->orderBy('nombre')
+            ->get(['id', 'nombre', ...$campos])
+            ->map(fn($e) => [
+                'id'     => $e->id,
+                'nombre' => $e->nombre,
+                'faltan' => collect(self::CAMPOS_REVISION)
+                    ->filter(fn($texto, $campo) => blank($e->{$campo}))
+                    ->values()
+                    ->all(),
+            ]);
     }
 }

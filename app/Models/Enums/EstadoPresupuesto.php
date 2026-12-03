@@ -2,11 +2,11 @@
 
 namespace App\Models\Enums;
 
-// Estados de presupuesto. "Caducado" no es un estado: es un pendiente o enviado con la validez vencida.
+// Estados de presupuesto. "Caducado" no es un estado: es un pendiente o revisado con la validez vencida.
 enum EstadoPresupuesto: string
 {
-    case Pendiente = 'PENDIENTE';   // en preparación, sin enviar
-    case Enviado   = 'ENVIADO';     // enviado al cliente, esperando respuesta
+    case Pendiente = 'PENDIENTE';   // en preparación, sin revisar
+    case Revisado  = 'REVISADO';    // revisado por el coordinador, esperando respuesta
     case Aceptado  = 'ACEPTADO';
     case Rechazado = 'RECHAZADO';
     case Cancelado = 'CANCELADO';
@@ -15,8 +15,8 @@ enum EstadoPresupuesto: string
     public function texto(): string
     {
         return match ($this) {
-            self::Pendiente => 'Sin enviar',
-            self::Enviado   => 'Enviado',
+            self::Pendiente => 'Sin revisar',
+            self::Revisado  => 'Revisado',
             self::Aceptado  => 'Aceptado',
             self::Rechazado => 'Rechazado',
             self::Cancelado => 'Cancelado',
@@ -29,7 +29,7 @@ enum EstadoPresupuesto: string
     {
         return match ($this) {
             self::Pendiente => 'bg-stone-200 text-stone-700',
-            self::Enviado   => 'bg-amber-100 text-amber-800',
+            self::Revisado  => 'bg-amber-100 text-amber-800',
             self::Aceptado  => 'bg-blue-100 text-blue-800',
             self::Rechazado => 'bg-red-100 text-red-800',
             self::Pagado    => 'bg-emerald-100 text-emerald-800',
@@ -41,7 +41,7 @@ enum EstadoPresupuesto: string
     {
         return match ($this) {
             self::Pendiente, self::Cancelado => 'gris',
-            self::Enviado   => 'ambar',
+            self::Revisado  => 'ambar',
             self::Aceptado  => 'azul',
             self::Rechazado => 'rojo',
             self::Pagado    => 'verde',
@@ -51,10 +51,10 @@ enum EstadoPresupuesto: string
     // Sigue vivo: se puede aceptar o rechazar
     public function abierto(): bool
     {
-        return in_array($this, [self::Pendiente, self::Enviado], true);
+        return in_array($this, [self::Pendiente, self::Revisado], true);
     }
 
-    public function puedeEnviarse(): bool
+    public function puedeRevisarse(): bool
     {
         return $this === self::Pendiente;
     }
@@ -76,7 +76,7 @@ enum EstadoPresupuesto: string
 
     public function puedeCancelarse(): bool
     {
-        return in_array($this, [self::Pendiente, self::Enviado, self::Aceptado], true);
+        return in_array($this, [self::Pendiente, self::Revisado, self::Aceptado], true);
     }
 
     // Se puede editar mientras no tenga respuesta

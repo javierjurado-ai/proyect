@@ -17,6 +17,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use Illuminate\Routing\Controller;
+
 /**
  * Presupuestos de formación bonificada para un cliente.
  *
@@ -42,6 +43,7 @@ class PresupuestoController extends Controller
             $filtro = (string) $request->query('estado', 'abiertos');
             $esCoordinador = $rol === TipoRol::Coordinador->value;
             $esComercial = $rol === TipoRol::Comercial->value;
+            $esAdminOCoordinador = in_array($rol, [TipoRol::Administrador->value, TipoRol::Coordinador->value], true);
             $puedeGestionar = $this->puedeGestionar($rol);
 
             $datos = $this->presupuestoService->listado(
@@ -54,7 +56,7 @@ class PresupuestoController extends Controller
                 $this->presupuestoService->filtrosDe($request)
             );
 
-            return view('presupuesto.index', $datos + compact('rol', 'nombre', 'esComercial', 'esCoordinador', 'filtro', 'puedeGestionar'));
+            return view('presupuesto.index', $datos + compact('rol', 'nombre', 'esComercial', 'esCoordinador', 'esAdminOCoordinador', 'filtro', 'puedeGestionar'));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de presupuestos.');
         }
@@ -174,7 +176,7 @@ class PresupuestoController extends Controller
         $this->soloComercial();
 
         return $this->cambiarEstado(
-            fn () => $this->presupuestoService->enviar($presupuesto),
+            fn() => $this->presupuestoService->enviar($presupuesto),
             'Presupuesto marcado como enviado.',
             'No se ha podido marcar como enviado.'
         );
@@ -182,10 +184,10 @@ class PresupuestoController extends Controller
 
     public function aceptar(Presupuesto $presupuesto)
     {
-        $this->soloComercial();
+        $this->soloCoordinador();
 
         return $this->cambiarEstado(
-            fn () => $this->presupuestoService->aceptar($presupuesto),
+            fn() => $this->presupuestoService->aceptar($presupuesto),
             'Presupuesto aceptado. El coordinador asignado ya puede crear el curso desde él.',
             'No se ha podido aceptar el presupuesto.'
         );
@@ -197,7 +199,7 @@ class PresupuestoController extends Controller
         $datos = $request->validate(['motivo_rechazo' => 'nullable|string|max:200']);
 
         return $this->cambiarEstado(
-            fn () => $this->presupuestoService->rechazar($presupuesto, $datos['motivo_rechazo'] ?? null),
+            fn() => $this->presupuestoService->rechazar($presupuesto, $datos['motivo_rechazo'] ?? null),
             'Presupuesto marcado como rechazado.',
             'No se ha podido rechazar el presupuesto.'
         );
@@ -208,7 +210,7 @@ class PresupuestoController extends Controller
         $this->soloComercial();
 
         return $this->cambiarEstado(
-            fn () => $this->presupuestoService->pagar($presupuesto),
+            fn() => $this->presupuestoService->pagar($presupuesto),
             'Presupuesto pagado y descontado del crédito de la empresa.',
             'No se ha podido registrar el pago.'
         );
@@ -219,7 +221,7 @@ class PresupuestoController extends Controller
         $this->soloComercial();
 
         return $this->cambiarEstado(
-            fn () => $this->presupuestoService->cancelar($presupuesto),
+            fn() => $this->presupuestoService->cancelar($presupuesto),
             'Presupuesto cancelado.',
             'No se ha podido cancelar el presupuesto.'
         );
@@ -324,7 +326,10 @@ class PresupuestoController extends Controller
     {
         abort_unless($this->puedeGestionar($this->rolActual()), 403);
     }
-
+    private function soloCoordinador(): void
+    {
+        abort_unless($this->rolActual() === TipoRol::Coordinador->value, 403);
+    }
     private function puedeGestionar(?string $rol): bool
     {
         return in_array($rol, [TipoRol::Comercial->value, TipoRol::Administrador->value], true);
