@@ -51,6 +51,7 @@ class CursoService
         private AsistenciaService $asistencia,
         private ExpedienteService $expediente,
         private BonificacionService $bonificacion,
+        private LimitesImparticionService $limites,
     ) {}
 
     /* ------------------------------------------------------------------ */
@@ -228,9 +229,15 @@ class CursoService
 
         $coordinacion = $puedeVerPersonas ? $this->datosCoordinacion($curso, $rol, $sesionId) : null;
 
+        // Límites de impartición de FUNDAE: plazas del grupo y lo que no cumple el curso ahora mismo
+        $plazas = $this->limites->plazas($curso);
+        $problemasImparticion = $this->limites->problemas($curso);
+        $horasDiaMaximas = $this->limites->unaSolaJornada($curso) ? null : $this->limites->horasDiaMaximas();
+
         return compact(
             'curso', 'rol', 'puedeVerPersonas', 'puedePedirMaterial', 'productos', 'peticiones', 'carrito',
-            'empresasCurso', 'puedeEditarEmpresas', 'opcionesEmpresas', 'presupuestosLibres', 'coordinacion'
+            'empresasCurso', 'puedeEditarEmpresas', 'opcionesEmpresas', 'presupuestosLibres', 'coordinacion',
+            'plazas', 'problemasImparticion', 'horasDiaMaximas'
         );
     }
 
@@ -304,6 +311,10 @@ class CursoService
 
             $anadidos = $this->generarCalendario($curso, $cal);
 
+            // Límites de FUNDAE: si no se cumplen, no se guarda nada (DomainException)
+            $this->limites->comprobarDuracion($curso);
+            $this->limites->comprobarCalendario($curso);
+
             // La empresa del presupuesto entra en el curso con el precio pactado
             $this->comercial->vincularPresupuesto($curso);
 
@@ -339,6 +350,10 @@ class CursoService
             // Primero se ajustan los días que ya había y luego se añaden los nuevos
             $cambios = $this->calendario->ajustar($curso, $antes);
             $cambios['anadidos'] = $this->generarCalendario($curso, $cal);
+
+            // Límites de FUNDAE con las horas y el calendario nuevos
+            $this->limites->comprobarDuracion($curso);
+            $this->limites->comprobarCalendario($curso);
 
             return $cambios;
         });
@@ -384,6 +399,8 @@ class CursoService
     {
         return [
             'curso'                 => $curso,
+            'plazas'                => $this->limites->plazas($curso),
+            'matriculados'          => CursoAlumno::where('curso_id', $curso->id)->count(),
             'personasDisponibles'   => Persona::whereNotIn('id', $curso->alumnos()->select('persona_id'))->get(),
             'empresas'              => $this->empresasVisibles($personaId),
             'lopd'                  => $this->opcionesEnum(LOPD::cases()),
@@ -427,6 +444,11 @@ class CursoService
     {
         $yaMatriculadas = CursoAlumno::where('curso_id', $curso->id)->pluck('persona_id')->all();
         $guardados = 0;
+
+        // Plazas de FUNDAE: 30 por grupo en presencial y mixta, 80 por tutor en teleformación
+        $nuevos = collect($alumnos)->pluck('persona_id')->map(fn ($id) => (int) $id)->unique()
+            ->reject(fn ($id) => in_array($id, $yaMatriculadas, true))->count();
+        $this->limites->comprobarPlazas($curso, $nuevos);
 
         DB::transaction(function () use ($alumnos, $curso, $yaMatriculadas, &$guardados) {
             foreach ($alumnos as $datos) {
@@ -561,6 +583,7 @@ class CursoService
     {
         return DB::transaction(function () use ($curso, $datos) {
             $dia = $curso->calendario()->create($datos);
+            $this->limites->comprobarCalendario($curso);
             $this->fundae->alCambiarSesion($curso, 'Nueva sesión el ' . $dia->fecha->format('d/m/Y') . ' (' . $dia->horario() . ')', $dia->fecha);
 
             return $dia;
@@ -576,6 +599,7 @@ class CursoService
 
             $dia->update($datos);
             $dia->refresh();
+            $this->limites->comprobarCalendario($curso);
 
             $despuesTexto = $dia->fecha->format('d/m/Y') . ' ' . $dia->horario();
             if ($antesTexto !== $despuesTexto) {
@@ -613,6 +637,7 @@ class CursoService
 
         return DB::transaction(function () use ($curso, $patron) {
             $total = $this->calendario->generar($curso, $patron);
+            $this->limites->comprobarCalendario($curso);
 
             if ($total > 0) {
                 $this->fundae->alCambiarSesion($curso, "Se añaden $total sesiones con el horario del curso", today());

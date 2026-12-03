@@ -25,6 +25,7 @@ class ExpedienteService
     public function __construct(
         private AsistenciaService $asistencia,
         private BonificacionService $bonificacion,
+        private LimitesImparticionService $limites,
     ) {}
 
     public function comprobar(Curso $curso): array
@@ -66,6 +67,11 @@ class ExpedienteService
             ? $this->punto('Datos de los participantes', 'falta', 'No hay alumnos matriculados.', 'alumnos')
             : $this->punto('Datos de los participantes', $incompletos->isEmpty() ? 'ok' : 'falta',
                 $incompletos->isEmpty() ? 'Completos para FUNDAE.' : $incompletos->count() . ' con datos sin rellenar (ver pestaña FUNDAE).', 'fundae');
+
+        // 3b. Límites de impartición (duración, horas por día, participantes)
+        $problemas = $this->limites->problemas($curso);
+        $puntos[] = $this->punto('Límites de impartición', $problemas ? 'falta' : 'ok',
+            $problemas ? implode(' ', $problemas) : 'Duración, horas por día y participantes dentro de lo que admite FUNDAE.', 'calendario');
 
         // 4. Comunicaciones
         $inicio = $coms->firstWhere('tipo.value', 'INICIO');
