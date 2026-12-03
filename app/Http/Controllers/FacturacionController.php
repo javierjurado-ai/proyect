@@ -3,23 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\DatosUsuario;
-use App\Models\Curso;
-use App\Models\Enums\EstadoFactura;
-use App\Models\Enums\FormaPago;
-use App\Models\Enums\TipoCoste;
-use App\Models\Factura;
-use App\Models\SerieFactura;
-use App\Services\AlquilerService;
-use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Http\JsonResponse;
+use App\Services\FacturacionService;
+use App\Services\FacturaService;
+use DomainException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-
+use Throwable;
+use Illuminate\Routing\Controller;
 /**
- * Pantallas de facturación (administrador y comercial).
+ * Pantallas de facturación (administrador y comercial). La lógica, en FacturacionService,
+ * que usa FacturaService (el mismo que la API).
  *
- * No repite lógica: llama a FacturaController (la API), que ya numera, encadena la huella,
- * registra cobros y hace rectificativas, y convierte sus respuestas JSON en avisos de pantalla.
+ * Las validaciones y los abort() van fuera del try. Las reglas de validación son las de
+ * FacturaService, así que la pantalla y la API validan igual.
  */
 class FacturacionController extends Controller
 {
@@ -27,141 +22,123 @@ class FacturacionController extends Controller
 
     private const PESTANAS = ['pendientes', 'borradores', 'cobro', 'todas'];
 
-    // Exención que usáis en las facturas de formación (igual que en los datos de ejemplo)
-    private const EXENCION_FORMACION = 'Exenta de IVA (art. 20.Uno.9º Ley 37/1992)';
+    public function __construct(private FacturacionService $facturacion) {}
 
-    public function __construct(private FacturaController $api) {}
+    ///////////////////Pantallas////////////////////////
 
     // ?pestana=pendientes|borradores|cobro|todas, ?anio=
     public function index(Request $request)
     {
-        [$rol, $nombre] = $this->rolYNombre();
         $pestana = in_array($request->query('pestana'), self::PESTANAS, true) ? $request->query('pestana') : 'pendientes';
-        $anio = (int) $request->query('anio', today()->year);
+        $anio    = (int) $request->query('anio', today()->year);
 
-        $cursos = collect($this->api->pendientesFacturar()->getData(true));
-        $alquiler = collect($this->api->alquileresPendientes(app(AlquilerService::class))->getData(true));
-        $cargos = collect($this->api->cargosPendientes()->getData(true));
+        try {
+            [$rol, $nombre] = $this->rolYNombre();
+            // Filtros de la barra (empresa, formacion_nombre, codigo_accion, codigo_grupo, fecha_desde, fecha_hasta, numero, vencidas)
+            $datos = $this->facturacion->datosIndex($pestana, $anio, $this->facturacion->filtrosDe($request));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar la facturación.');
+        }
 
-        $facturas = Factura::with(['serie', 'empresa', 'curso.formacion'])->withSum('cobros as cobrado', 'importe')
-            ->when($pestana === 'borradores', fn ($q) => $q->where('estado', EstadoFactura::Borrador->value))
-            ->when($pestana === 'cobro', fn ($q) => $q->whereIn('estado', [EstadoFactura::Emitida->value, EstadoFactura::CobradaParcial->value]))
-            ->when($pestana === 'todas', fn ($q) => $q->where(fn ($w) => $w->whereYear('fecha_emision', $anio)->orWhereNull('fecha_emision')))
-            ->orderByRaw('fecha_emision IS NULL DESC')->orderByDesc('fecha_emision')->orderByDesc('id')
-            ->get();
-
-        $contar = fn (array $estados) => Factura::whereIn('estado', $estados)->count();
-        $pestanas = [
-            'pendientes' => ['Por facturar', $cursos->count() + $alquiler->sum(fn ($c) => count($c['empresas'])) + $cargos->count()],
-            'borradores' => ['Borradores', $contar([EstadoFactura::Borrador->value])],
-            'cobro'      => ['Pendientes de cobro', $contar([EstadoFactura::Emitida->value, EstadoFactura::CobradaParcial->value])],
-            'todas'      => ['Todas', null],
-        ];
-
-        $series = $this->seriesOrdinarias();
-        $borradoresCurso = $this->borradoresDeCurso();
-        $anios = Factura::whereNotNull('fecha_emision')->selectRaw('DISTINCT ' . $this->anioSql() . ' AS anio')->pluck('anio')
-            ->push(today()->year)->map(fn ($a) => (int) $a)->unique()->sortDesc()->values();
-
-        return view('facturacion.index', compact('rol', 'nombre', 'pestana', 'pestanas', 'cursos', 'alquiler', 'cargos', 'facturas', 'series', 'anio', 'anios', 'borradoresCurso'));
+        return view('facturacion.index', compact('rol', 'nombre') + $datos);
     }
 
     public function ver($id)
     {
-        [$rol, $nombre] = $this->rolYNombre();
+        try {
+            [$rol, $nombre] = $this->rolYNombre();
+            $datos = $this->facturacion->datosVer($id);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar la factura.');
+        }
 
-        $factura = Factura::with(['serie', 'empresa', 'curso.formacion', 'lineas', 'cobros', 'facturaRectificada.serie', 'rectificativas.serie', 'persona'])
-            ->findOrFail($id);
-        $formasPago = collect(FormaPago::cases())->mapWithKeys(fn ($f) => [$f->value => ucfirst(strtolower($f->value))])->all();
+        abort_if($datos === null, 404);
 
-        return view('facturacion.ver', compact('rol', 'nombre', 'factura', 'formasPago'));
+        return view('facturacion.ver', compact('rol', 'nombre') + $datos);
     }
 
     public function imprimir($id)
     {
-        $factura = Factura::with(['serie', 'empresa', 'curso.formacion', 'curso.empresa', 'lineas', 'facturaRectificada.serie'])->findOrFail($id);
+        try {
+            $factura = $this->facturacion->facturaParaImprimir($id);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido preparar la factura para imprimir.');
+        }
+
+        abort_if($factura === null, 404);
 
         return view('facturacion.imprimir', compact('factura'));
     }
 
-    /* =========================================================
-     *  CREAR BORRADORES
-     * ========================================================= */
+    ///////////////////Crear borradores////////////////////////
 
     // Factura del curso a una empresa con sus costes (directos, indirectos, organización)
     public function crearCurso(Request $request, $cursoId, $empresaId)
     {
         $request->validate(['serie_factura_id' => 'required|integer|exists:serie_factura,id']);
 
-        $fila = collect($this->api->pendientesFacturar()->getData(true))
-            ->first(fn ($f) => (int) $f['curso_id'] === (int) $cursoId && (int) $f['empresa_id'] === (int) $empresaId);
-        if (! $fila) {
-            return back()->withErrors(['factura' => 'Ese curso ya está facturado a esa empresa.']);
-        }
-        if ($borrador = $this->borradoresDeCurso()[$cursoId . '-' . $empresaId] ?? null) {
-            return redirect()->route('facturacion.ver', $borrador)->withErrors(['factura' => 'Ya hay un borrador de esta factura: revísalo y emítelo.']);
-        }
+        try {
+            $fila = $this->facturacion->filaPendiente((int) $cursoId, (int) $empresaId);
 
-        $concepto = 'Formación «' . ($fila['formacion'] ?? 'curso') . "» (acción {$fila['codigo_accion']}, grupo {$fila['codigo_grupo']}): ";
-        $lineas = collect([
-            ['directos', 'costes directos', TipoCoste::Directo],
-            ['indirectos', 'costes indirectos', TipoCoste::Indirecto],
-            ['organizacion', 'costes de organización', TipoCoste::Organizacion],
-        ])->filter(fn ($c) => (float) ($fila[$c[0]] ?? 0) > 0)->map(fn ($c) => [
-            'concepto'        => $concepto . $c[1],
-            'tipo_coste'      => $c[2]->value,
-            'curso_id'        => (int) $cursoId,
-            'cantidad'        => 1,
-            'precio_unitario' => (float) $fila[$c[0]],
-            'tipo_iva'        => 0,
-            'exento'          => 'SI',
-            'motivo_exencion' => self::EXENCION_FORMACION,
-        ])->values()->all();
+            if ($borrador = $this->facturacion->borradorDeCurso((int) $cursoId, (int) $empresaId)) {
+                return redirect()->route('facturacion.ver', $borrador)->withErrors(['factura' => 'Ya hay un borrador de esta factura: revísalo y emítelo.']);
+            }
 
-        if (! $lineas) {
-            return back()->withErrors(['factura' => 'El curso no tiene costes registrados para esa empresa: no hay nada que facturar.']);
+            $facturas = $this->facturacion->crearCurso($fila, (int) $cursoId, (int) $empresaId, (int) $request->serie_factura_id);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, 'No se ha podido crear la factura del curso.');
         }
 
-        return $this->crear(fn () => $this->api->agregarFactura($this->peticion([
-            'serie_factura_id' => $request->serie_factura_id,
-            'empresa_id'       => (int) $empresaId,
-            'curso_id'         => (int) $cursoId,
-            'lineas'           => $lineas,
-        ])));
+        return $this->irABorradores($facturas);
     }
 
     public function crearAlquiler(Request $request, $cursoId)
     {
-        $request->validate(['serie_factura_id' => 'required|integer|exists:serie_factura,id', 'empresa_id' => 'nullable|integer']);
+        $datos = $request->validate(FacturaService::reglasAlquilerCargos());
 
-        return $this->crear(fn () => $this->api->facturarAlquiler(
-            $this->peticion($request->only('serie_factura_id', 'empresa_id')), app(AlquilerService::class), $cursoId
-        ));
+        try {
+            $facturas = $this->facturacion->crearAlquiler($cursoId, $datos);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, 'No se ha podido crear la factura del alquiler.');
+        }
+
+        return $this->irABorradores($facturas);
     }
 
     public function crearCargos(Request $request, $cursoId)
     {
-        $request->validate(['serie_factura_id' => 'required|integer|exists:serie_factura,id', 'empresa_id' => 'nullable|integer']);
+        $datos = $request->validate(FacturaService::reglasAlquilerCargos());
 
-        return $this->crear(fn () => $this->api->facturarCargos($this->peticion($request->only('serie_factura_id', 'empresa_id')), $cursoId));
+        try {
+            $facturas = $this->facturacion->crearCargos($cursoId, $datos);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, 'No se ha podido crear la factura de los cargos.');
+        }
+
+        return $this->irABorradores($facturas);
     }
 
-    /* =========================================================
-     *  ACCIONES SOBRE UNA FACTURA
-     * ========================================================= */
+    ///////////////////Acciones sobre una factura////////////////////////
 
     public function emitir(Request $request, $id)
     {
-        $request->validate(['fecha_emision' => 'nullable|date|before_or_equal:today'], ['fecha_emision.before_or_equal' => 'No se puede emitir con fecha futura.']);
+        $datos = $request->validate(['fecha_emision' => 'nullable|date|before_or_equal:today'], ['fecha_emision.before_or_equal' => 'No se puede emitir con fecha futura.']);
 
-        return $this->accion(fn () => $this->api->emitirFactura($this->peticion($request->only('fecha_emision')), $id), 'Factura emitida.');
+        try {
+            $this->facturacion->emitir($id, $datos['fecha_emision'] ?? null);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, 'No se ha podido emitir la factura.');
+        }
+
+        return back()->with('exito', 'Factura emitida.');
     }
 
     public function eliminar($id)
     {
-        $r = $this->llamar(fn () => $this->api->eliminarFactura($id));
-        if ($r->getStatusCode() >= 400) {
-            return back()->withErrors(['factura' => $r->getData(true)['mensaje'] ?? 'No se ha podido eliminar.']);
+        try {
+            $this->facturacion->eliminar($id);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, 'No se ha podido eliminar el borrador.');
         }
 
         return redirect()->route('facturacion.index', ['pestana' => 'borradores'])->with('exito', 'Borrador eliminado: lo que facturaba vuelve a estar pendiente.');
@@ -169,69 +146,47 @@ class FacturacionController extends Controller
 
     public function cobrar(Request $request, $id)
     {
-        return $this->accion(fn () => $this->api->registrarCobro($this->peticion($request->only('fecha', 'importe', 'forma_pago', 'referencia')), $id), 'Cobro registrado.');
+        $datos = $request->validate(FacturaService::reglasCobro());
+
+        try {
+            $this->facturacion->cobrar($id, $datos);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, 'No se ha podido registrar el cobro.');
+        }
+
+        return back()->with('exito', 'Cobro registrado.');
     }
 
     public function eliminarCobro($id, $cobroId)
     {
-        return $this->accion(fn () => $this->api->eliminarCobro($id, $cobroId), 'Cobro eliminado.');
+        try {
+            $this->facturacion->eliminarCobro($id, $cobroId);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, 'No se ha podido eliminar el cobro.');
+        }
+
+        return back()->with('exito', 'Cobro eliminado.');
     }
 
     public function rectificar(Request $request, $id)
     {
-        $r = $this->llamar(fn () => $this->api->rectificarFactura($this->peticion($request->only('motivo_rectificacion')), $id));
-        if ($r->getStatusCode() >= 400) {
-            return back()->withErrors(['factura' => $r->getData(true)['mensaje'] ?? 'No se ha podido rectificar.']);
+        $datos = $request->validate(FacturaService::reglasRectificar());
+
+        try {
+            $rectificativaId = $this->facturacion->rectificar($id, $datos);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, 'No se ha podido crear la rectificativa.');
         }
 
-        return redirect()->route('facturacion.ver', $r->getData(true)['id'])
+        return redirect()->route('facturacion.ver', $rectificativaId)
             ->with('exito', 'Rectificativa creada en borrador con las líneas en negativo. Revísala y emítela.');
     }
 
-    /* =========================================================
-     *  AYUDAS
-     * ========================================================= */
+    ///////////////////Auxiliares////////////////////////
 
-    // Petición interna para la API (sus validaciones y mensajes se usan tal cual)
-    private function peticion(array $datos): Request
+    // Lleva al borrador creado o, si son varios, al listado de borradores
+    private function irABorradores(array $facturas)
     {
-        $request = Request::create('/', 'POST', $datos);
-        $request->setUserResolver(fn () => request()->user());
-        $request->setLaravelSession(request()->session());
-
-        return $request;
-    }
-
-    // Algunas funciones de la API cortan con abort(response()->json(...)): se recoge esa respuesta
-    private function llamar(callable $fn): JsonResponse
-    {
-        try {
-            return $fn();
-        } catch (HttpResponseException $e) {
-            return $e->getResponse();
-        }
-    }
-
-    private function accion(callable $fn, string $exito)
-    {
-        $r = $this->llamar($fn);
-        if ($r->getStatusCode() >= 400) {
-            return back()->withErrors(['factura' => $r->getData(true)['mensaje'] ?? 'No se ha podido hacer.']);
-        }
-
-        return back()->with('exito', $exito);
-    }
-
-    // Crea uno o varios borradores y lleva al primero (o al listado si son varios)
-    private function crear(callable $fn)
-    {
-        $r = $this->llamar($fn);
-        $datos = $r->getData(true);
-        if ($r->getStatusCode() >= 400) {
-            return back()->withErrors(['factura' => $datos['mensaje'] ?? 'No se ha podido crear.']);
-        }
-
-        $facturas = array_is_list($datos) ? $datos : [$datos];
         if (count($facturas) === 1) {
             return redirect()->route('facturacion.ver', $facturas[0]['id'])->with('exito', 'Borrador creado. Revísalo y emítelo.');
         }
@@ -240,24 +195,23 @@ class FacturacionController extends Controller
             ->with('exito', count($facturas) . ' borradores creados (uno por empresa). Revísalos y emítelos.');
     }
 
-    // Borradores de la factura del curso (sin alquiler ni cargos): ['curso-empresa' => factura_id]
-    private function borradoresDeCurso(): array
+    // Error en una acción: regla de negocio (DomainException) → su mensaje; error técnico → se registra y mensaje genérico
+    private function errorAccion(Throwable $e, string $mensaje)
     {
-        return Factura::where('estado', EstadoFactura::Borrador->value)->where('tipo', 'ORDINARIA')->whereNotNull('curso_id')
-            ->whereDoesntHave('lineas', fn ($q) => $q->whereNotNull('peticiones_logistica_id')->orWhereNotNull('incidencia_id'))
-            ->get(['id', 'curso_id', 'empresa_id'])
-            ->mapWithKeys(fn ($f) => [$f->curso_id . '-' . $f->empresa_id => $f->id])->all();
+        if ($e instanceof DomainException) {
+            return back()->withErrors(['factura' => $e->getMessage()]);
+        }
+
+        report($e);
+
+        return back()->withErrors(['factura' => $mensaje]);
     }
 
-    // Series de facturas ordinarias, la del año en curso primero
-    private function seriesOrdinarias()
+    // Error al cargar una página: 500 (redirigir atrás podría provocar un bucle)
+    private function errorVista(Throwable $e, string $mensaje): never
     {
-        return SerieFactura::where('codigo', '!=', 'R')->orderByDesc('anio')->orderBy('codigo')->get()
-            ->mapWithKeys(fn ($s) => [$s->id => $s->codigo . '-' . $s->anio . ' · ' . $s->descripcion]);
-    }
+        report($e);
 
-    private function anioSql(): string
-    {
-        return DB::connection()->getDriverName() === 'sqlite' ? "CAST(strftime('%Y', fecha_emision) AS INTEGER)" : 'YEAR(fecha_emision)';
+        abort(500, $mensaje);
     }
 }

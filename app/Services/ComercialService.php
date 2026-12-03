@@ -81,6 +81,9 @@ class ComercialService
     /**
      * Crédito de la empresa en un año.
      * ['registrado' => bool, 'total', 'consumido', 'en_cursos', 'comprometido', 'disponible']
+     *
+     * En cursos: lo bonificado si el grupo está cerrado (coste.bonificacion) y, si no, el coste
+     * de la formación como estimación. Los salariales no consumen crédito.
      */
     public function credito(Empresa $empresa, int $anio, ?int $excluirPresupuesto = null): array
     {
@@ -88,7 +91,8 @@ class ComercialService
 
         $enCursos = (float) Coste::join('curso', 'curso.id', '=', 'coste.curso_id')
             ->where('coste.empresa_id', $empresa->id)->whereYear('curso.fecha_inicio', $anio)
-            ->sum(\DB::raw('coste.directos + coste.indirectos + coste.organizacion'));
+            ->whereNull('curso.cancelado_at')
+            ->sum(\DB::raw('COALESCE(coste.bonificacion, coste.directos + coste.indirectos + coste.organizacion)'));
 
         $comprometido = (float) Presupuesto::where('empresa_id', $empresa->id)
             ->where('estado_presupuesto', EstadoPresupuesto::Aceptado->value)

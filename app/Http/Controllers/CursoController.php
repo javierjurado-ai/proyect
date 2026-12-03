@@ -27,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
+use Illuminate\Routing\Controller;
 
 class CursoController extends Controller
 {
@@ -107,12 +108,15 @@ class CursoController extends Controller
     public function agregarAlumnos(Curso $curso)
     {
         try {
+            if ($motivo = $curso->motivoSinAlumnos()) {
+                return redirect()->route('curso.show', $curso)->with('error', $motivo);
+            }
+
             return view('curso.tablaAlumno', $this->cursoService->datosAgregarAlumnos($curso, Auth::user()->persona_id));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido abrir el formulario de alumnos.');
         }
     }
-
     public function agregarDocentes(Curso $curso)
     {
         try {

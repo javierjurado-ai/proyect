@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Curso;
+use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\Genero;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\TipoRol;
 use App\Models\Persona;
+use App\Models\Rol;
 use App\Models\Usuario;
 use App\Services\PersonaService;
 use Illuminate\Database\QueryException;
@@ -16,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
+use Illuminate\Routing\Controller;
 
 class PersonaController extends Controller
 {
@@ -34,7 +37,10 @@ class PersonaController extends Controller
                 return $this->expulsar($request);
             }
 
-            return view('persona.index', ['personas' => $this->personaService->listar()] + $acceso);
+            // Filtros de la barra (buscar, rol, acceso, genero, lopd)
+            $filtros = $this->personaService->filtrosDe($request);
+
+            return view('persona.index', ['personas' => $this->personaService->listado($filtros)] + $acceso + $filtros + $this->personaService->opcionesFiltro());
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de personas.');
         }
@@ -80,7 +86,56 @@ class PersonaController extends Controller
             return $this->errorAtras($e, 'No se ha podido guardar la persona.');
         }
     }
+    public function visualizarPersona(Persona $persona)
+    {
+        $conectadoId = Auth::user()?->persona_id;
 
+        abort_unless($this->personaService->puedeVerPersonas($conectadoId), 403);
+
+        return view('persona.visualizar', $this->personaService->datosVisualizar($persona, $conectadoId));
+    }
+    public function cambiarEstado(Request $request, Curso $curso)
+{
+    $datos = $request->validate([
+        'accion'             => ['required', Rule::in(['cerrar', 'reabrir', 'cancelar'])],
+        'motivo_cancelacion' => ['required_if:accion,cancelar', 'nullable', 'string', 'max:200'],
+    ]);
+
+    $accion = $datos['accion'];
+    $estado = $curso->estado();
+
+    // Transiciones no permitidas
+    $error = match (true) {
+        $estado === EstadoCurso::Cancelado
+            => 'El curso está cancelado y no admite cambios de estado.',
+        $accion === 'reabrir' && $estado !== EstadoCurso::Cerrado
+            => 'Solo se puede reabrir un curso cerrado.',
+        $accion === 'cerrar' && $estado === EstadoCurso::Cerrado
+            => 'El curso ya está cerrado.',
+        $accion === 'cancelar' && $estado === EstadoCurso::Cerrado
+            => 'Un curso cerrado no se puede cancelar: reábrelo antes.',
+        default => null,
+    };
+
+    if ($error) {
+        return back()->with('error', $error);
+    }
+
+    match ($accion) {
+        'cerrar'   => $curso->update(['cerrado_at' => now()]),
+        'reabrir'  => $curso->update(['cerrado_at' => null]),
+        'cancelar' => $curso->update([
+            'cancelado_at'       => now(),
+            'motivo_cancelacion' => $datos['motivo_cancelacion'],
+        ]),
+    };
+
+    return back()->with('ok', match ($accion) {
+        'cerrar'   => 'Curso cerrado.',
+        'reabrir'  => 'Curso reabierto.',
+        'cancelar' => 'Curso cancelado.',
+    });
+}
     // Muestra el formulario con los datos de la persona para editarla
     public function editarFormulario(Request $request, $id)
     {
@@ -201,8 +256,7 @@ class PersonaController extends Controller
             return redirect($this->urlVolver($request, route('persona.index')))
                 ->with('ok', $conUsuario ? 'Persona y usuario guardados correctamente.' : 'Persona guardada correctamente.');
         } catch (Throwable $e) {
-            report($e);
-            dd(get_class($e), $e->getMessage());
+            return $this->errorAtras($e, 'No se ha podido guardar la persona.');
         }
     }
 

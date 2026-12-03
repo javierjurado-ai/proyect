@@ -2,58 +2,92 @@
 
 namespace App\Http\Controllers;
 
-use App\Events\EnviarMensaje;
 use App\Models\Curso;
 use App\Models\PeticionTicket;
+use App\Services\MensajeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-
+use Throwable;
+use Illuminate\Routing\Controller;
+/**
+ * Chat de los tickets de logística de un curso (la lógica, en MensajeService).
+ *
+ * Las validaciones y los abort() van fuera del try.
+ */
 class MensajeController extends Controller
 {
+    public function __construct(private MensajeService $mensajeService) {}
+
+    ///////////////////Conversaciones////////////////////////
+
     public function visualizarTicket(Request $request, Curso $curso, ?PeticionTicket $ticket = null)
     {
-        $conversaciones = PeticionTicket::with('ultimoMensaje')
-            ->whereHas('peticionLogistica', fn($q) => $q->where('curso_id', $curso->id))
-            ->get();
+        try {
+            $delCurso = ! $ticket || $this->mensajeService->ticketDelCurso($curso, $ticket);
+            $datos    = $delCurso ? $this->mensajeService->datosTicket($curso, $ticket, Auth::user()->persona_id) : null;
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se han podido cargar los mensajes.');
+        }
 
-        $mensajes = $ticket
-            ? $ticket->mensajes()
-            ->with('persona')
-            ->orderBy('fecha_creada')
-            ->orderBy('hora_creada')
-            ->orderBy('id')
-            ->get()
-            : collect();
+        // Un ticket de otro curso no se abre desde este
+        abort_unless($delCurso, 404);
 
-        return view('ticket.index', [
-            'curso' => $curso,
-            'conversaciones' => $conversaciones,
-            'conversacionActiva' => $ticket,
-            'mensajes' => $mensajes,
-            'personaId' => Auth::user()->persona_id,
-        ]);
+        return view('ticket.index', $datos);
     }
+
+    ///////////////////Mensajes////////////////////////
 
     public function enviarMensaje(Request $request, Curso $curso, PeticionTicket $ticket)
     {
-        $request->validate(['contenido' => 'required|string|max:2000']);
+        $datos = $request->validate(['contenido' => 'required|string|max:2000']);
 
-        $mensaje = $ticket->mensajes()->create([
-            'mensaje'      => $request->contenido,
-            'fecha_creada' => now()->toDateString(),
-            'hora_creada'  => now()->format('H:i:s'),
-            'persona_id'   => Auth::user()->persona_id,
-        ]);
+        try {
+            $delCurso = $this->mensajeService->ticketDelCurso($curso, $ticket);
+        } catch (Throwable $e) {
+            return $this->errorEnvio($request, $e);
+        }
 
-        $mensaje->load('persona');
+        abort_unless($delCurso, 404);
 
-        // Lo envía a los demás que tienen este ticket abierto, pero no a quien lo escribe
-        broadcast(new EnviarMensaje($mensaje))->toOthers();
+        try {
+            $mensaje = $this->mensajeService->guardar($ticket, $datos['contenido'], Auth::user()->persona_id);
+        } catch (Throwable $e) {
+            return $this->errorEnvio($request, $e);
+        }
+
+        // El mensaje ya está guardado: si falla el aviso en tiempo real, se registra pero no se da por fallido
+        // (los demás lo verán al recargar)
+        try {
+            $this->mensajeService->avisar($mensaje);
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         if ($request->expectsJson()) {
-            return response()->json((new EnviarMensaje($mensaje))->broadcastWith());
+            return response()->json($this->mensajeService->formato($mensaje));
         }
 
         return redirect()->route('ticket.index', [$curso, $ticket]);
+    }
+
+    ///////////////////Auxiliares////////////////////////
+
+    // Error al enviar: JSON (chat en tiempo real) o vuelta al formulario conservando el texto
+    private function errorEnvio(Request $request, Throwable $e)
+    {
+        report($e);
+        $mensaje = 'No se ha podido enviar el mensaje.';
+
+        return $request->expectsJson()
+            ? response()->json(['mensaje' => $mensaje], 500)
+            : back()->withInput()->withErrors(['contenido' => $mensaje]);
+    }
+
+    // Error al cargar una página: 500 (redirigir atrás podría provocar un bucle)
+    private function errorVista(Throwable $e, string $mensaje): never
+    {
+        report($e);
+
+        abort(500, $mensaje);
     }
 }

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Ajustes, bajas y recuentos de un almacén.
  * La lógica está en InventarioService; aquí solo se valida y se responde.

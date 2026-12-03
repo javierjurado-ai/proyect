@@ -2,11 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\ComunicacionFundae;
-use App\Models\Enums\Tipo;
-use Illuminate\Validation\Rule;
-
+use Illuminate\Routing\Controller;
 class ComunicacionFundaeController extends Controller
 {
     // Las comunicaciones van dentro de cada curso: aquí solo se lleva a los cursos con alguna pendiente

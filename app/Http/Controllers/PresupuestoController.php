@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Presupuestos de formación bonificada para un cliente.
  *
@@ -49,7 +49,9 @@ class PresupuestoController extends Controller
                 Auth::user()->persona_id,
                 $filtro,
                 $request->boolean('mios'),
-                $request->filled('buscar') ? (string) $request->input('buscar') : ''
+                $request->filled('buscar') ? (string) $request->input('buscar') : '',
+                // Filtros nuevos de la barra (validez_desde, validez_hasta, numero, empresa, formacion_nombre, modalidad)
+                $this->presupuestoService->filtrosDe($request)
             );
 
             return view('presupuesto.index', $datos + compact('rol', 'nombre', 'esComercial', 'esCoordinador', 'filtro', 'puedeGestionar'));

@@ -2,140 +2,155 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Formacion;
+use App\Services\FormacionService;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
-use App\Models\Persona;
-use App\Models\Rol;
 use Illuminate\Support\Facades\Auth;
-
+use Throwable;
+use Illuminate\Routing\Controller;
+/**
+ * Vistas web y API REST de las formaciones. La lógica está en FormacionService.
+ */
 class FormacionController extends Controller
 {
-    /* =========================================================
-     *  FORMULARIO Y TABLA (web)
-     * ========================================================= */
+    public function __construct(private FormacionService $formacionService) {}
 
-    // Muestra el listado de formaciones (vista formacion/tabla.blade.php)
+    ///////////////////Listado y formularios (web)////////////////////////
+
+    // Listado de formaciones (vista formacion/index.blade.php)
     public function index(Request $request)
     {
-        $personaId = Auth::user()->persona_id;
+        try {
+            $usuario = $this->formacionService->rolYNombre(Auth::user()->persona_id);
+            if (! $usuario) {
+                return $this->sinAcceso($request);
+            }
+            [$rol, $nombre] = $usuario;
 
-        $rol     = Rol::principal($personaId);
-        $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
-
-        if (! $rol || ! $persona) {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-
-            return redirect()
-                ->route('login')
-                ->withErrors(['usuario' => 'No tienes acceso a la página.']);
+            // Filtros de la barra (formacion_nombre, codigo_accion, activo, fecha_inicio, fecha_fin, empresa_formadora, modalidad)
+            $filtros     = $this->formacionService->filtrosDe($request);
+            $formaciones = $this->formacionService->paginar($filtros);
+            $opciones    = $this->formacionService->opcionesFiltro();
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar el listado de formaciones.');
         }
 
-        $nombre = collect([$persona->nombre, $persona->primer_apellido, $persona->segundo_apellido])
-            ->filter()
-            ->implode(' ');
-        $formaciones = Formacion::withCount('cursos')->orderBy('nombre')->paginate(15);
+        // La vista recibe cada filtro y cada lista de opciones como variable propia ($fInicio, $formacionesFiltro...)
+        return view('formacion.index', array_merge(compact('formaciones', 'rol', 'nombre'), $filtros, $opciones));
+    }
 
-        return view('formacion.index', compact('formaciones', 'rol', 'nombre'));
+    // Formulario de alta
+    public function crearFormulario(Request $request)
+    {
+        try {
+            $usuario = $this->formacionService->rolYNombre(Auth::user()->persona_id);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario de la formación.');
+        }
+
+        if (! $usuario) {
+            return $this->sinAcceso($request);
+        }
+        [$rol, $nombre] = $usuario;
+
+        return view('formacion.formulario', compact('rol', 'nombre'));
+    }
+
+    // Formulario de edición con los datos de la formación
+    public function editarFormacionFormulario(Request $request, $id)
+    {
+        try {
+            $usuario   = $this->formacionService->rolYNombre(Auth::user()->persona_id);
+            $formacion = $this->formacionService->buscar($id);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario de la formación.');
+        }
+
+        if (! $usuario) {
+            return $this->sinAcceso($request);
+        }
+        abort_if($formacion === null, 404);
+        [$rol, $nombre] = $usuario;
+
+        return view('formacion.formulario', compact('formacion', 'rol', 'nombre'));
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
     public function store(Request $request)
     {
-        $datos = $request->validate($this->reglas());
-
-        // Asegura que si no viene marcado se guarde como falso (0) o verdadero (1)
+        $datos = $request->validate(FormacionService::reglas());
+        // El checkbox sin marcar no se envía: se guarda como 0
         $datos['activo'] = $request->has('activo') ? 1 : 0;
 
-        Formacion::create($datos);
+        try {
+            $this->formacionService->crear($datos);
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido guardar la formación.');
+        }
 
-        return redirect()
-            ->route('formacion.index')
-            ->with('ok', 'Formación guardada correctamente.');
-    }
-
-    public function crearFormulario()
-    {
-        $personaId = Auth::user()->persona_id;
-
-        $rol     = Rol::principal($personaId);
-        $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
-
-        $nombre = collect([$persona->nombre, $persona->primer_apellido, $persona->segundo_apellido])
-            ->filter()
-            ->implode(' ');
-
-        return view('formacion.formulario', compact('rol', 'nombre'));
-    }
-
-    // Muestra el formulario de edición con los datos de la formación
-    public function editarFormacionFormulario(Request $request, $id)
-    {
-        $personaId = Auth::user()->persona_id;
-
-        $rol     = Rol::principal($personaId);
-        $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
-
-        $nombre = collect([$persona->nombre, $persona->primer_apellido, $persona->segundo_apellido])
-            ->filter()
-            ->implode(' ');
-
-        $formacion = Formacion::findOrFail($id);
-
-        return view('formacion.formulario', compact('formacion', 'rol', 'nombre'));
+        return redirect()->route('formacion.index')->with('ok', 'Formación guardada correctamente.');
     }
 
     // Actualiza la formación enviada desde el formulario web
     public function actualizarFormacionWeb(Request $request, $id)
     {
-        $formacion = Formacion::findOrFail($id);
+        $formacion = $this->formacionService->buscar($id);
+        abort_if($formacion === null, 404);
 
-        $datos = $request->validate($this->reglas());
-
-        // Asegura que si no viene marcado se guarde como falso (0) o verdadero (1)
+        $datos = $request->validate(FormacionService::reglas());
+        // El checkbox sin marcar no se envía: se guarda como 0
         $datos['activo'] = $request->has('activo') ? 1 : 0;
 
-        $formacion->update($datos);
+        try {
+            $this->formacionService->actualizar($formacion, $datos);
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido actualizar la formación.');
+        }
 
-        return redirect()
-            ->route('formacion.index')
-            ->with('ok', 'Formación actualizada correctamente.');
+        return redirect()->route('formacion.index')->with('ok', 'Formación actualizada correctamente.');
     }
 
     // Elimina la formación desde la tabla web
     public function eliminarFormacionWeb($id)
     {
-        $formacion = Formacion::findOrFail($id);
+        $formacion = $this->formacionService->buscar($id);
+        abort_if($formacion === null, 404);
 
         try {
-            $formacion->delete();
-            return redirect()
-                ->route('formacion.index')
-                ->with('ok', 'Formación eliminada correctamente.');
+            $this->formacionService->eliminar($formacion);
         } catch (QueryException $e) {
-            return redirect()
-                ->route('formacion.index')
-                ->with('error', 'No se puede eliminar: la formación tiene cursos asociados.');
+            report($e);
+
+            return redirect()->route('formacion.index')->with('error', 'No se puede eliminar: la formación tiene cursos asociados.');
+        } catch (Throwable $e) {
+            report($e);
+
+            return redirect()->route('formacion.index')->with('error', 'No se ha podido eliminar la formación.');
+        }
+
+        return redirect()->route('formacion.index')->with('ok', 'Formación eliminada correctamente.');
+    }
+
+    ///////////////////API REST////////////////////////
+
+    public function listarFormacion()
+    {
+        try {
+            return response()->json($this->formacionService->listar());
+        } catch (Throwable $e) {
+            return $this->errorJson($e, 'No se han podido listar las formaciones.');
         }
     }
 
-    /* =========================================================
-     *  API REST
-     * ========================================================= */
-
-    // Listar todas las formaciones
-    public function listarFormacion()
-    {
-        return response()->json(Formacion::all());
-    }
-
-    // Mostrar una formación concreta
     public function obtenerFormacionPorID($id)
     {
-        $formacion = Formacion::find($id);
+        try {
+            $formacion = $this->formacionService->buscar($id);
+        } catch (Throwable $e) {
+            return $this->errorJson($e, 'No se ha podido obtener la formación.');
+        }
 
         if (! $formacion) {
             return response()->json(['mensaje' => 'Formación no encontrada'], 404);
@@ -144,64 +159,94 @@ class FormacionController extends Controller
         return response()->json($formacion);
     }
 
-    // Crear una nueva formación
     public function crearFormacion(Request $request)
     {
-        $datos = $request->validate($this->reglas());
+        $datos = $request->validate(FormacionService::reglas());
 
-        // Si no se envía 'activo', la BD pone 1 por defecto
-        $formacion = Formacion::create(array_filter($datos, fn ($v) => $v !== null));
+        try {
+            // Sin los campos vacíos: si no se envía 'activo', la BD pone 1 por defecto
+            $formacion = $this->formacionService->crear(array_filter($datos, fn ($v) => $v !== null));
+        } catch (Throwable $e) {
+            return $this->errorJson($e, 'No se ha podido crear la formación.');
+        }
 
         return response()->json($formacion, 201);
     }
 
-    // Actualizar una formación
     public function actualizarFormacion(Request $request, $id)
     {
-        $formacion = Formacion::find($id);
+        try {
+            $formacion = $this->formacionService->buscar($id);
+        } catch (Throwable $e) {
+            return $this->errorJson($e, 'No se ha podido actualizar la formación.');
+        }
 
         if (! $formacion) {
             return response()->json(['mensaje' => 'Formación no encontrada'], 404);
         }
 
-        $datos = $request->validate($this->reglas());
-
-        $formacion->update($datos);
-
-        return response()->json($formacion);
-    }
-
-    // Eliminar una formación
-    public function eliminarFormacion($id)
-    {
-        $formacion = Formacion::find($id);
-
-        if (! $formacion) {
-            return response()->json(['mensaje' => 'Formación no encontrada'], 404);
-        }
+        $datos = $request->validate(FormacionService::reglas());
 
         try {
-            $formacion->delete();
-            return response()->json(['mensaje' => 'Formación eliminada']);
-        } catch (QueryException $e) {
-            return response()->json([
-                'mensaje' => 'No se puede eliminar: la formación tiene cursos asociados',
-            ], 409);
+            return response()->json($this->formacionService->actualizar($formacion, $datos));
+        } catch (Throwable $e) {
+            return $this->errorJson($e, 'No se ha podido actualizar la formación.');
         }
     }
 
-    /* =========================================================
-     *  AUXILIARES
-     * ========================================================= */
-
-    // Columnas de la tabla formacion (ya no tiene 'modalidad' ni 'sector')
-    private function reglas(): array
+    public function eliminarFormacion($id)
     {
-        return [
-            'nombre'        => 'required|string|max:100',
-            'codigo_accion' => 'nullable|integer|min:1',   // int NULL en la BD
-            'horas_totales' => 'nullable|numeric|min:1|max:9999',
-            'activo'        => 'nullable|boolean',
-        ];
+        try {
+            $formacion = $this->formacionService->buscar($id);
+            if (! $formacion) {
+                return response()->json(['mensaje' => 'Formación no encontrada'], 404);
+            }
+
+            $this->formacionService->eliminar($formacion);
+        } catch (QueryException $e) {
+            report($e);
+
+            return response()->json(['mensaje' => 'No se puede eliminar: la formación tiene cursos asociados'], 409);
+        } catch (Throwable $e) {
+            return $this->errorJson($e, 'No se ha podido eliminar la formación.');
+        }
+
+        return response()->json(['mensaje' => 'Formación eliminada']);
+    }
+
+    ///////////////////Auxiliares////////////////////////
+
+    // Usuario sin rol o sin persona: se cierra la sesión y se manda al login
+    private function sinAcceso(Request $request): RedirectResponse
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')->withErrors(['usuario' => 'No tienes acceso a la página.']);
+    }
+
+    // Error en un formulario: se registra y se vuelve atrás conservando lo escrito
+    private function errorAtras(Throwable $e, string $mensaje): RedirectResponse
+    {
+        report($e);
+
+        return back()->withInput()->with('error', $mensaje);
+    }
+
+    // Error en la API: se registra y 500 con el mensaje
+    private function errorJson(Throwable $e, string $mensaje): JsonResponse
+    {
+        report($e);
+
+        return response()->json(['mensaje' => $mensaje], 500);
+    }
+
+    // Error al cargar una página: 500 (redirigir atrás podría provocar un bucle)
+    private function errorVista(Throwable $e, string $mensaje): never
+    {
+        report($e);
+
+        abort(500, $mensaje);
     }
 }

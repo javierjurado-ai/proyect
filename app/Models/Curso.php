@@ -19,7 +19,7 @@ class Curso extends Model
 
     protected $fillable = [
         'codigo_accion',
-        'codigo_grupo',        
+        'codigo_grupo',
         'fecha_inicio',
         'fecha_fin',
         'hora_inicio',
@@ -71,7 +71,38 @@ class Curso extends Model
     {
         return $this->belongsTo(Presupuesto::class, 'presupuesto_id', 'id');
     }
+    public function plazasMaximas(): ?int
+    {
+        return $this->presupuesto?->numero_alumnos;
+    }
 
+    public function plazasOcupadas(): int
+    {
+        return $this->alumnos()->count();
+    }
+
+    public function plazasLibres(): int
+    {
+        return max(0, ($this->plazasMaximas() ?? 0) - $this->plazasOcupadas());
+    }
+
+    public function puedeAgregarAlumnos(): bool
+    {
+        return $this->presupuesto_id !== null
+            && $this->plazasOcupadas() < $this->plazasMaximas();
+    }
+    public function motivoSinAlumnos(): ?string
+    {
+        if (! $this->presupuesto_id) {
+            return 'El curso necesita un presupuesto antes de agregar alumnos.';
+        }
+
+        if ($this->plazasOcupadas() >= $this->plazasMaximas()) {
+            return "Se ha alcanzado el límite de alumnos del presupuesto ({$this->plazasMaximas()}).";
+        }
+
+        return null;
+    }
     public function centro(): BelongsTo
     {
         return $this->belongsTo(Centro::class, 'centro_id', 'id');
@@ -234,7 +265,7 @@ class Curso extends Model
     public function scopeEnEstado($query, EstadoCurso $estado)
     {
         $hoy = today()->toDateString();
-        $abierto = fn ($q) => $q->whereNull('curso.cancelado_at')->whereNull('curso.cerrado_at');
+        $abierto = fn($q) => $q->whereNull('curso.cancelado_at')->whereNull('curso.cerrado_at');
 
         return match ($estado) {
             EstadoCurso::Cancelado  => $query->whereNotNull('curso.cancelado_at'),

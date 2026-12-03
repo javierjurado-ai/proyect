@@ -9,6 +9,7 @@ use App\Models\Enums\TipoAccionComercial;
 use App\Models\Enums\TipoRol;
 use App\Models\Persona;
 use App\Models\Rol;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -48,16 +49,47 @@ class EmpresaService
     /* ------------------------------------------------------------------ */
 
     // Cada rol solo ve su tipo de empresa (ver Empresa::visiblesPara)
-    public function listado(string $rol, string $tipo, int $porPagina = 15): LengthAwarePaginator
+    // $filtros (opcional) sale de filtrosDe(): nombre, CIF, provincia, municipio y estado
+    public function listado(string $rol, string $tipo, int $porPagina = 15, array $filtros = []): LengthAwarePaginator
     {
         $tipos = $this->tiposConTexto($rol);
+        $f     = $filtros + ['empresaNombre' => '', 'cif' => '', 'provincia' => '', 'municipio' => '', 'activo' => ''];
 
         return Empresa::visiblesPara($rol)
             ->with('roles')
             ->when(array_key_exists($tipo, $tipos), fn ($q) => $q->conRol(RolEmpresa::from($tipo)))
+            ->when($f['empresaNombre'] !== '', fn ($q) => $q->where('nombre', 'like', "%{$f['empresaNombre']}%"))
+            ->when($f['cif'] !== '', fn ($q) => $q->where('cif', 'like', "%{$f['cif']}%"))
+            ->when($f['provincia'] !== '', fn ($q) => $q->where('provincia', 'like', "%{$f['provincia']}%"))
+            ->when($f['municipio'] !== '', fn ($q) => $q->where('municipio', 'like', "%{$f['municipio']}%"))
+            ->when($f['activo'] !== '', fn ($q) => $q->where('activo', (int) $f['activo']))
             ->orderBy('nombre')
             ->paginate($porPagina)
             ->withQueryString();
+    }
+
+    // Filtros nuevos de la barra (tipo ya lo recibe listado), ya limpios
+    public function filtrosDe(Request $request): array
+    {
+        return [
+            'empresaNombre' => trim((string) $request->query('empresa', '')),
+            'cif'           => trim((string) $request->query('cif', '')),
+            'provincia'     => trim((string) $request->query('provincia', '')),
+            'municipio'     => trim((string) $request->query('municipio', '')),
+            'activo'        => in_array($request->query('activo'), ['1', '0'], true) ? $request->query('activo') : '',
+        ];
+    }
+
+    // Opciones de los desplegables: solo de las empresas que este rol puede ver
+    public function opcionesFiltro(string $rol): array
+    {
+        $visibles = fn () => Empresa::visiblesPara($rol);
+
+        return [
+            'empresasFiltro'   => $visibles()->orderBy('nombre')->pluck('nombre'),
+            'provinciasFiltro' => $visibles()->whereNotNull('provincia')->where('provincia', '!=', '')->distinct()->orderBy('provincia')->pluck('provincia'),
+            'municipiosFiltro' => $visibles()->whereNotNull('municipio')->where('municipio', '!=', '')->distinct()->orderBy('municipio')->pluck('municipio'),
+        ];
     }
 
     // Todos los datos de la vista empresa.visualizar

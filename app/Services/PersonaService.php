@@ -10,6 +10,7 @@ use App\Models\Persona;
 use App\Models\Rol;
 use App\Models\RolPersona;
 use App\Models\Usuario;
+use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +51,28 @@ class PersonaService
 
         return ['rol' => $rol, 'nombre' => $this->nombreCompleto($personaId)];
     }
+    // Solo administrador y coordinador ven los datos personales (igual que en la vista de curso)
+    public function puedeVerPersonas(?int $personaId): bool
+    {
+        return in_array($this->rol($personaId), [TipoRol::Administrador->value, TipoRol::Coordinador->value], true);
+    }
 
+    // Datos de la vista persona.visualizar
+    public function datosVisualizar(Persona $persona, ?int $conectadoId): array
+    {
+        $persona->load([
+            'usuario',
+            'roles',
+            'cursoAlumno.curso.formacion',
+            'cursoDocentes.curso.formacion',
+        ]);
+
+        return [
+            'persona' => $persona,
+            'rol'     => $this->rol($conectadoId),
+            'nombre'  => $this->nombreCompleto($conectadoId),
+        ];
+    }
     /* ------------------------------------------------------------------ */
     /*  Consultas y formularios                                            */
     /* ------------------------------------------------------------------ */
@@ -58,6 +80,52 @@ class PersonaService
     public function listar(): Collection
     {
         return Persona::all();
+    }
+
+    // Listado de la vista persona.index con los filtros de la barra (sigue sin paginar, como antes).
+    // listar() se queda igual porque también lo usa la API.
+    public function listado(array $filtros = []): Collection
+    {
+        $f = $filtros + ['buscar' => '', 'rolFiltro' => '', 'acceso' => '', 'genero' => '', 'lopd' => ''];
+
+        return Persona::query()
+            // Persona: nombre, apellidos, nombre completo, DNI, NIE o email
+            ->when($f['buscar'] !== '', fn($q) => $q->where(fn($w) => $w
+                ->where('nombre', 'like', "%{$f['buscar']}%")
+                ->orWhere('primer_apellido', 'like', "%{$f['buscar']}%")
+                ->orWhere('segundo_apellido', 'like', "%{$f['buscar']}%")
+                ->orWhereRaw("CONCAT_WS(' ', nombre, primer_apellido, segundo_apellido) LIKE ?", ["%{$f['buscar']}%"])
+                ->orWhere('DNI', 'like', "%{$f['buscar']}%")
+                ->orWhere('NIE', 'like', "%{$f['buscar']}%")
+                ->orWhere('email', 'like', "%{$f['buscar']}%")))
+            ->when($f['rolFiltro'] !== '', fn($q) => $q->whereHas('roles', fn($r) => $r->where('rol.rol', $f['rolFiltro'])))
+            // Acceso: si tiene usuario para entrar en el ERP
+            ->when($f['acceso'] === 'si', fn($q) => $q->whereHas('usuario'))
+            ->when($f['acceso'] === 'no', fn($q) => $q->whereDoesntHave('usuario'))
+            ->when($f['genero'] !== '', fn($q) => $q->where('genero', $f['genero']))
+            ->when($f['lopd'] !== '', fn($q) => $q->where('LOPD', $f['lopd']))
+            ->get();
+    }
+
+    // Filtros de la barra del listado, ya limpios (lo que no es válido se ignora)
+    public function filtrosDe(Request $request): array
+    {
+        return [
+            'buscar'    => trim((string) $request->query('buscar', '')),
+            'rolFiltro' => TipoRol::tryFrom((string) $request->query('rol', ''))?->value ?? '',
+            'acceso'    => in_array($request->query('acceso'), ['si', 'no'], true) ? $request->query('acceso') : '',
+            'genero'    => Genero::tryFrom((string) $request->query('genero', ''))?->value ?? '',
+            'lopd'      => LOPD::tryFrom((string) $request->query('lopd', ''))?->value ?? '',
+        ];
+    }
+
+    // Opciones de los desplegables de la barra de filtros
+    public function opcionesFiltro(): array
+    {
+        return [
+            'rolesFiltro'   => collect(TipoRol::cases())->mapWithKeys(fn($r) => [$r->value => ucfirst(strtolower($r->value))]),
+            'generosFiltro' => collect(Genero::cases())->mapWithKeys(fn($g) => [$g->value => ucfirst(strtolower($g->value))]),
+        ];
     }
 
     // Desplegables del formulario de alta
@@ -89,7 +157,7 @@ class PersonaService
 
     private function opcionesFormulario(): array
     {
-        $opciones = fn (array $casos) => collect($casos)->mapWithKeys(fn ($c) => [$c->value => ucfirst(strtolower($c->value))]);
+        $opciones = fn(array $casos) => collect($casos)->mapWithKeys(fn($c) => [$c->value => ucfirst(strtolower($c->value))]);
 
         return [
             'generos' => $opciones(Genero::cases()),

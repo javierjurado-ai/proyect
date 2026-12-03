@@ -50,6 +50,7 @@ class CursoService
         private DisponibilidadService $disponibilidad,
         private AsistenciaService $asistencia,
         private ExpedienteService $expediente,
+        private BonificacionService $bonificacion,
     ) {}
 
     /* ------------------------------------------------------------------ */
@@ -503,16 +504,18 @@ class CursoService
         CursoAlumno::where('curso_id', $cursoId)->where('id', $cursoAlumnoId)->firstOrFail()->delete();
     }
 
-    // [empresa, coste, rlt, alumnos, avisos] de cada empresa del curso
+    // [empresa, coste, rlt, alumnos, avisos, calculo] de cada empresa del curso.
+    // calculo: límites de FUNDAE y bonificable (BonificacionService); null si la empresa no tiene precio
     public function empresasDelCurso(Curso $curso): Collection
     {
+        $calculos = $this->bonificacion->calcularCurso($curso, (bool) $curso->cerrado_at);
         $ids = GrupoEmpresa::where('curso_id', $curso->id)->pluck('empresa_id')
             ->merge(Coste::where('curso_id', $curso->id)->pluck('empresa_id'))->unique();
         $costes = Coste::where('curso_id', $curso->id)->get()->keyBy('empresa_id');
         $rlts = EmpresaRLT::where('curso_id', $curso->id)->get()->keyBy('empresa_id');
         $alumnos = CursoAlumno::where('curso_id', $curso->id)->selectRaw('empresa_id, COUNT(*) n')->groupBy('empresa_id')->pluck('n', 'empresa_id');
 
-        return Empresa::whereIn('id', $ids)->orderBy('nombre')->get()->map(function ($e) use ($costes, $rlts, $alumnos) {
+        return Empresa::whereIn('id', $ids)->orderBy('nombre')->get()->map(function ($e) use ($costes, $rlts, $alumnos, $calculos) {
             $coste = $costes->get($e->id);
             $rlt = $rlts->get($e->id);
             $avisos = [];
@@ -528,8 +531,12 @@ class CursoService
             if (! $coste || $coste->total == 0) {
                 $avisos[] = 'sin precio';
             }
+            $calculo = $coste && $coste->coste_formacion > 0 ? ($calculos[$e->id] ?? null) : null;
+            if ($calculo && $calculo['errores']) {
+                $avisos[] = 'costes por encima de los límites de FUNDAE';
+            }
 
-            return ['empresa' => $e, 'coste' => $coste, 'rlt' => $rlt, 'alumnos' => (int) ($alumnos[$e->id] ?? 0), 'avisos' => $avisos];
+            return ['empresa' => $e, 'coste' => $coste, 'rlt' => $rlt, 'alumnos' => (int) ($alumnos[$e->id] ?? 0), 'avisos' => $avisos, 'calculo' => $calculo];
         });
     }
 

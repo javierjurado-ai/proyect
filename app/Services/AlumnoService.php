@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Models\Curso;
 use App\Models\CursoAlumno;
+use App\Models\Empresa;
+use App\Models\Formacion;
 use App\Models\Persona;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 /**
@@ -16,12 +19,26 @@ class AlumnoService
     /*  Listado y ficha                                                    */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista alumno.index
-    public function datosIndex(string $buscar, ?int $cursoId): array
+    // Datos de la vista alumno.index. $filtros (opcional) sale de filtrosDe(): fechas, formación, empresa y diploma
+    public function datosIndex(string $buscar, ?int $cursoId, array $filtros = []): array
     {
+        $f = $filtros + ['fInicio' => '', 'fFin' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'diploma' => ''];
+
+        // Inscripciones que cumplen los filtros: todos deben cumplirse en la misma inscripción
+        $inscripciones = CursoAlumno::select('persona_id')
+            ->when($cursoId, fn ($q) => $q->where('curso_id', $cursoId))
+            ->when($f['diploma'] !== '', fn ($q) => $q->where('diploma', $f['diploma']))
+            ->when($f['empresaNombre'] !== '', fn ($q) => $q->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', "%{$f['empresaNombre']}%")))
+            ->when($f['fInicio'] !== '' || $f['fFin'] !== '' || $f['formacionNombre'] !== '', fn ($q) => $q->whereHas('curso', function ($c) use ($f) {
+                // Mismo criterio de fechas que en Cursos: el curso se solapa con el periodo
+                $c->when($f['fInicio'] !== '', fn ($s) => $s->whereDate('fecha_fin', '>=', $f['fInicio']))
+                    ->when($f['fFin'] !== '', fn ($s) => $s->whereDate('fecha_inicio', '<=', $f['fFin']))
+                    ->when($f['formacionNombre'] !== '', fn ($s) => $s->whereHas('formacion', fn ($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")));
+            }));
+
         $alumnos = Persona::query()
-            // Solo las personas que están en curso_alumno (del curso elegido, si hay filtro)
-            ->whereIn('id', CursoAlumno::select('persona_id')->when($cursoId, fn ($q) => $q->where('curso_id', $cursoId)))
+            // Solo las personas que están en curso_alumno (que cumplan los filtros, si hay)
+            ->whereIn('id', $inscripciones)
             ->when($buscar !== '', fn ($q) => $this->filtroBusqueda($q, $buscar))
             ->withCount(['cursoAlumno as cursos_count'])
             ->withCount(['cursoAlumno as diplomas_count' => fn ($q) => $q->where('diploma', 'SI')])
@@ -32,7 +49,24 @@ class AlumnoService
 
         $cursos = $this->cursosParaFiltro();
 
-        return compact('alumnos', 'cursos', 'buscar', 'cursoId');
+        // Opciones de los desplegables: solo formaciones y empresas que tienen alumnos
+        $formacionesFiltro = Formacion::whereHas('cursos', fn ($c) => $c->whereIn('id', CursoAlumno::select('curso_id')))
+            ->orderBy('nombre')->pluck('nombre');
+        $empresasFiltro = Empresa::whereIn('id', CursoAlumno::select('empresa_id'))->orderBy('nombre')->pluck('nombre');
+
+        return array_merge(compact('alumnos', 'cursos', 'buscar', 'cursoId', 'formacionesFiltro', 'empresasFiltro'), $f);
+    }
+
+    // Filtros nuevos de la barra (buscar y curso ya los recibe datosIndex), ya limpios
+    public function filtrosDe(Request $request): array
+    {
+        return [
+            'fInicio'         => trim((string) $request->query('fecha_inicio', '')),
+            'fFin'            => trim((string) $request->query('fecha_fin', '')),
+            'formacionNombre' => trim((string) $request->query('formacion_nombre', '')),
+            'empresaNombre'   => trim((string) $request->query('empresa', '')),
+            'diploma'         => in_array($request->query('diploma'), ['SI', 'NO'], true) ? $request->query('diploma') : '',
+        ];
     }
 
     // Cursos en los que está apuntada la persona, del más reciente al más antiguo

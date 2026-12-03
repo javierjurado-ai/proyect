@@ -11,8 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-
-// Entrega a los alumnos del material que se quedan y recibí firmado (FUNDAE)
+use Illuminate\Routing\Controller;
 class MaterialAlumnosController extends Controller
 {
     use DatosUsuario;
@@ -21,15 +20,19 @@ class MaterialAlumnosController extends Controller
 
     public function __construct(private MaterialAlumnosService $servicio) {}
 
-    // Cursos con material entregado y su estado (?filtro=pendientes|todos)
     public function index(Request $request)
     {
         [$rol, $nombre] = $this->rolYNombre();
         $filtro = $request->query('filtro') === 'todos' ? 'todos' : 'pendientes';
 
+        $filtros = $this->servicio->filtrosDe($request);
+
         $cursos = $this->servicio->cursosConMaterial();
         $situacion = $this->servicio->situacion($cursos->pluck('id'));
         $pendiente = fn ($c) => $situacion[$c->id]['entregados'] < $situacion[$c->id]['alumnos'] || $situacion[$c->id]['recibis'] === 0;
+
+        $formacionesFiltro = $cursos->pluck('formacion.nombre')->filter()->unique()->sort()->values();
+        $cursos = $this->servicio->filtrar($cursos, $situacion, $filtros);
 
         $pestanas = [
             'pendientes' => ['Pendientes', $cursos->filter($pendiente)->count()],
@@ -39,7 +42,10 @@ class MaterialAlumnosController extends Controller
             $cursos = $cursos->filter($pendiente)->values();
         }
 
-        return view('materialAlumnos.index', compact('rol', 'nombre', 'cursos', 'situacion', 'filtro', 'pestanas'));
+        return view('materialAlumnos.index', array_merge(
+            compact('rol', 'nombre', 'cursos', 'situacion', 'filtro', 'pestanas', 'formacionesFiltro'),
+            $filtros
+        ));
     }
 
     public function ver(Curso $curso)
@@ -55,7 +61,6 @@ class MaterialAlumnosController extends Controller
         return view('materialAlumnos.ver', compact('rol', 'nombre', 'curso', 'material', 'alumnos', 'entregas', 'recibis'));
     }
 
-    // Marca qué alumnos han recibido el material (desmarcar corrige un error)
     public function guardar(Request $request, Curso $curso)
     {
         $datos = $request->validate([
@@ -76,7 +81,6 @@ class MaterialAlumnosController extends Controller
                 $fecha = ! empty($datos['fecha'][$personaId]) ? $datos['fecha'][$personaId] : null;
                 $entrega = $existentes->get($personaId);
                 if ($entrega) {
-                    // Sin fecha nueva se mantiene la que tenía
                     if ($fecha && $entrega->fecha_entrega->toDateString() !== $fecha) {
                         $entrega->update(['fecha_entrega' => $fecha]);
                     }

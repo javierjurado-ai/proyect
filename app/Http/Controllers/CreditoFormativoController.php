@@ -3,14 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\CreditoFormativo;
-use App\Services\CreditoFormativoGestionService;
-use App\Services\CreditoFormativoService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use App\Services\CreditoFormativoService;
 use Throwable;
-
+use Illuminate\Routing\Controller;
 /**
  * Vistas web de los créditos formativos (ADMINISTRADOR y COMERCIAL).
  * La lógica está en CreditoFormativoGestionService.
@@ -31,7 +30,8 @@ class CreditoFormativoController extends Controller
         }
 
         try {
-            return view('credito.index', $this->creditoService->datosIndex($anio));
+            // Filtros de la barra (empresa, cif, estado, libre, avisos); el año sigue como antes
+            return view('credito.index', $this->creditoService->datosIndex($anio, $this->creditoService->filtrosDe($request)));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se han podido cargar los créditos formativos.');
         }

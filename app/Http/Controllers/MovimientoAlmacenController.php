@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
-
+use Illuminate\Routing\Controller;
 class MovimientoAlmacenController extends Controller
 {
     public function __construct(private AlmacenService $almacenService)

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Almacen;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
 use App\Models\Empresa;
@@ -12,6 +13,7 @@ use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoArticulo;
 use App\Models\Enums\UnidadArticulo;
 use App\Models\Stock;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -30,8 +32,11 @@ class ArticuloGestionService
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista articulo.index (menos rol y nombre)
-    public function datosIndex(string $buscar, string $tipo, string $estado): array
+    // $filtros (opcional) sale de filtrosDe(): proveedor, almacén con stock, nº de serie y situación del stock
+    public function datosIndex(string $buscar, string $tipo, string $estado, array $filtros = []): array
     {
+        $f = $filtros + ['proveedorNombre' => '', 'almacenId' => null, 'serie' => '', 'situacionStock' => ''];
+
         // Unidades prestadas a cursos por artículo (las que tienen nº de serie)
         $prestadas = ArticuloSerie::where('estado', EstadoSerie::Prestado->value)
             ->selectRaw('articulo_id, COUNT(*) as n')->groupBy('articulo_id')->pluck('n', 'articulo_id');
@@ -43,13 +48,25 @@ class ArticuloGestionService
             ->when($tipo !== '', fn ($q) => $q->where('tipo', $tipo))
             ->when($estado === 'activos', fn ($q) => $q->where('activo', true))
             ->when($estado === 'inactivos', fn ($q) => $q->where('activo', false))
+            ->when($f['proveedorNombre'] !== '', fn ($q) => $q->whereHas('proveedorHabitual', fn ($p) => $p->where('nombre', 'like', "%{$f['proveedorNombre']}%")))
+            // Almacén: artículos que tienen stock en ese almacén
+            ->when($f['almacenId'], fn ($q) => $q->whereHas('stock', fn ($st) => $st->where('almacen_id', $f['almacenId'])->where('cantidad', '>', 0)))
+            ->when($f['serie'] !== '', fn ($q) => $q->where('controla_serie', $f['serie']))
             ->orderBy('nombre')->get()
             ->map(fn (Articulo $a) => [
                 'articulo'   => $a,
                 'total'      => (int) $a->stock_total,
                 'prestados'  => (int) ($prestadas[$a->id] ?? 0),
                 'bajoMinimo' => $a->activo && $this->bajoMinimo($a),
-            ]);
+            ])
+            // Situación del stock: se calcula con los mismos datos que muestra la tabla
+            ->filter(fn ($fila) => match ($f['situacionStock']) {
+                'bajo_minimo' => $fila['bajoMinimo'],
+                'sin_stock'   => $fila['total'] <= 0,
+                'prestados'   => $fila['prestados'] > 0,
+                default       => true,
+            })
+            ->values();
 
         // Equipos prestados agrupados por curso
         $prestadosPorCurso = ArticuloSerie::with(['articulo', 'curso.formacion'])
@@ -66,7 +83,26 @@ class ArticuloGestionService
 
         $tipos = $this->opciones(TipoArticulo::class);
 
-        return compact('articulos', 'prestadosPorCurso', 'resumen', 'tipos', 'buscar', 'tipo', 'estado');
+        // Opciones de los desplegables
+        $proveedoresFiltro = Empresa::whereIn('id', Articulo::whereNotNull('proveedor_habitual_id')->select('proveedor_habitual_id'))
+            ->orderBy('nombre')->pluck('nombre');
+        $almacenesFiltro = Almacen::orderBy('nombre')->pluck('nombre', 'id');
+
+        return array_merge(
+            compact('articulos', 'prestadosPorCurso', 'resumen', 'tipos', 'buscar', 'tipo', 'estado', 'proveedoresFiltro', 'almacenesFiltro'),
+            $f
+        );
+    }
+
+    // Filtros nuevos de la barra (buscar, tipo y estado ya los recibe datosIndex), ya limpios
+    public function filtrosDe(Request $request): array
+    {
+        return [
+            'proveedorNombre' => trim((string) $request->query('proveedor', '')),
+            'almacenId'       => $request->integer('almacen_id') ?: null,
+            'serie'           => in_array($request->query('serie'), ['SI', 'NO'], true) ? $request->query('serie') : '',
+            'situacionStock'  => in_array($request->query('stock'), ['bajo_minimo', 'sin_stock', 'prestados'], true) ? $request->query('stock') : '',
+        ];
     }
 
     // Datos de la vista articulo.visualizar (menos rol y nombre)

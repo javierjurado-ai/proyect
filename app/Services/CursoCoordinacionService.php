@@ -1,0 +1,338 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ComunicacionFundae;
+use App\Models\Curso;
+use App\Models\CursoAlumno;
+use App\Models\CursoCalendario;
+use App\Models\CursoDocente;
+use App\Models\CursoDocumento;
+use App\Models\Empresa;
+use App\Models\Enums\EstadoCurso;
+use App\Models\Enums\Tipo;
+use DomainException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
+
+/**
+ * Trabajo del coordinador dentro de cada curso: comunicaciones FUNDAE, asistencia y hojas de firmas,
+ * cierre del grupo, cancelación, diplomas, cuestionarios de calidad y expediente.
+ *
+ * Las reglas de negocio que impiden una acción lanzan DomainException con un mensaje para el usuario;
+ * cualquier otra excepción es un error técnico.
+ */
+class CursoCoordinacionService
+{
+    private const DISCO = 'local';
+
+    public function __construct(
+        private ComunicacionFundaeService $fundae,
+        private AsistenciaService $asistencia,
+        private MaterialAlumnosService $materialAlumnos,
+        private BonificacionService $bonificacion,
+    ) {}
+
+    /* ------------------------------------------------------------------ */
+    /*  Comunicaciones FUNDAE                                              */
+    /* ------------------------------------------------------------------ */
+
+    // Marca la comunicación como enviada y devuelve los avisos para el usuario ('' si no hay)
+    public function enviarComunicacion(Curso $curso, ComunicacionFundae $comunicacion, string $fechaEnvio, ?UploadedFile $justificante, int $personaId): string
+    {
+        $datos = ['fecha_envio' => $fechaEnvio, 'persona_id' => $personaId];
+
+        if ($justificante) {
+            $anterior = $comunicacion->justificante;
+            $this->conArchivo($justificante, "cursos/{$curso->id}/fundae", fn ($ruta) => $comunicacion->update($datos + ['justificante' => $ruta]));
+            // El justificante anterior solo se borra cuando el nuevo ya está guardado
+            $this->borrarArchivo($anterior);
+        } else {
+            $comunicacion->update($datos);
+        }
+
+        $aviso = '';
+        if ($comunicacion->tipo === Tipo::Inicio) {
+            $incompletos = CursoAlumno::with('persona')->where('curso_id', $curso->id)->get()->filter(fn ($a) => $a->datosQueFaltan())->count();
+            $aviso = $incompletos ? " Ojo: $incompletos alumnos tienen datos sin rellenar." : '';
+        }
+        if ($comunicacion->fecha_limite && $comunicacion->fecha_envio->gt($comunicacion->fecha_limite)) {
+            $aviso .= ' Se envió fuera de plazo.';
+        }
+
+        return $aviso;
+    }
+
+    // Comunicación añadida a mano (por ejemplo, un cambio de docente o de participantes)
+    public function nuevaComunicacion(Curso $curso, array $datos): void
+    {
+        $curso->comunicacionesFundae()->create($datos);
+    }
+
+    public function borrarComunicacion(ComunicacionFundae $comunicacion): void
+    {
+        if ($comunicacion->enviada()) {
+            throw new DomainException('Una comunicación ya enviada no se borra.');
+        }
+
+        $comunicacion->delete();
+    }
+
+    // Grupo de cotización de los alumnos ya matriculados: [id curso_alumno => grupo]
+    public function guardarDatosAlumnos(Curso $curso, array $grupos): void
+    {
+        DB::transaction(function () use ($curso, $grupos) {
+            foreach ($grupos as $id => $grupo) {
+                CursoAlumno::where('curso_id', $curso->id)->where('id', $id)->update(['grupo_cotizacion' => $grupo ?: null]);
+            }
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Asistencia                                                         */
+    /* ------------------------------------------------------------------ */
+
+    // Devuelve el número de alumnos guardados
+    public function guardarAsistencia(Curso $curso, CursoCalendario $dia, array $asistencia): int
+    {
+        if ($dia->fecha->gt(today())) {
+            throw new DomainException('No se puede pasar lista de una sesión que todavía no ha llegado.');
+        }
+
+        return $this->asistencia->guardarSesion($curso, $dia->id, $asistencia);
+    }
+
+    // [id curso_alumno => porcentaje]
+    public function guardarTeleformacion(Curso $curso, array $porcentajes): void
+    {
+        DB::transaction(function () use ($curso, $porcentajes) {
+            foreach ($porcentajes as $id => $pct) {
+                CursoAlumno::where('curso_id', $curso->id)->where('id', $id)
+                    ->update(['porcentaje_teleformacion' => $pct === '' || $pct === null ? null : $pct]);
+            }
+        });
+    }
+
+    // Datos de la vista curso.coordinacion.hoja-firmas. $dia: id de una sesión o 'todas'
+    public function datosHojaFirmas(Curso $curso, string $dia): array
+    {
+        $curso->load(['formacion', 'empresa', 'centro', 'docentes.persona']);
+
+        $sesiones = $dia === 'todas'
+            ? $curso->calendario()->orderBy('fecha')->get()
+            : $curso->calendario()->where('id', (int) $dia)->get();
+
+        $alumnos = $this->materialAlumnos->alumnos($curso);
+
+        return compact('curso', 'sesiones', 'alumnos');
+    }
+
+    public function subirFirmas(Curso $curso, CursoCalendario $dia, UploadedFile $firmas): void
+    {
+        $anterior = $dia->firmas_documento;
+        $this->conArchivo($firmas, "cursos/{$curso->id}/firmas", fn ($ruta) => $dia->update(['firmas_documento' => $ruta]));
+        $this->borrarArchivo($anterior);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Cierre y cancelación                                               */
+    /* ------------------------------------------------------------------ */
+
+    // Cierra el grupo y devuelve ['finalizados' => n, 'total' => n]
+    public function cerrar(Curso $curso, array $finalizado, array $apto): array
+    {
+        if ($curso->estado() !== EstadoCurso::Terminado) {
+            throw new DomainException('Solo se cierra un grupo que ya ha terminado y no está cerrado ni cancelado.');
+        }
+
+        $alumnos = CursoAlumno::where('curso_id', $curso->id)->get();
+        if ($alumnos->isEmpty()) {
+            throw new DomainException('El curso no tiene alumnos.');
+        }
+
+        $finalizados = 0;
+        DB::transaction(function () use ($curso, $alumnos, $finalizado, $apto, &$finalizados) {
+            foreach ($alumnos as $a) {
+                $fin = ($finalizado[$a->id] ?? 'NO') === 'SI' ? 'SI' : 'NO';
+                $finalizados += $fin === 'SI';
+                $a->update([
+                    'finalizado' => $fin,
+                    'apto'       => $fin === 'SI' ? (($apto[$a->id] ?? 'SI') === 'NO' ? 'NO' : 'SI') : null,
+                    'diploma'    => $fin === 'SI' ? 'SI' : 'NO',
+                ]);
+            }
+            $curso->update(['cerrado_at' => now()]);
+            // Lo que se bonifica de verdad: solo con los alumnos que finalizan
+            $this->bonificacion->fijarAlCerrar($curso);
+            $this->fundae->alCerrar($curso, $finalizados, $alumnos->count());
+        });
+
+        return ['finalizados' => $finalizados, 'total' => $alumnos->count()];
+    }
+
+    public function reabrir(Curso $curso): void
+    {
+        if (! $curso->cerrado_at) {
+            throw new DomainException('El grupo no está cerrado.');
+        }
+        if ($curso->comunicacionesFundae()->where('tipo', Tipo::Finalizacion->value)->whereNotNull('fecha_envio')->exists()) {
+            throw new DomainException('La finalización ya se comunicó a FUNDAE: no se puede reabrir.');
+        }
+
+        DB::transaction(function () use ($curso) {
+            $curso->update(['cerrado_at' => null]);
+            $this->bonificacion->borrarAlReabrir($curso);
+            $this->fundae->alReabrir($curso);
+        });
+    }
+
+    // Cancela el curso y devuelve si queda pendiente comunicar la cancelación a FUNDAE
+    public function cancelar(Curso $curso, string $motivo): bool
+    {
+        if (in_array($curso->estado(), [EstadoCurso::Cerrado, EstadoCurso::Cancelado], true)) {
+            throw new DomainException('Este curso ya está cerrado o cancelado.');
+        }
+
+        DB::transaction(function () use ($curso, $motivo) {
+            $curso->update(['cancelado_at' => now(), 'motivo_cancelacion' => $motivo]);
+            $this->fundae->alCancelar($curso, $motivo);
+        });
+
+        return $curso->comunicacionesFundae()->where('tipo', Tipo::Cancelacion->value)->whereNull('fecha_envio')->exists();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Diplomas y cuestionarios                                           */
+    /* ------------------------------------------------------------------ */
+
+    // Datos de la vista curso.coordinacion.diplomas ($alumnoId para uno solo)
+    public function datosDiplomas(Curso $curso, ?int $alumnoId): array
+    {
+        if (! $curso->cerrado_at) {
+            throw new DomainException('Los diplomas se imprimen después de cerrar el grupo.');
+        }
+
+        $curso->load(['formacion', 'empresa']);
+        $alumnos = CursoAlumno::with(['persona', 'empresa'])->where('curso_id', $curso->id)->where('finalizado', 'SI')
+            ->when($alumnoId, fn ($q) => $q->where('id', $alumnoId))
+            ->get()
+            ->sortBy(fn ($a) => mb_strtolower($a->persona?->primer_apellido . ' ' . $a->persona?->nombre))
+            ->values();
+
+        return [
+            'curso'   => $curso,
+            'alumnos' => $alumnos,
+            'emisor'  => $curso->empresa ?? Empresa::propia(),
+            'docente' => CursoDocente::with('persona')->where('curso_id', $curso->id)->first()?->persona,
+        ];
+    }
+
+    // Marcas por alumno; lo que se marca hoy toma la fecha de hoy y lo ya marcado conserva su fecha
+    public function seguimientoAlumnos(Curso $curso, array $diploma, array $entregado, array $recibido): void
+    {
+        if (! $curso->cerrado_at) {
+            throw new DomainException('Primero cierra el grupo.');
+        }
+
+        DB::transaction(function () use ($curso, $diploma, $entregado, $recibido) {
+            foreach (CursoAlumno::where('curso_id', $curso->id)->where('finalizado', 'SI')->get() as $a) {
+                $marca = fn (string $campo, array $marcas) => filter_var($marcas[$a->id] ?? false, FILTER_VALIDATE_BOOLEAN)
+                    ? ($a->$campo ?? today())
+                    : null;
+
+                $a->update([
+                    'diploma_entregado'      => $marca('diploma_entregado', $diploma),
+                    'cuestionario_entregado' => $marca('cuestionario_entregado', $entregado),
+                    'cuestionario_recibido'  => $marca('cuestionario_recibido', $recibido),
+                ]);
+            }
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Expediente                                                         */
+    /* ------------------------------------------------------------------ */
+
+    // Ids de las personas que son docentes del curso (para validar el CV)
+    public function idsDocentes(Curso $curso): array
+    {
+        return CursoDocente::where('curso_id', $curso->id)->pluck('persona_id')->all();
+    }
+
+    public function subirDocumento(Curso $curso, array $datos, UploadedFile $archivo, int $subidoPor): void
+    {
+        $esCv = $datos['tipo'] === 'CV_DOCENTE';
+        if ($esCv && empty($datos['persona_id'])) {
+            throw new DomainException('Indica de qué docente es el CV.');
+        }
+
+        $this->conArchivo($archivo, "cursos/{$curso->id}/expediente", fn ($ruta) => CursoDocumento::create([
+            'curso_id'     => $curso->id,
+            'tipo'         => $datos['tipo'],
+            'nombre'       => ($datos['nombre'] ?? null) ?: mb_substr($archivo->getClientOriginalName(), 0, 150),
+            'ruta'         => $ruta,
+            'persona_id'   => $esCv ? $datos['persona_id'] : null,
+            'subido_por'   => $subidoPor,
+            'fecha_subida' => now(),
+        ]));
+    }
+
+    public function borrarDocumento(CursoDocumento $documento): void
+    {
+        $ruta = $documento->ruta;
+        // Primero el registro: si falla, el archivo sigue en su sitio
+        $documento->delete();
+        $this->borrarArchivo($ruta);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Archivos                                                           */
+    /* ------------------------------------------------------------------ */
+
+    public function existeArchivo(?string $ruta): bool
+    {
+        return $ruta && Storage::disk(self::DISCO)->exists($ruta);
+    }
+
+    public function respuestaArchivo(string $ruta, ?string $nombre = null): StreamedResponse
+    {
+        return Storage::disk(self::DISCO)->response($ruta, $nombre);
+    }
+
+    // Nombre de descarga de un documento del expediente: su nombre + la extensión del archivo
+    public function nombreDescarga(CursoDocumento $documento): string
+    {
+        return $documento->nombre . '.' . pathinfo($documento->ruta, PATHINFO_EXTENSION);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Auxiliares                                                         */
+    /* ------------------------------------------------------------------ */
+
+    // Guarda el archivo y ejecuta $guardar con su ruta; si falla, borra el archivo para no dejar huérfanos
+    private function conArchivo(UploadedFile $archivo, string $carpeta, callable $guardar): void
+    {
+        $ruta = $archivo->store($carpeta, self::DISCO);
+        if ($ruta === false) {
+            throw new RuntimeException("No se ha podido guardar el archivo en $carpeta.");
+        }
+
+        try {
+            $guardar($ruta);
+        } catch (Throwable $e) {
+            Storage::disk(self::DISCO)->delete($ruta);
+            throw $e;
+        }
+    }
+
+    private function borrarArchivo(?string $ruta): void
+    {
+        if ($ruta) {
+            Storage::disk(self::DISCO)->delete($ruta);
+        }
+    }
+}

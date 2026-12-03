@@ -3,14 +3,17 @@
 namespace App\Services;
 
 use App\Models\ArticuloSerie;
+use App\Models\Empresa;
 use App\Models\Enums\EstadoSerie;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\TipoIncidencia;
 use App\Models\Enums\TipoMantenimiento;
 use App\Models\Enums\TipoMovimiento;
+use App\Models\Formacion;
 use App\Models\Incidencia;
 use App\Models\MovimientoAlmacen;
 use App\Models\PeticionesLogistica;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -269,5 +272,69 @@ class IncidenciaService
     public function cargoFacturado(Incidencia $incidencia): bool
     {
         return $incidencia->lineasFactura()->exists();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Listado (vista incidencias.index)                                  */
+    /* ------------------------------------------------------------------ */
+
+    // Datos de la vista ($filtro ya validado: reparacion|cargos|todas). Como mucho 200 incidencias.
+    // $filtros (opcional) sale de filtrosDe(); las pestañas y el listado usan los mismos filtros.
+    public function datosIndex(string $filtro, array $filtros = []): array
+    {
+        $f = $filtros + ['fDesde' => '', 'fHasta' => '', 'materialTexto' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'tipo' => ''];
+
+        $base = fn () => Incidencia::query()
+            ->when($f['fDesde'] !== '', fn ($q) => $q->whereDate('fecha', '>=', $f['fDesde']))
+            ->when($f['fHasta'] !== '', fn ($q) => $q->whereDate('fecha', '<=', $f['fHasta']))
+            // Material: nombre del artículo o número de serie de la unidad
+            ->when($f['materialTexto'] !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->whereHas('articulo', fn ($a) => $a->where('nombre', 'like', "%{$f['materialTexto']}%"))
+                ->orWhereHas('unidad', fn ($u) => $u->where('numero_serie', 'like', "%{$f['materialTexto']}%"))))
+            ->when($f['formacionNombre'] !== '', fn ($q) => $q->whereHas('peticionLogistica.curso.formacion', fn ($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")))
+            ->when($f['empresaNombre'] !== '', fn ($q) => $q->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', "%{$f['empresaNombre']}%")))
+            ->when($f['tipo'] !== '', fn ($q) => $q->where('tipo', $f['tipo']));
+
+        $incidencias = $base()
+            ->with(['articulo', 'unidad', 'empresa', 'persona', 'peticionLogistica.curso.formacion', 'lineasFactura.factura.serie'])
+            ->when($filtro === 'reparacion', fn ($q) => $q->whereNull('resuelta_at'))
+            ->when($filtro === 'cargos', fn ($q) => $this->cargosSinFacturar($q))
+            ->orderByDesc('fecha')
+            ->limit(200)
+            ->get();
+
+        $pestanas = [
+            'reparacion' => ['En reparación', $base()->whereNull('resuelta_at')->count()],
+            'cargos'     => ['Cargos sin facturar', $this->cargosSinFacturar($base())->count()],
+            'todas'      => ['Todas', $base()->count()],
+        ];
+
+        // Opciones de los desplegables: solo lo que aparece en alguna incidencia
+        $formacionesFiltro = Formacion::whereHas('cursos.peticionesLogistica.incidencias')->orderBy('nombre')->pluck('nombre');
+        $empresasFiltro    = Empresa::whereIn('id', Incidencia::whereNotNull('empresa_id')->select('empresa_id'))->orderBy('nombre')->pluck('nombre');
+        $tiposFiltro       = TipoIncidencia::opciones();
+
+        return array_merge(compact('incidencias', 'filtro', 'pestanas', 'formacionesFiltro', 'empresasFiltro', 'tiposFiltro'), $f);
+    }
+
+    // Filtros de la barra del listado, ya limpios (las fechas solo se aceptan en formato AAAA-MM-DD)
+    public function filtrosDe(Request $request): array
+    {
+        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+
+        return [
+            'fDesde'          => $fecha($request->query('fecha_desde')),
+            'fHasta'          => $fecha($request->query('fecha_hasta')),
+            'materialTexto'   => trim((string) $request->query('material', '')),
+            'formacionNombre' => trim((string) $request->query('formacion_nombre', '')),
+            'empresaNombre'   => trim((string) $request->query('empresa', '')),
+            'tipo'            => TipoIncidencia::tryFrom((string) $request->query('tipo', ''))?->value ?? '',
+        ];
+    }
+
+    // Incidencias con cargo que ninguna línea de factura cobra todavía
+    private function cargosSinFacturar($q)
+    {
+        return $q->where('importe_cargo', '>', 0)->whereDoesntHave('lineasFactura');
     }
 }
