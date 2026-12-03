@@ -25,7 +25,7 @@ class BonificacionService
         $s = (float) $this->valor($costes, 'salariales');
         $coste = round($d + $i + $o, 2);
 
-        $trabajadores = $empresa->total_trabajadores;
+        $trabajadores = $this->comercial->plantilla($empresa, ($curso->fecha_inicio ?? today())->year);
         $orgMax = $this->comercial->organizacionMaximaPct($trabajadores);
         [$iDecl, $oDecl] = $this->declarable($d, $i, $o, $orgMax);
         $declarable = round($d + $iDecl + $oDecl, 2);

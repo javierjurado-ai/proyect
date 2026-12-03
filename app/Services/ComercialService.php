@@ -59,6 +59,17 @@ class ComercialService
         return null;
     }
 
+    /**
+     * Plantilla de la empresa para los tramos de cofinanciación y organización: la plantilla media
+     * del crédito de ese año (dato de FUNDAE) y, si no está, el total de trabajadores de la empresa.
+     */
+    public function plantilla(Empresa $empresa, int $anio): ?int
+    {
+        $media = CreditoFormativo::where('empresa_id', $empresa->id)->where('año', $anio)->value('plantilla_media');
+
+        return $media !== null ? (int) round((float) $media) : $empresa->total_trabajadores;
+    }
+
     public function cofinanciacionPct(?int $trabajadores): ?float
     {
         return $this->tramo('cofinanciacion', $trabajadores);
@@ -121,8 +132,8 @@ class ComercialService
     {
         $empresa = $p->empresa;
         $importe = (float) $p->importe_bonificado;
-        $trabajadores = $empresa?->total_trabajadores;
         $anio = ($p->fecha_inicio_prevista ?? $p->fecha_bonificado ?? today())->year;
+        $trabajadores = $empresa ? $this->plantilla($empresa, $anio) : null;
 
         $maximo = $this->maximoModulos((int) $p->numero_alumnos, (float) $p->horas_totales, $p->modalidad?->value, $p->nivel?->value, (float) $p->horas_teleformacion);
         $credito = $empresa ? $this->credito($empresa, $anio, $p->id) : null;
@@ -180,7 +191,9 @@ class ComercialService
 
         $desglose = $presupuesto->coste_directos !== null
             ? ['directos' => (float) $presupuesto->coste_directos, 'indirectos' => (float) $presupuesto->coste_indirectos, 'organizacion' => (float) $presupuesto->coste_organizacion]
-            : $this->desglosePorDefecto((float) $presupuesto->importe_bonificado, $presupuesto->empresa?->total_trabajadores);
+            : $this->desglosePorDefecto((float) $presupuesto->importe_bonificado, $presupuesto->empresa
+                ? $this->plantilla($presupuesto->empresa, ($presupuesto->fecha_inicio_prevista ?? $presupuesto->fecha_bonificado ?? today())->year)
+                : null);
 
         $coste = Coste::firstOrNew(['curso_id' => $curso->id, 'empresa_id' => $presupuesto->empresa_id]);
         // No pisa un precio ya puesto a mano

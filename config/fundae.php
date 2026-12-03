@@ -33,6 +33,17 @@ return [
         'organizacion' => 10,
     ],
 
+    // Crédito de formación = cuota de FP del año anterior × % según plantilla media.
+    // De 1 a 5 trabajadores: importe fijo (minimo) en lugar de porcentaje. Todas tienen como mínimo ese importe.
+    // Empresas de nueva creación y nuevos centros: por_incorporacion € por cada trabajador nuevo.
+    'credito' => [
+        'porcentajes'       => [9 => 100, 49 => 75, 249 => 60, PHP_INT_MAX => 50],
+        'hasta_fijo'        => 5,
+        'minimo'            => 420,
+        'por_incorporacion' => 65,
+        'aviso_diferencia'  => 5,   // % de diferencia entre el crédito de FUNDAE y el calculado para avisar
+    ],
+
     // Días de validez por defecto de un presupuesto
     'validez_dias' => 30,
 

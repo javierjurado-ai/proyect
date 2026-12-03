@@ -51,7 +51,7 @@ class CreditoFormativoSeeder extends Seeder
                     ->join('curso', 'curso.id', '=', 'coste.curso_id')
                     ->where('coste.empresa_id', $empresaId)
                     ->whereRaw($this->anioSql('curso.fecha_inicio') . ' = ?', [$anio])
-                    ->sum(DB::raw('coste.directos + coste.indirectos + coste.organizacion + coste.salariales')), 2);
+                    ->sum(DB::raw('coste.directos + coste.indirectos + coste.organizacion')), 2);  // los salariales no consumen crédito
 
                 $total = $consumido > 0
                     ? round($consumido * $factor, 2)
@@ -62,6 +62,9 @@ class CreditoFormativoSeeder extends Seeder
                     'importe_total'     => $total,
                     'importe_consumido' => $consumido,
                     'empresa_id'        => $empresaId,
+                    // Datos de prueba: el importe se toma como el que muestra FUNDAE y la plantilla, la de la empresa
+                    'credito_fundae'    => $total,
+                    'plantilla_media'   => $trabajadores,
                 ]);
             }
         }
