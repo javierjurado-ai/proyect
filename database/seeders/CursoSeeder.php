@@ -97,6 +97,27 @@ class CursoSeeder extends Seeder
         ['accion' => 1002, 'grupo' => 2, 'formadora' => 'AULA', 'modalidad' => 'PRESENCIAL', 'centro' => null, 'aula' => 'Obrador del cliente (Toledo)',
             'inicio' => 45, 'dias' => [1, 2], 'n' => 2, 'h' => ['08:00', '13:00'],
             'empresas' => ['PAN' => 6], 'docente' => 'D3', 'tecnico' => self::TEC_TOLEDO],
+
+        // --- Prueba de disponibilidad al agregar docentes ---
+        // 1005/2 no tiene docente: al abrir "Agregar docentes" en ese curso (L, X, V de 09:00 a 14:00) salen
+        //   · Nuria Campos (D3): libre, da 1008/2 esos mismos días por la tarde
+        //   · Daniel Wilson (D4): libre, da 1004/2 por la mañana pero los martes y jueves
+        //   · Raúl Ibáñez (D7): choca los lunes y miércoles de 09:00 a 10:00 con 1006/2
+        //   · Rosa Delgado (D1): choca los lunes y miércoles con 1001/2 (de lunes a jueves por la mañana)
+        //   · Javier Ortega (D2): libre, da 1010/1 los martes y jueves por la tarde
+        ['accion' => 1005, 'grupo' => 2, 'formadora' => 'AULA', 'modalidad' => 'PRESENCIAL', 'centro' => 'MAD', 'aula' => 'Aula 1',
+            'inicio' => 14, 'dias' => [1, 3, 5], 'n' => 8, 'h' => ['09:00', '14:00'],
+            'empresas' => ['ASES' => 4, 'DENT' => 3], 'docente' => null, 'tecnico' => self::TEC_MADRID,
+            'observaciones' => 'Pendiente de asignar docente: sirve para probar la disponibilidad'],
+        ['accion' => 1008, 'grupo' => 2, 'formadora' => 'AULA', 'modalidad' => 'PRESENCIAL', 'centro' => 'MAD', 'aula' => 'Aula 2',
+            'inicio' => 14, 'dias' => [1, 3, 5], 'n' => 4, 'h' => ['16:00', '21:00'],
+            'empresas' => ['HOTEL' => 6], 'docente' => 'D3', 'tecnico' => self::TEC_MADRID],
+        ['accion' => 1004, 'grupo' => 2, 'formadora' => 'AULA', 'modalidad' => 'PRESENCIAL', 'centro' => 'MAD', 'aula' => 'Aula 2',
+            'inicio' => 14, 'dias' => [2, 4], 'n' => 12, 'h' => ['09:00', '14:00'],
+            'empresas' => ['HOTEL' => 5], 'docente' => 'D4', 'tecnico' => self::TEC_MADRID],
+        ['accion' => 1006, 'grupo' => 2, 'formadora' => 'AULA', 'modalidad' => 'PRESENCIAL', 'centro' => 'GET', 'aula' => 'Patio de maniobras',
+            'inicio' => 14, 'dias' => [1, 3], 'n' => 10, 'h' => ['08:00', '10:00'],
+            'empresas' => ['TRANS' => 4], 'docente' => 'D7', 'tecnico' => self::TEC_MADRID],
     ];
 
     private const NIVELES = ['ESO_EGB', 'BACHILLERATO_FP_MEDIO', 'FP_SUPERIOR', 'GRADO_DIPLOMATURA', 'PRIMARIA',

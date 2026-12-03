@@ -52,6 +52,7 @@ class CursoService
         private ExpedienteService $expediente,
         private BonificacionService $bonificacion,
         private LimitesImparticionService $limites,
+        private DisponibilidadDocenteService $disponibilidadDocente,
     ) {}
 
     /* ------------------------------------------------------------------ */
@@ -463,9 +464,13 @@ class CursoService
     // Datos de la vista para añadir docentes (un alumno sí puede ser docente)
     public function datosAgregarDocentes(Curso $curso, int $personaId): array
     {
+        $personas = Persona::whereNotIn('id', $curso->docentes()->select('persona_id'))->get();
+
         return [
             'curso'               => $curso,
-            'personasDisponibles' => Persona::whereNotIn('id', $curso->docentes()->select('persona_id'))->get(),
+            'personasDisponibles' => $personas,
+            // Sesiones del curso y de los otros cursos de cada persona en esas fechas (para avisar de choques)
+            'disponibilidad'      => $this->disponibilidadDocente->datosVista($curso, $personas->pluck('id')),
             'empresas'            => $this->empresasVisibles($personaId),
             'lopd'                => $this->opcionesEnum(LOPD::cases()),
             'categorias'          => $this->opcionesEnum(Categoria::cases()),
@@ -545,10 +550,25 @@ class CursoService
                     continue;
                 }
 
+                // Horario del docente en este curso: no puede pisarse con otro curso que ya imparta
+                $dias = $this->disponibilidadDocente->diasDesdeTexto($datos['horario_dias'] ?? '');
+                $ini  = $datos['horario_inicio'];
+                $fin  = $datos['horario_fin'];
+
+                $choques = $this->disponibilidadDocente->choquesDe($curso, (int) $datos['persona_id'], $dias, $ini, $fin);
+                if ($choques !== []) {
+                    $persona = Persona::find($datos['persona_id']);
+                    $nombre  = trim(($persona?->nombre ?? '') . ' ' . ($persona?->primer_apellido ?? ''));
+
+                    // DomainException: el controlador enseña este mensaje y la transacción se deshace
+                    throw new \DomainException("{$nombre} ya tiene clase a esa hora: "
+                        . $this->disponibilidadDocente->textoChoques($choques) . '.');
+                }
+
                 // Quien da clase pasa a tener el rol DOCENTE (si no lo tenía ya)
                 Persona::find($datos['persona_id'])?->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Docente)]);
 
-                CursoDocente::create([
+                $cursoDocente = CursoDocente::create([
                     'curso_id'           => $curso->id,
                     'persona_id'         => $datos['persona_id'],
                     'empresa_id'         => $datos['empresa_id'],
@@ -563,6 +583,10 @@ class CursoService
                     'fecha_inicio'       => $datos['fecha_inicio'],
                     'fecha_fin'          => $datos['fecha_fin'],
                 ]);
+
+                DB::table('docente_calendario')->insert(
+                    $this->disponibilidadDocente->filasCalendario($cursoDocente->id, $dias, $ini, $fin)
+                );
 
                 $guardados++;
             }
