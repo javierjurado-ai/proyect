@@ -16,6 +16,7 @@ class CursoDocumento extends Model
         'CUESTIONARIOS' => 'Cuestionarios de calidad',
         'FIRMAS'        => 'Hojas de firmas',
         'EVALUACION'    => 'Pruebas de evaluación',
+        'CONEXIONES'    => 'Registro de conexiones (plataforma o aula virtual)',
         'OTRO'          => 'Otro',
     ];
 

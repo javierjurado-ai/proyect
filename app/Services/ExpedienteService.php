@@ -109,6 +109,36 @@ class ExpedienteService
                 'asistencia');
         }
 
+        // 5b. Teleformación y aula virtual: datos de la plataforma, registro de conexiones, acceso y tutorías
+        $aula = $curso->aulaVirtual;
+        if ($curso->tieneTeleformacion()) {
+            $horasTele = (float) $curso->horas_teleformacion;
+            if ($empezado && $alumnos->isNotEmpty()) {
+                $sinDato = $alumnos->filter(fn ($a) => $this->asistencia->teleformacion($a, $horasTele)['sin_dato'])->count();
+                $terminado = $estado === EstadoCurso::Finalizado;
+                $puntos[] = $this->punto('Seguimiento en la plataforma',
+                    $sinDato ? ($terminado ? 'falta' : 'aviso') : 'ok',
+                    $sinDato ? "$sinDato de {$alumnos->count()} alumnos sin actividades u horas de conexión." : 'Actividades y horas de conexión de todos los alumnos.',
+                    'asistencia');
+            }
+
+            // Teleformación: tutoría registrada (correo, foro, videoconferencia…)
+            $conTutoria = DB::table('docente_tutoria as t')->join('curso_docente as d', 'd.id', '=', 't.curso_docente_id')
+                ->where('d.curso_id', $curso->id)->exists();
+            $puntos[] = $this->punto('Tutorías', $conTutoria ? 'ok' : 'falta',
+                $conTutoria ? 'Hay tutoría registrada.' : 'Ningún tutor tiene registrada la tutoría (medio y horario de atención). FUNDAE la exige en teleformación.', 'docentes');
+        }
+        if ($curso->tieneTeleformacion() || $aula) {
+            $puntos[] = $this->punto('Acceso a la plataforma', $aula?->accesoCompleto() ? 'ok' : 'aviso',
+                $aula?->accesoCompleto() ? 'Dirección y usuario para los controles guardados.' : 'Falta la dirección o el usuario para que FUNDAE pueda entrar en un control.', 'asistencia');
+
+            if ($empezado) {
+                $conexiones = CursoDocumento::where('curso_id', $curso->id)->where('tipo', 'CONEXIONES')->exists();
+                $puntos[] = $this->punto('Registro de conexiones', $conexiones ? 'ok' : ($estado === EstadoCurso::Finalizado ? 'falta' : 'aviso'),
+                    $conexiones ? 'Informe de conexiones subido.' : 'Sube el informe de conexiones de la plataforma (tipo «Registro de conexiones»).', 'expediente');
+            }
+        }
+
         // 6. Recibí del material que se queda el alumno
         $conMaterial = app(MaterialAlumnosService::class)->material($curso)->isNotEmpty();
         if ($conMaterial) {

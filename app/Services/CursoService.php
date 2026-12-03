@@ -284,6 +284,8 @@ class CursoService
             'sesion'         => $sesion,
             'expediente'     => $expediente,
             'progreso'       => $this->expediente->progreso($expediente),
+            'aulaVirtual'    => $curso->aulaVirtual,
+            'tutorias'       => \App\Models\DocenteTutoria::whereIn('curso_docente_id', $curso->docentes->pluck('id'))->get()->groupBy('curso_docente_id'),
             'documentos'     => $curso->documentos()->with('persona')->orderByDesc('fecha_subida')->get(),
             'docentesCurso'  => $curso->docentes->pluck('persona')->filter()->unique('id')
                 ->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]),

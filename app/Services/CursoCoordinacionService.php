@@ -5,9 +5,11 @@ namespace App\Services;
 use App\Models\ComunicacionFundae;
 use App\Models\Curso;
 use App\Models\CursoAlumno;
+use App\Models\CursoAulaVirtual;
 use App\Models\CursoCalendario;
 use App\Models\CursoDocente;
 use App\Models\CursoDocumento;
+use App\Models\DocenteTutoria;
 use App\Models\Empresa;
 use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\Tipo;
@@ -99,6 +101,9 @@ class CursoCoordinacionService
     // Devuelve el número de alumnos guardados
     public function guardarAsistencia(Curso $curso, CursoCalendario $dia, array $asistencia): int
     {
+        if ($curso->modalidad?->value === 'TELEFORMACION') {
+            throw new DomainException('En teleformación no se pasa lista: la asistencia sale de los datos de la plataforma.');
+        }
         if ($dia->fecha->gt(today())) {
             throw new DomainException('No se puede pasar lista de una sesión que todavía no ha llegado.');
         }
@@ -106,15 +111,68 @@ class CursoCoordinacionService
         return $this->asistencia->guardarSesion($curso, $dia->id, $asistencia);
     }
 
-    // [id curso_alumno => porcentaje]
-    public function guardarTeleformacion(Curso $curso, array $porcentajes): void
+    // Datos de la plataforma: $actividades = [id curso_alumno => % actividades], $conexion = [id curso_alumno => horas conectado]
+    public function guardarTeleformacion(Curso $curso, array $actividades, array $conexion): void
     {
-        DB::transaction(function () use ($curso, $porcentajes) {
-            foreach ($porcentajes as $id => $pct) {
-                CursoAlumno::where('curso_id', $curso->id)->where('id', $id)
-                    ->update(['porcentaje_teleformacion' => $pct === '' || $pct === null ? null : $pct]);
+        if ($curso->estaCerrado()) {
+            throw new DomainException('El grupo está cerrado: reábrelo para cambiar los datos de teleformación.');
+        }
+        if (! $curso->tieneTeleformacion()) {
+            throw new DomainException('Este curso no tiene parte en teleformación.');
+        }
+
+        $vacio = fn ($v) => $v === '' || $v === null ? null : (float) $v;
+        DB::transaction(function () use ($curso, $actividades, $conexion, $vacio) {
+            foreach (CursoAlumno::where('curso_id', $curso->id)->get() as $a) {
+                if (! array_key_exists($a->id, $actividades) && ! array_key_exists($a->id, $conexion)) {
+                    continue;
+                }
+                $act = $vacio($actividades[$a->id] ?? null);
+                $a->update([
+                    'porcentaje_actividades'   => $act,
+                    'horas_conexion'           => $vacio($conexion[$a->id] ?? null),
+                    'porcentaje_teleformacion' => $act, // columna antigua, mientras exista
+                ]);
             }
         });
+    }
+
+    // Tutoría de un docente del curso (medio de atención al alumno en teleformación)
+    public function guardarTutoria(Curso $curso, int $cursoDocenteId, string $tipo, ?string $descripcion): void
+    {
+        $docente = CursoDocente::where('curso_id', $curso->id)->find($cursoDocenteId)
+            ?? throw new DomainException('Ese docente no está en el curso.');
+        DocenteTutoria::create(['curso_docente_id' => $docente->id, 'tipo_tutoria' => $tipo, 'descripcion' => $descripcion ?: null]);
+    }
+
+    public function borrarTutoria(Curso $curso, int $tutoriaId): void
+    {
+        $borradas = DocenteTutoria::where('id', $tutoriaId)
+            ->whereIn('curso_docente_id', CursoDocente::where('curso_id', $curso->id)->select('id'))
+            ->delete();
+        if (! $borradas) {
+            throw new DomainException('Esa tutoría no es de este curso.');
+        }
+    }
+
+    // Acceso a la plataforma o al aula virtual para los controles de FUNDAE. La clave en blanco deja la que había.
+    public function guardarPlataforma(Curso $curso, array $datos): void
+    {
+        $aula = $curso->aulaVirtual ?? new CursoAulaVirtual(['curso_id' => $curso->id]);
+        $aula->fill([
+            'medio'           => $datos['medio'],
+            'url_plataforma'  => $datos['url_plataforma'],
+            'conexion'        => mb_substr($datos['url_plataforma'], 0, 100), // columna antigua obligatoria
+            'usuario_control' => $datos['usuario_control'] ?? null,
+            'contacto'        => $datos['contacto'] ?? '',
+            'telefono'        => $datos['telefono'] ?? '',
+        ]);
+        if (! empty($datos['borrar_clave'])) {
+            $aula->clave_control = null;
+        } elseif (filled($datos['clave_control'] ?? null)) {
+            $aula->clave_control = $datos['clave_control'];
+        }
+        $aula->save();
     }
 
     // Datos de la vista curso.coordinacion.hoja-firmas. $dia: id de una sesión o 'todas'
@@ -133,6 +191,9 @@ class CursoCoordinacionService
 
     public function subirFirmas(Curso $curso, CursoCalendario $dia, UploadedFile $firmas): void
     {
+        if ($curso->modalidad?->value === 'TELEFORMACION') {
+            throw new DomainException('En teleformación no hay hojas de firmas: sube el registro de conexiones en el expediente.');
+        }
         $anterior = $dia->firmas_documento;
         $this->conArchivo($firmas, "cursos/{$curso->id}/firmas", fn ($ruta) => $dia->update(['firmas_documento' => $ruta]));
         $this->borrarArchivo($anterior);
@@ -153,9 +214,20 @@ class CursoCoordinacionService
             throw new DomainException('Para cerrar el grupo marca quién finaliza en la pestaña Cierre.');
         }
 
-        $alumnos = CursoAlumno::where('curso_id', $curso->id)->get();
+        $alumnos = CursoAlumno::with('persona')->where('curso_id', $curso->id)->get();
         if ($alumnos->isEmpty()) {
             throw new DomainException('El curso no tiene alumnos.');
+        }
+
+        // La parte en línea no admite justificantes: sin el 75 % de actividades y de conexión no finaliza
+        if ($curso->tieneTeleformacion()) {
+            $horasTele = (float) $curso->horas_teleformacion;
+            $noLlegan = $alumnos->filter(fn ($a) => ($finalizado[$a->id] ?? 'NO') === 'SI' && ! $this->asistencia->teleformacion($a, $horasTele)['ok']);
+            if ($noLlegan->isNotEmpty()) {
+                $nombres = $noLlegan->map(fn ($a) => trim($a->persona?->nombre . ' ' . $a->persona?->primer_apellido))->implode(', ');
+                throw new DomainException('No pueden finalizar sin el ' . AsistenciaService::MINIMO . ' % de actividades y '
+                    . AsistenciaService::MINIMO . ' % de conexión en la parte en línea (pestaña Asistencia): ' . $nombres . '.');
+            }
         }
 
         $finalizados = 0;

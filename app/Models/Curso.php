@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class Curso extends Model
@@ -225,6 +226,18 @@ class Curso extends Model
     public function documentos(): HasMany
     {
         return $this->hasMany(CursoDocumento::class, 'curso_id', 'id');
+    }
+
+    // Aula virtual o plataforma de teleformación (una por curso)
+    public function aulaVirtual(): HasOne
+    {
+        return $this->hasOne(CursoAulaVirtual::class, 'curso_id', 'id');
+    }
+
+    // Tiene parte en línea (teleformación o mixta)
+    public function tieneTeleformacion(): bool
+    {
+        return in_array($this->modalidad?->value, ['TELEFORMACION', 'MIXTA'], true) && (float) $this->horas_teleformacion > 0;
     }
 
     // Coordinadores del curso (curso_contacto)

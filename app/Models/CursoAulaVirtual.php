@@ -22,17 +22,29 @@ class CursoAulaVirtual extends Model
         'telefono',
         'bimodal',
         'sin_participantes_en_centro',
-        'sin_docentes_en_centro'
+        'sin_docentes_en_centro',
+        'url_plataforma',
+        'usuario_control',
+        'clave_control',
     ];
+
+    // La clave de acceso para los controles de FUNDAE nunca se guarda en claro
+    protected $hidden = ['clave_control'];
     protected $casts = [
         'bimodal'   => LOPD::class,
         'sin_participantes_en_centro' => LOPD::class,
         'sin_docentes_en_centro' => LOPD::class,
+        'clave_control' => 'encrypted',
     ];
    
    public function curso(): BelongsTo
     {
         return $this->belongsTo(Curso::class, 'curso_id', 'id');
     }
-  
+
+    // Lo que necesita un control de FUNDAE para entrar: dirección y usuario (la clave puede darse aparte)
+    public function accesoCompleto(): bool
+    {
+        return filled($this->url_plataforma) && filled($this->usuario_control);
+    }
 }

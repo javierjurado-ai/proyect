@@ -30,7 +30,9 @@ class CursoAlumno extends Model
         'fijo_discontinuo',
         'diploma',
         'grupo_cotizacion',
-        'porcentaje_teleformacion',
+        'porcentaje_teleformacion', // antiguo: se sustituye por porcentaje_actividades y horas_conexion
+        'porcentaje_actividades',
+        'horas_conexion',
         'finalizado',
         'apto',
         'diploma_entregado',
@@ -56,6 +58,8 @@ class CursoAlumno extends Model
     protected $casts = [
         'grupo_cotizacion'         => 'integer',
         'porcentaje_teleformacion' => 'decimal:2',
+        'porcentaje_actividades'   => 'decimal:2',
+        'horas_conexion'           => 'decimal:2',
         'diploma_entregado'        => 'date',
         'cuestionario_entregado'   => 'date',
         'cuestionario_recibido'    => 'date',

@@ -126,15 +126,78 @@ class CursoCoordinacionController extends Controller
 
     public function guardarTeleformacion(Request $request, Curso $curso)
     {
-        $request->validate(['porcentaje' => 'array', 'porcentaje.*' => 'nullable|numeric|min:0|max:100']);
+        $request->validate([
+            'actividades'   => 'array',
+            'actividades.*' => 'nullable|numeric|min:0|max:100',
+            'conexion'      => 'array',
+            'conexion.*'    => 'nullable|numeric|min:0|max:9999',
+        ], [
+            'actividades.*.max' => 'El porcentaje de actividades va de 0 a 100.',
+            'actividades.*.*'   => 'Revisa los porcentajes de actividades.',
+            'conexion.*.*'      => 'Las horas de conexión tienen que ser un número de horas.',
+        ]);
 
         try {
-            $this->coordinacion->guardarTeleformacion($curso, $request->input('porcentaje', []));
+            $this->coordinacion->guardarTeleformacion($curso, $request->input('actividades', []), $request->input('conexion', []));
         } catch (Throwable $e) {
-            return $this->errorAccion($e, $curso, 'asistencia', 'No se han podido guardar los porcentajes de teleformación.');
+            return $this->errorAccion($e, $curso, 'asistencia', 'No se han podido guardar los datos de teleformación.');
         }
 
-        return $this->volver($curso, 'asistencia', 'Porcentajes de teleformación guardados.');
+        return $this->volver($curso, 'asistencia', 'Datos de teleformación guardados.');
+    }
+
+    public function guardarTutoria(Request $request, Curso $curso)
+    {
+        $datos = $request->validate([
+            'curso_docente_id' => 'required|integer',
+            'tipo_tutoria'     => ['required', Rule::enum(\App\Models\Enums\TipoTutoria::class)],
+            'descripcion'      => 'nullable|string|max:50',
+        ], ['descripcion.max' => 'El detalle de la tutoría admite 50 caracteres.']);
+
+        try {
+            $this->coordinacion->guardarTutoria($curso, (int) $datos['curso_docente_id'], $datos['tipo_tutoria'], $datos['descripcion'] ?? null);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, $curso, 'docentes', 'No se ha podido guardar la tutoría.');
+        }
+
+        return $this->volver($curso, 'docentes', 'Tutoría añadida.');
+    }
+
+    public function borrarTutoria(Curso $curso, int $tutoria)
+    {
+        try {
+            $this->coordinacion->borrarTutoria($curso, $tutoria);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, $curso, 'docentes', 'No se ha podido borrar la tutoría.');
+        }
+
+        return $this->volver($curso, 'docentes', 'Tutoría borrada.');
+    }
+
+    public function guardarPlataforma(Request $request, Curso $curso)
+    {
+        $datos = $request->validate([
+            'medio'           => 'required|string|max:100',
+            'url_plataforma'  => 'required|url|max:255',
+            'usuario_control' => 'nullable|string|max:100',
+            'clave_control'   => 'nullable|string|max:200',
+            'borrar_clave'    => 'nullable|boolean',
+            'contacto'        => 'nullable|string|max:100',
+            'telefono'        => ['nullable', 'regex:/^[0-9]{9}$/'],
+        ], [
+            'medio.required'          => 'Indica la plataforma o el medio (por ejemplo, Moodle o Zoom).',
+            'url_plataforma.required' => 'Indica la dirección de acceso.',
+            'url_plataforma.url'      => 'La dirección tiene que empezar por http:// o https://.',
+            'telefono.regex'          => 'El teléfono son 9 cifras, sin espacios.',
+        ]);
+
+        try {
+            $this->coordinacion->guardarPlataforma($curso, $datos);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, $curso, 'asistencia', 'No se ha podido guardar el acceso a la plataforma.');
+        }
+
+        return $this->volver($curso, 'asistencia', 'Acceso a la plataforma guardado.');
     }
 
     // ?dia=ID (una sesión) o ?dia=todas (una hoja por sesión)

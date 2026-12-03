@@ -492,6 +492,10 @@
                         @endforeach
                     </x-tabla.tabla>
                 </x-interfaz.panel.tarjeta>
+
+                @if ($coordinacion && $curso->tieneTeleformacion())
+                    @include('curso.partials.tutorias')
+                @endif
             </x-slot:docentes>
         @endif
 

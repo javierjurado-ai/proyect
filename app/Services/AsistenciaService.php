@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Asistencia de los alumnos. Para bonificar, cada participante tiene que haber hecho
  * al menos el 75 % de la acción formativa: en presencial con las firmas de cada sesión
- * y en teleformación con el 75 % de actividades/conexión que da la plataforma.
+ * y en teleformación con el 75 % de las actividades y una conexión del 75 % de las horas
+ * en línea (las dos cosas). En mixta, cada parte tiene que llegar al 75 % por separado.
  */
 class AsistenciaService
 {
@@ -48,25 +49,37 @@ class AsistenciaService
             $hechas = (float) ($porAlumno[$a->id] ?? collect())
                 ->where('asiste', true)
                 ->sum(fn ($r) => $r->horas !== null ? min((float) $r->horas, $horasSesion[$r->curso_calendario_id] ?? 0) : ($horasSesion[$r->curso_calendario_id] ?? 0));
-            $tele = $horasTele > 0 ? $horasTele * (float) ($a->porcentaje_teleformacion ?? 0) / 100 : 0;
-            $pct = $total > 0 ? round(100 * ($hechas + $tele) / $total, 1) : 0;
+
+            // Parte en línea: FUNDAE pide el 75 % de las actividades Y una conexión del 75 % de las horas de teleformación
+            $tele = $this->teleformacion($a, $horasTele);
+            $horasEnLinea = $horasTele * $tele['cumplido'] / 100;
+            $pct = $total > 0 ? round(100 * ($hechas + $horasEnLinea) / $total, 1) : 0;
+
+            // En mixta cada parte tiene que llegar por separado al 75 %
+            $presencial = $horasPres > 0 ? round(100 * $hechas / $horasPres, 1) : null;
+            $presencialOk = $presencial === null || $presencial >= self::MINIMO;
+            $llega = $presencialOk && $tele['ok'];
 
             // Sobre lo impartido hasta hoy (lo que importa mientras el curso está en marcha)
             $impartido = $pasadas + $horasTele;
-            $hastaHoy = $impartido > 0 ? round(100 * ($hechas + $tele) / $impartido, 1) : null;
+            $hastaHoy = $impartido > 0 ? round(100 * ($hechas + $horasEnLinea) / $impartido, 1) : null;
             // Lo máximo que puede alcanzar si asiste a todo lo que queda (y completa la parte en línea)
             $maximo = $total > 0 ? round(100 * ($hechas + $quedan + $horasTele) / $total, 1) : 0;
+            $maximoPresencial = $horasPres > 0 ? 100 * ($hechas + $quedan) / $horasPres : 100;
 
             return [$a->id => [
-                'alumno'      => $a,
-                'horas'       => round($hechas, 2),
-                'presencial'  => $horasPres > 0 ? round(100 * $hechas / $horasPres, 1) : null,
-                'porcentaje'  => $pct,
-                'hasta_hoy'   => $hastaHoy,
-                'maximo'      => min(100, $maximo),
-                'llega'       => $pct >= self::MINIMO,
+                'alumno'        => $a,
+                'horas'         => round($hechas, 2),
+                'presencial'    => $presencial,
+                'presencial_ok' => $presencialOk,
+                'tele'          => $tele,
+                'porcentaje'    => $pct,
+                'hasta_hoy'     => $hastaHoy,
+                'maximo'        => min(100, $maximo),
+                'llega'         => $llega,
                 // ok: va bien · riesgo: va por debajo pero aún puede llegar · imposible: ya no llega
-                'situacion'   => $pct >= self::MINIMO || ($hastaHoy !== null && $hastaHoy >= self::MINIMO) ? 'ok' : ($maximo >= self::MINIMO ? 'riesgo' : 'imposible'),
+                'situacion'     => $llega || ($hastaHoy !== null && $hastaHoy >= self::MINIMO && $presencialOk) ? 'ok'
+                    : ($maximoPresencial >= self::MINIMO && $maximo >= self::MINIMO ? 'riesgo' : 'imposible'),
             ]];
         });
 
@@ -79,8 +92,39 @@ class AsistenciaService
             'horasTele'   => $horasTele,
             'total'       => $total,
             'pasadas'     => $pasadas,
-            'sin_lista'   => $sesiones->filter(fn ($s) => $s->fecha->lte(today()) && ! $conLista->contains($s->id))->values(),
+            // En teleformación no se pasa lista (las sesiones del calendario son orientativas)
+            'sin_lista'   => $modalidad === 'TELEFORMACION' ? collect()
+                : $sesiones->filter(fn ($s) => $s->fecha->lte(today()) && ! $conLista->contains($s->id))->values(),
             'registros'   => $registros->groupBy('curso_calendario_id')->map(fn ($g) => $g->keyBy('curso_alumno_id')),
+        ];
+    }
+
+    /**
+     * Parte en línea de un alumno (teleformación o la parte en línea de la mixta):
+     *  - actividades: % de actividades hechas (plataforma) · conexion: horas conectado
+     *  - conexion_minima: horas que necesita (75 % de las horas en línea)
+     *  - cumplido: % de la parte en línea que se le reconoce (el menor de los dos)
+     *  - ok: llega a las dos condiciones (sin parte en línea, siempre) · sin_dato: falta alguno de los dos
+     */
+    public function teleformacion(CursoAlumno $a, float $horasTele): array
+    {
+        if ($horasTele <= 0) {
+            return ['actividades' => null, 'conexion' => null, 'conexion_minima' => 0, 'conexion_pct' => null, 'cumplido' => 0, 'ok' => true, 'sin_dato' => false];
+        }
+
+        $act = $a->porcentaje_actividades !== null ? (float) $a->porcentaje_actividades : null;
+        $con = $a->horas_conexion !== null ? (float) $a->horas_conexion : null;
+        $minima = round($horasTele * self::MINIMO / 100, 2);
+        $conPct = $con !== null ? min(100, round(100 * $con / $horasTele, 1)) : null;
+
+        return [
+            'actividades'     => $act,
+            'conexion'        => $con,
+            'conexion_minima' => $minima,
+            'conexion_pct'    => $conPct,
+            'cumplido'        => $act !== null && $conPct !== null ? min($act, $conPct) : 0,
+            'ok'              => $act !== null && $con !== null && $act >= self::MINIMO && $con >= $minima,
+            'sin_dato'        => $act === null || $con === null,
         ];
     }
 
@@ -110,6 +154,8 @@ class AsistenciaService
     {
         return DB::table('curso_calendario as c')
             ->whereIn('c.curso_id', $cursoIds)
+            // En teleformación no se pasa lista
+            ->whereNotIn('c.curso_id', DB::table('curso')->where('modalidad', 'TELEFORMACION')->select('id'))
             ->whereDate('c.fecha', '<=', today())
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('curso_asistencia as a')->whereColumn('a.curso_calendario_id', 'c.id'))
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('curso_alumno as ca')->whereColumn('ca.curso_id', 'c.curso_id'))

@@ -380,6 +380,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/curso/{curso}/asistencia/{dia}', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarAsistencia'])->name('curso.asistencia.guardar')->whereNumber('dia');
         Route::post('/curso/{curso}/datos-alumnos', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarDatosAlumnos'])->name('curso.alumnos.datos');
         Route::post('/curso/{curso}/teleformacion', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarTeleformacion'])->name('curso.asistencia.teleformacion');
+        Route::post('/curso/{curso}/plataforma', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarPlataforma'])->name('curso.plataforma.guardar');
+        Route::post('/curso/{curso}/tutorias', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarTutoria'])->name('curso.tutoria.guardar');
+        Route::delete('/curso/{curso}/tutorias/{tutoria}', [\App\Http\Controllers\CursoCoordinacionController::class, 'borrarTutoria'])->name('curso.tutoria.borrar')->whereNumber('tutoria');
         Route::get('/view/curso/{curso}/hoja-firmas', [\App\Http\Controllers\CursoCoordinacionController::class, 'hojaFirmas'])->name('curso.firmas.hoja');
         Route::post('/curso/{curso}/firmas/{dia}', [\App\Http\Controllers\CursoCoordinacionController::class, 'subirFirmas'])->name('curso.firmas.subir')->whereNumber('dia');
         Route::get('/curso/{curso}/firmas/{dia}', [\App\Http\Controllers\CursoCoordinacionController::class, 'verFirmas'])->name('curso.firmas.ver')->whereNumber('dia');
