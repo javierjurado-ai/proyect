@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Coste;
 use App\Models\Curso;
 use App\Models\CursoAlumno;
 use App\Models\CursoDocente;
@@ -21,7 +22,10 @@ use Illuminate\Support\Facades\DB;
  */
 class ExpedienteService
 {
-    public function __construct(private AsistenciaService $asistencia) {}
+    public function __construct(
+        private AsistenciaService $asistencia,
+        private BonificacionService $bonificacion,
+    ) {}
 
     public function comprobar(Curso $curso): array
     {
@@ -52,6 +56,9 @@ class ExpedienteService
             $sinRlt->isNotEmpty() ? 'falta' : ($desfav->isNotEmpty() ? 'aviso' : 'ok'),
             $sinRlt->isNotEmpty() ? 'Sin indicar: ' . $sinRlt->implode(', ') . '.' : ($desfav->isNotEmpty() ? 'Informe desfavorable sin resolver: ' . $desfav->implode(', ') . '.' : 'Indicada para todas las empresas.'),
             'empresas');
+
+        // 2b. Costes dentro de los límites de FUNDAE (con el grupo cerrado, con los alumnos que finalizan)
+        $puntos[] = $this->puntoCostes($curso, $empresas, $cerrado);
 
         // 3. Datos de los participantes
         $incompletos = $alumnos->filter(fn ($a) => $a->datosQueFaltan());
@@ -134,6 +141,51 @@ class ExpedienteService
         }
 
         return $puntos;
+    }
+
+    // Errores (no se puede declarar así) → falta; bonificación recortada por módulos, cofinanciación o crédito → aviso
+    private function puntoCostes(Curso $curso, $empresas, bool $cerrado): array
+    {
+        if ($empresas->isEmpty()) {
+            return $this->punto('Costes dentro de los límites', 'falta', 'El curso no tiene empresas.', 'empresas');
+        }
+
+        $calculos = $this->bonificacion->calcularCurso($curso, $cerrado);
+        $sinPrecio = $empresas->filter(fn ($e) => ($calculos[$e->id]['coste'] ?? 0) <= 0)->pluck('nombre');
+        $conErrores = $empresas->filter(fn ($e) => ! empty($calculos[$e->id]['errores']))->pluck('nombre');
+        $recortadas = $empresas->filter(fn ($e) => isset($calculos[$e->id])
+            && array_intersect(['modulos', 'cofinanciacion', 'credito'], $calculos[$e->id]['limitado_por']))->pluck('nombre');
+
+        // Con el grupo cerrado, el reparto por meses tiene que sumar lo bonificado
+        $periodosMal = collect();
+        if ($cerrado) {
+            $periodosMal = Coste::with(['empresa', 'periodos'])->where('curso_id', $curso->id)->get()
+                ->filter(fn ($c) => $c->periodos->isNotEmpty()
+                    && abs((float) $c->periodos->sum('importe') - (float) $c->bonificacion) > 0.005)
+                ->map(fn ($c) => $c->empresa?->nombre);
+        }
+
+        if ($conErrores->isNotEmpty() || $sinPrecio->isNotEmpty()) {
+            $detalle = collect([
+                $conErrores->isNotEmpty() ? 'Indirectos u organización por encima del límite: ' . $conErrores->implode(', ') . '.' : null,
+                $sinPrecio->isNotEmpty() ? 'Sin precio: ' . $sinPrecio->implode(', ') . '.' : null,
+            ])->filter()->implode(' ');
+
+            return $this->punto('Costes dentro de los límites', 'falta', $detalle, 'empresas');
+        }
+        if ($recortadas->isNotEmpty() || $periodosMal->isNotEmpty()) {
+            $detalle = collect([
+                $recortadas->isNotEmpty() ? 'Bonificación recortada (módulos, cofinanciación o crédito): ' . $recortadas->implode(', ') . '.' : null,
+                $periodosMal->isNotEmpty() ? 'El reparto por meses no suma lo bonificado: ' . $periodosMal->implode(', ') . '.' : null,
+            ])->filter()->implode(' ');
+
+            return $this->punto('Costes dentro de los límites', 'aviso', $detalle, 'empresas');
+        }
+
+        $total = collect($calculos)->sum('bonificable');
+
+        return $this->punto('Costes dentro de los límites', 'ok',
+            ($cerrado ? 'Bonificación fijada: ' : 'Bonificable estimado: ') . number_format($total, 2, ',', '.') . ' €.', 'empresas');
     }
 
     // [ok, total] contando solo lo que aplica

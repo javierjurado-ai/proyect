@@ -58,12 +58,21 @@ class CursoEmpresaController extends Controller
         ]);
 
         try {
-            $this->cursoEmpresa->guardarPrecio($curso, $empresa, $datos);
+            $calculo = $this->cursoEmpresa->guardarPrecio($curso, $empresa, $datos);
         } catch (Throwable $e) {
             return $this->errorAccion($e, $curso, 'No se ha podido guardar el precio de ' . $empresa->nombre . '.');
         }
 
-        return $this->volver($curso, 'Precio de ' . $empresa->nombre . ' guardado.');
+        // Fuera de los límites de FUNDAE: se guarda, pero se avisa de lo que no se puede declarar
+        if ($calculo['errores']) {
+            return $this->volver($curso, null, 'Precio de ' . $empresa->nombre . ' guardado, pero FUNDAE no lo admite así: '
+                . implode(' ', $calculo['errores']));
+        }
+
+        $mensaje = 'Precio de ' . $empresa->nombre . ' guardado. Bonificable: '
+            . number_format($calculo['bonificable'], 2, ',', '.') . ' €.';
+
+        return $this->volver($curso, $calculo['avisos'] ? $mensaje . ' ' . implode(' ', $calculo['avisos']) : $mensaje);
     }
 
     public function rlt(Request $request, Curso $curso, Empresa $empresa)
