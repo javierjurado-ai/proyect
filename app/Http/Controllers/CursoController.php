@@ -28,7 +28,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
 use Illuminate\Routing\Controller;
-
 class CursoController extends Controller
 {
     public function __construct(private CursoService $cursoService) {}
@@ -108,15 +107,12 @@ class CursoController extends Controller
     public function agregarAlumnos(Curso $curso)
     {
         try {
-            if ($motivo = $curso->motivoSinAlumnos()) {
-                return redirect()->route('curso.show', $curso)->with('error', $motivo);
-            }
-
             return view('curso.tablaAlumno', $this->cursoService->datosAgregarAlumnos($curso, Auth::user()->persona_id));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido abrir el formulario de alumnos.');
         }
     }
+
     public function agregarDocentes(Curso $curso)
     {
         try {
@@ -763,9 +759,14 @@ class CursoController extends Controller
         return $centroId ? redirect()->to("/view/centro/{$centroId}") : redirect()->route('aula.index');
     }
 
-    // Error en un formulario o acción: se registra y se vuelve atrás conservando lo escrito
+    // Error en un formulario o acción: se vuelve atrás conservando lo escrito.
+    // Regla de negocio (DomainException, p. ej. límites de FUNDAE) → su mensaje; error técnico → se registra y mensaje genérico
     private function errorAtras(Throwable $e, string $mensaje): RedirectResponse
     {
+        if ($e instanceof \DomainException) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
         report($e);
 
         return back()->withInput()->with('error', $mensaje);

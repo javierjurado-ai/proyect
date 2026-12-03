@@ -49,6 +49,11 @@
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
+    {{-- Reglas de negocio que impiden guardar (p. ej. límites de FUNDAE) --}}
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+    @endif
+
 
     {{-- Resumen de errores --}}
     @if ($errors->any())

@@ -39,6 +39,12 @@ return [
     // Comunicación de inicio del grupo: como mínimo 2 días naturales antes del comienzo
     'dias_comunicar_inicio' => 2,
 
+    // Límites de impartición
+    'duracion_minima'          => 2,   // horas: por debajo no se considera acción formativa
+    'horas_dia_maximas'        => 8,   // horas por día, salvo que toda la acción sea una sola jornada
+    'participantes_presencial' => 30,  // por grupo en presencial y mixta (el aula virtual cuenta como presencial)
+    'participantes_por_tutor'  => 80,  // en teleformación
+
     // Asistencia mínima para que el participante finalice (y se bonifique su plaza)
     'asistencia_minima' => 75,
 
