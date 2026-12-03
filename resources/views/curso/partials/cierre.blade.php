@@ -11,7 +11,7 @@
     <x-interfaz.panel.tarjeta titulo="Curso cancelado">
         <p class="text-sm text-slate-600">Un curso cancelado no se cierra ni tiene diplomas.</p>
     </x-interfaz.panel.tarjeta>
-@elseif (in_array($estadoC->value, ['PLANIFICADO', 'EN_MARCHA'], true))
+@elseif (in_array($estadoC->value, ['NO_INICIADO', 'EN_PROCESO'], true))
     <x-interfaz.panel.tarjeta titulo="Cierre del grupo">
         <p class="text-sm text-slate-600">
             El grupo se cierra cuando termina el curso ({{ $curso->fecha_fin?->format('d/m/Y') }}). Entonces se marca quién finaliza
@@ -21,7 +21,7 @@
             <p class="mt-3 text-sm">Hoy, {{ $as['alumnos']->where('llega', true)->count() }} de {{ $as['alumnos']->count() }} alumnos llegan al {{ $minimo }} %.</p>
         @endif
     </x-interfaz.panel.tarjeta>
-@elseif ($estadoC->value === 'TERMINADO')
+@elseif ($estadoC->value === 'FINALIZADO' && ! $curso->estaCerrado())
     <x-interfaz.panel.tarjeta titulo="Cerrar el grupo">
         @if ($as['sin_lista']->isNotEmpty())
             <p class="mb-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">

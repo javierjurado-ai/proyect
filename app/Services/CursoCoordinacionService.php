@@ -145,8 +145,12 @@ class CursoCoordinacionService
     // Cierra el grupo y devuelve ['finalizados' => n, 'total' => n]
     public function cerrar(Curso $curso, array $finalizado, array $apto): array
     {
-        if ($curso->estado() !== EstadoCurso::Terminado) {
+        if ($curso->estado() !== EstadoCurso::Finalizado || $curso->estaCerrado()) {
             throw new DomainException('Solo se cierra un grupo que ya ha terminado y no está cerrado ni cancelado.');
+        }
+        // Sin marcar quién finaliza se daría a todos por no finalizados (bonificación 0): hay que hacerlo en la pestaña Cierre
+        if (! $finalizado) {
+            throw new DomainException('Para cerrar el grupo marca quién finaliza en la pestaña Cierre.');
         }
 
         $alumnos = CursoAlumno::where('curso_id', $curso->id)->get();
@@ -193,7 +197,7 @@ class CursoCoordinacionService
     // Cancela el curso y devuelve si queda pendiente comunicar la cancelación a FUNDAE
     public function cancelar(Curso $curso, string $motivo): bool
     {
-        if (in_array($curso->estado(), [EstadoCurso::Cerrado, EstadoCurso::Cancelado], true)) {
+        if ($curso->estaCerrado() || $curso->estado() === EstadoCurso::Cancelado) {
             throw new DomainException('Este curso ya está cerrado o cancelado.');
         }
 

@@ -69,7 +69,7 @@
             @endforelse
         </x-interfaz.panel.tarjeta>
 
-        @if (! in_array($coordinacion['estado']->value, ['CERRADO', 'CANCELADO'], true))
+        @if (! $curso->estaCerrado() && $coordinacion['estado']->value !== 'CANCELADO')
             <details class="rounded-xl border border-stone-200 bg-white p-5">
                 <summary class="cursor-pointer text-sm font-semibold text-marca-800">Añadir una comunicación a mano</summary>
                 <p class="mt-2 text-xs text-slate-500">Para cambios que no se detectan solos, como un cambio de docente o de participantes.</p>

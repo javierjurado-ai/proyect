@@ -276,7 +276,7 @@
                 @endif
             </x-interfaz.panel.tarjeta>
             @endif
-            @if ($coordinacion && ! in_array($coordinacion['estado']->value, ['CERRADO', 'CANCELADO'], true))
+            @if ($coordinacion && ! $curso->estaCerrado() && $coordinacion['estado']->value !== 'CANCELADO')
                 <details class="rounded-xl border border-stone-200 bg-white p-5">
                     <summary class="cursor-pointer text-sm font-semibold text-red-700">Cancelar el curso</summary>
                     <form method="POST" action="{{ route('curso.cancelar', $curso) }}" class="mt-3 flex flex-wrap items-end gap-2"
@@ -293,10 +293,11 @@
                 @php
                     $estadoActual = $curso->estado()->value;
 
-                    // Transiciones disponibles según el estado actual
+                    // Transiciones disponibles según el estado actual.
+                    // Cerrar no está aquí: hay que marcar quién finaliza, y eso se hace en la pestaña Cierre.
                     $acciones = match (true) {
                         $estadoActual === 'CANCELADO' => [],
-                        $estadoActual === 'CERRADO' => [
+                        $curso->estaCerrado() => [
                             'reabrir' => [
                                 'texto' => 'Reabrir curso',
                                 'url' => route('curso.reabrir', $curso),
@@ -304,11 +305,6 @@
                             ],
                         ],
                         default => [
-                            'cerrar' => [
-                                'texto' => 'Cerrar curso',
-                                'url' => route('curso.cerrar', $curso),
-                                'confirmar' => '¿Cerrar el curso?',
-                            ],
                             'cancelar' => [
                                 'texto' => 'Cancelar curso',
                                 'url' => route('curso.cancelar', $curso),
@@ -355,6 +351,12 @@
                                 Aplicar
                             </button>
                         </form>
+                        @if ($estadoActual === 'FINALIZADO' && ! $curso->estaCerrado())
+                            <p class="mt-3 text-sm text-slate-600">
+                                Para cerrar el grupo, marca quién finaliza en la
+                                <a href="{{ route('curso.visualizar', [$curso, 'pestana' => 'cierre']) }}" class="font-semibold text-marca-800 hover:underline">pestaña Cierre</a>.
+                            </p>
+                        @endif
                     @else
                         <p class="text-sm text-slate-500">El curso está cancelado y no admite más cambios de estado.
                         </p>
