@@ -85,7 +85,7 @@ class CursoService
     // Normaliza los filtros del listado. Las claves tienen el nombre de las variables de la vista.
     public function filtros(array $query): array
     {
-        $t = fn (string $k) => trim((string) ($query[$k] ?? ''));
+        $t = fn(string $k) => trim((string) ($query[$k] ?? ''));
 
         return [
             'fInicio'          => $t('fecha_inicio'),
@@ -115,26 +115,26 @@ class CursoService
             ->leftJoin('empresa as ec', 'ec.id', '=', 'ca.empresa_id')
             ->when(
                 $rol == TipoRol::Coordinador->value,
-                fn ($q) => $q->whereIn('curso.id', CursoContacto::where('persona_id', $personaId)->select('curso_id'))
+                fn($q) => $q->whereIn('curso.id', CursoContacto::where('persona_id', $personaId)->select('curso_id'))
             )
-            ->when($f['fInicio'] !== '', fn ($q) => $q->whereDate('curso.fecha_fin', '>=', $f['fInicio']))
-            ->when($f['fFin'] !== '', fn ($q) => $q->whereDate('curso.fecha_inicio', '<=', $f['fFin']))
+            ->when($f['fInicio'] !== '', fn($q) => $q->whereDate('curso.fecha_fin', '>=', $f['fInicio']))
+            ->when($f['fFin'] !== '', fn($q) => $q->whereDate('curso.fecha_inicio', '<=', $f['fFin']))
             ->when(
                 $f['formacionNombre'] !== '',
-                fn ($q) => $q->whereHas('formacion', fn ($s) => $s->where('nombre', 'like', "%{$f['formacionNombre']}%"))
+                fn($q) => $q->whereHas('formacion', fn($s) => $s->where('nombre', 'like', "%{$f['formacionNombre']}%"))
             )
             ->when(
                 $f['empresaFormadora'] !== '',
-                fn ($q) => $q->whereHas('empresa', fn ($s) => $s->where('nombre', 'like', "%{$f['empresaFormadora']}%"))
+                fn($q) => $q->whereHas('empresa', fn($s) => $s->where('nombre', 'like', "%{$f['empresaFormadora']}%"))
             )
-            ->when($f['empresaCliente'] !== '', fn ($q) => $q->where('ec.nombre', 'like', "%{$f['empresaCliente']}%"))
-            ->when($f['modalidad'] !== '', fn ($q) => $q->where('curso.modalidad', $f['modalidad']))
-            ->when($f['codigoAccion'] !== '', fn ($q) => $q->where('curso.codigo_accion', 'like', "%{$f['codigoAccion']}%"))
-            ->when($f['codigoGrupo'] !== '', fn ($q) => $q->where('curso.codigo_grupo', 'like', "%{$f['codigoGrupo']}%"))
-            ->when($f['estadoCurso'] !== '', fn ($q) => $q->enEstado(EstadoCurso::from($f['estadoCurso'])))
+            ->when($f['empresaCliente'] !== '', fn($q) => $q->where('ec.nombre', 'like', "%{$f['empresaCliente']}%"))
+            ->when($f['modalidad'] !== '', fn($q) => $q->where('curso.modalidad', $f['modalidad']))
+            ->when($f['codigoAccion'] !== '', fn($q) => $q->where('curso.codigo_accion', 'like', "%{$f['codigoAccion']}%"))
+            ->when($f['codigoGrupo'] !== '', fn($q) => $q->where('curso.codigo_grupo', 'like', "%{$f['codigoGrupo']}%"))
+            ->when($f['estadoCurso'] !== '', fn($q) => $q->enEstado(EstadoCurso::from($f['estadoCurso'])))
             ->when(
                 $f['fundae'] === 'pendientes',
-                fn ($q) => $q->whereHas('comunicacionesFundae', fn ($c) => $c->whereNull('fecha_envio'))
+                fn($q) => $q->whereHas('comunicacionesFundae', fn($c) => $c->whereNull('fecha_envio'))
             );
 
         $totalCursos = (clone $base)->distinct()->count('curso.id');
@@ -144,7 +144,7 @@ class CursoService
             ->select('curso.*', 'ec.id as cliente_id', 'ec.nombre as cliente_nombre')
             ->withCount(array_keys(Curso::RELACIONES_BLOQUEANTES))
             ->with(['formacion', 'empresa'])
-            ->with(['comunicacionesFundae' => fn ($q) => $q->whereNull('fecha_envio')])
+            ->with(['comunicacionesFundae' => fn($q) => $q->whereNull('fecha_envio')])
             ->orderBy('curso.fecha_inicio', 'asc')
             ->orderBy('curso.id')
             ->orderBy('ec.nombre')
@@ -211,25 +211,35 @@ class CursoService
 
         $opcionesEmpresas = $puedeEditarEmpresas
             ? Empresa::where('activo', true)->conRol(RolEmpresa::Cliente)
-                ->whereNotIn('id', $empresasCurso->pluck('empresa.id'))->orderBy('nombre')->pluck('nombre', 'id')
+            ->whereNotIn('id', $empresasCurso->pluck('empresa.id'))->orderBy('nombre')->pluck('nombre', 'id')
             : collect();
 
         $presupuestosLibres = $puedeEditarEmpresas
             ? Presupuesto::with('empresa:id,nombre')
-                ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
-                ->whereNotNull('empresa_id')
-                ->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
-                ->where('formacion_id', $curso->formacion_id)
-                ->orderByDesc('id')
-                ->get()
-                ->mapWithKeys(fn ($p) => [$p->id => $p->numero . ' · ' . $p->empresa->nombre . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €'])
+            ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
+            ->whereNotNull('empresa_id')
+            ->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
+            ->where('formacion_id', $curso->formacion_id)
+            ->orderByDesc('id')
+            ->get()
+            ->mapWithKeys(fn($p) => [$p->id => $p->numero . ' · ' . $p->empresa->nombre . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €'])
             : collect();
 
         $coordinacion = $puedeVerPersonas ? $this->datosCoordinacion($curso, $rol, $sesionId) : null;
 
         return compact(
-            'curso', 'rol', 'puedeVerPersonas', 'puedePedirMaterial', 'productos', 'peticiones', 'carrito',
-            'empresasCurso', 'puedeEditarEmpresas', 'opcionesEmpresas', 'presupuestosLibres', 'coordinacion'
+            'curso',
+            'rol',
+            'puedeVerPersonas',
+            'puedePedirMaterial',
+            'productos',
+            'peticiones',
+            'carrito',
+            'empresasCurso',
+            'puedeEditarEmpresas',
+            'opcionesEmpresas',
+            'presupuestosLibres',
+            'coordinacion'
         );
     }
 
@@ -263,7 +273,7 @@ class CursoService
         $asistencia = $this->asistencia->resumen($curso);
         $sesion = $asistencia['sesiones']->firstWhere('id', $sesionId)
             ?? $asistencia['sin_lista']->first()
-            ?? $asistencia['sesiones']->filter(fn ($s) => $s->fecha->lte(today()))->last()
+            ?? $asistencia['sesiones']->filter(fn($s) => $s->fecha->lte(today()))->last()
             ?? $asistencia['sesiones']->first();
         $expediente = $this->expediente->comprobar($curso);
 
@@ -271,14 +281,14 @@ class CursoService
             'estado'         => $curso->estado(),
             'comunicaciones' => $curso->comunicacionesFundae()->with('persona')
                 ->orderByRaw('CASE WHEN fecha_envio IS NULL THEN 0 ELSE 1 END')->orderBy('fecha_limite')->get(),
-            'incompletos'    => $curso->alumnos->filter(fn ($a) => $a->datosQueFaltan()),
+            'incompletos'    => $curso->alumnos->filter(fn($a) => $a->datosQueFaltan()),
             'asistencia'     => $asistencia,
             'sesion'         => $sesion,
             'expediente'     => $expediente,
             'progreso'       => $this->expediente->progreso($expediente),
             'documentos'     => $curso->documentos()->with('persona')->orderByDesc('fecha_subida')->get(),
             'docentesCurso'  => $curso->docentes->pluck('persona')->filter()->unique('id')
-                ->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]),
+                ->mapWithKeys(fn($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]),
             'esAdmin'        => $rol === TipoRol::Administrador->value,
         ];
     }
@@ -381,6 +391,10 @@ class CursoService
     // Datos de la vista para añadir alumnos
     public function datosAgregarAlumnos(Curso $curso, int $personaId): array
     {
+        $curso->loadMissing('presupuesto');
+
+        $maximas  = $curso->plazasMaximas() ?? 0;
+        $ocupadas = $curso->alumnos()->count();
         return [
             'curso'                 => $curso,
             'personasDisponibles'   => Persona::whereNotIn('id', $curso->alumnos()->select('persona_id'))->get(),
@@ -388,6 +402,10 @@ class CursoService
             'lopd'                  => $this->opcionesEnum(LOPD::cases()),
             'categoriasProfesional' => $this->opcionesEnum(CategoriaProfesional::cases()),
             'nivelesEstudio'        => $this->opcionesEnum(NivelEstudio::cases()),
+
+            'plazasMaximas'  => $maximas,
+            'plazasOcupadas' => $ocupadas,
+            'plazasLibres'   => max(0, $maximas - $ocupadas),
         ];
     }
 
@@ -415,7 +433,7 @@ class CursoService
     public function crearCursoDocente(Persona $persona, array $datos): CursoDocente
     {
         // Si vienen vacíos, que la BD ponga sus valores por defecto
-        $datos = array_filter($datos, fn ($v) => $v !== null);
+        $datos = array_filter($datos, fn($v) => $v !== null);
         $datos['persona_id'] = $persona->id;
 
         return CursoDocente::create($datos);
@@ -658,7 +676,7 @@ class CursoService
     {
         // [id => "acción/grupo - formación"]
         $cursos = Curso::with('formacion')->orderBy('codigo_accion')->orderBy('codigo_grupo')->get()
-            ->mapWithKeys(fn ($c) => [
+            ->mapWithKeys(fn($c) => [
                 $c->id => $c->codigo_accion . '/' . $c->codigo_grupo . ($c->formacion ? ' - ' . $c->formacion->nombre : ''),
             ]);
 
@@ -751,7 +769,7 @@ class CursoService
     public function quitarLineaCarrito(Curso $curso, int $lineaId): void
     {
         PeticionProducto::whereKey($lineaId)
-            ->whereHas('peticionLogistica', fn ($q) => $q->where('curso_id', $curso->id)->whereNull('estado'))
+            ->whereHas('peticionLogistica', fn($q) => $q->where('curso_id', $curso->id)->whereNull('estado'))
             ->firstOrFail()
             ->delete();
     }
@@ -794,12 +812,12 @@ class CursoService
     private function avisosPedido(PeticionesLogistica $peticion): array
     {
         $faltas = collect($this->disponibilidad->comprobar($peticion->fresh(['peticionProductos.articulo', 'curso'])))
-            ->filter(fn ($r) => $r['falta'] > 0);
+            ->filter(fn($r) => $r['falta'] > 0);
         $sinArticulo = $peticion->peticionProductos->whereNull('articulo_id')->count();
         $avisos = [];
 
         if ($faltas->isNotEmpty()) {
-            $avisos[] = 'para esas fechas faltan ' . $faltas->map(fn ($r, $id) => $r['falta'] . ' ' . mb_strtolower((string) $peticion->peticionProductos->firstWhere('id', $id)?->articulo?->nombre))->implode(', ');
+            $avisos[] = 'para esas fechas faltan ' . $faltas->map(fn($r, $id) => $r['falta'] . ' ' . mb_strtolower((string) $peticion->peticionProductos->firstWhere('id', $id)?->articulo?->nombre))->implode(', ');
         }
         if ($sinArticulo) {
             $avisos[] = $sinArticulo === 1
@@ -820,12 +838,12 @@ class CursoService
         $esAdmin = Rol::principal($personaId) === TipoRol::Administrador->value;
 
         // Presupuestos libres: sin curso. El administrador ve todos; el resto, los que tiene asignados
-        $libres = fn () => Presupuesto::query()
-            ->when(! $esAdmin, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
-            ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->when($curso, fn ($q) => $q->where('id', '!=', $curso->id))->select('presupuesto_id'));
+        $libres = fn() => Presupuesto::query()
+            ->when(! $esAdmin, fn($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
+            ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->when($curso, fn($q) => $q->where('id', '!=', $curso->id))->select('presupuesto_id'));
 
-        $formaciones = Formacion::where(fn ($q) => $q->where('activo', true)->whereIn('id', $libres()->select('formacion_id')))
-            ->when($curso?->formacion_id, fn ($q) => $q->orWhere('id', $curso->formacion_id))
+        $formaciones = Formacion::where(fn($q) => $q->where('activo', true)->whereIn('id', $libres()->select('formacion_id')))
+            ->when($curso?->formacion_id, fn($q) => $q->orWhere('id', $curso->formacion_id))
             ->orderBy('nombre')
             ->pluck('nombre', 'id');
 
@@ -839,12 +857,12 @@ class CursoService
         $turnos = $this->opcionesEnum(Turno::cases());
 
         $presupuestosFormacion = $libres()
-            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
-                ->when($curso?->presupuesto_id, fn ($w) => $w->orWhere('id', $curso->presupuesto_id)))
+            ->where(fn($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
+                ->when($curso?->presupuesto_id, fn($w) => $w->orWhere('id', $curso->presupuesto_id)))
             ->with('empresa:id,nombre')
             ->orderByDesc('fecha_bonificado')
             ->get()
-            ->map(fn ($p) => [
+            ->map(fn($p) => [
                 'id'           => $p->id,
                 'formacion_id' => $p->formacion_id,
                 'texto'        => $p->numero
@@ -873,7 +891,7 @@ class CursoService
     // [valor => Texto] a partir de los casos de un enum
     private function opcionesEnum(array $casos): Collection
     {
-        return collect($casos)->mapWithKeys(fn ($c) => [$c->value => ucfirst(strtolower($c->value))]);
+        return collect($casos)->mapWithKeys(fn($c) => [$c->value => ucfirst(strtolower($c->value))]);
     }
 
     private function modalidades(): Collection

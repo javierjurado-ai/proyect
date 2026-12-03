@@ -33,6 +33,7 @@
     {{-- Estado compartido entre el formulario principal y la ventana emergente --}}
     <div x-data="{
         personas: @js($lista),
+        plazasLibres: {{ (int) $plazasLibres }},
         elegidos: [], // [{ id, nombre, doc, datos: { campo: valor } }]
         buscar: '',
         abierto: false,
@@ -43,6 +44,9 @@
             'nivel_estudio', 'diploma', 'certificado_discapacidad',
             'certificado_afectado_terrorismo', 'certificado_afectado_violencia_genero'
         ],
+        get excedido() {
+            return this.elegidos.length > this.plazasLibres;
+        },
         get disponibles() {
             const q = this.buscar.toLowerCase();
             return this.personas.filter(p =>
@@ -115,8 +119,15 @@
 
                     {{-- Alumnos ya completados --}}
                     <div>
-                        <h3 class="mb-3 py-2 text-sm font-semibold text-slate-700">
-                            Alumnos a agregar (<span x-text="elegidos.length"></span>)
+                        <h3 class="mb-3 flex items-center justify-between py-2 text-sm font-semibold text-slate-700">
+                            <span>
+                                Alumnos a agregar (<span x-text="elegidos.length"></span>)
+                            </span>
+                            <span class="text-xs font-medium" :class="excedido ? 'text-red-700' : 'text-slate-500'">
+                                Máximo: <span x-text="plazasLibres"></span>
+                                <span class="text-slate-400">·</span>
+                                Quedan: <span x-text="Math.max(0, plazasLibres - elegidos.length)"></span>
+                            </span>
                         </h3>
 
                         <ul
