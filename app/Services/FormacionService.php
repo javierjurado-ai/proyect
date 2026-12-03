@@ -2,14 +2,21 @@
 
 namespace App\Services;
 
+use App\Models\AreaProfesional;
+use App\Models\ComunicacionFundae;
+use App\Models\Curso;
 use App\Models\Empresa;
 use App\Models\Enums\Modalidad;
+use App\Models\Enums\NivelFormacion;
 use App\Models\Formacion;
 use App\Models\Persona;
 use App\Models\Rol;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use DomainException;
 
 /**
  * Listado, alta, edición y baja de las formaciones.
@@ -104,14 +111,41 @@ class FormacionService
 
     public function crear(array $datos): Formacion
     {
-        return Formacion::create($datos);
+        return Formacion::create($this->normalizar($datos));
     }
 
+    /**
+     * Actualiza la acción y pasa sus datos a los grupos que siguen abiertos.
+     * Si algún grupo ya tiene el inicio comunicado a FUNDAE, no deja cambiar el código, la modalidad,
+     * el nivel ni las horas (lanza DomainException): para eso hay que crear otra acción.
+     */
     public function actualizar(Formacion $formacion, array $datos): Formacion
     {
-        $formacion->update($datos);
+        $datos = $this->normalizar($datos, $formacion);
 
-        return $formacion;
+        return DB::transaction(function () use ($formacion, $datos) {
+            // Grupos que coinciden con la acción tal como está ahora (antes del cambio)
+            $abiertos = $formacion->cursos()->whereNull('cerrado_at')->whereNull('cancelado_at')->get();
+            $coinciden = $abiertos->filter(fn (Curso $c) => $formacion->coincideCon($c))->pluck('id');
+
+            $formacion->fill($datos);
+            $claves = ['codigo_accion', 'modalidad', 'nivel', 'horas_presenciales', 'horas_teleformacion'];
+            $cambiaClave = collect($claves)->contains(fn ($c) => $formacion->isDirty($c));
+
+            if ($cambiaClave && $this->tieneGruposComunicados($formacion)) {
+                throw new DomainException('Esta acción ya tiene grupos comunicados a FUNDAE: no se puede cambiar su código, modalidad, nivel ni horas. Crea una acción nueva.');
+            }
+
+            $formacion->save();
+
+            // Los grupos abiertos heredan los datos de la acción. Modalidad, nivel y horas solo los que ya
+            // coincidían con ella: un grupo distinto (de antes de este cambio) no se transforma en silencio
+            $heredados = $formacion->datosParaGrupo();
+            $soloTextos = array_intersect_key($heredados, array_flip(['codigo_accion', 'objetivos', 'contenido']));
+            $abiertos->each(fn (Curso $c) => $c->update($coinciden->contains($c->id) ? $heredados : $soloTextos));
+
+            return $formacion;
+        });
     }
 
     public function eliminar(Formacion $formacion): void
@@ -119,18 +153,71 @@ class FormacionService
         $formacion->delete();
     }
 
+    // Grupos de la acción con la comunicación de inicio ya enviada
+    private function tieneGruposComunicados(Formacion $formacion): bool
+    {
+        return ComunicacionFundae::whereIn('curso_id', $formacion->cursos()->select('id'))
+            ->where('tipo', 'INICIO')->whereNotNull('fecha_envio')->exists();
+    }
+
+    // Horas según la modalidad (la que no toca, vacía) y horas totales = suma
+    private function normalizar(array $datos, ?Formacion $actual = null): array
+    {
+        $modalidad = $datos['modalidad'] ?? $actual?->modalidad?->value;
+        if (array_key_exists('horas_presenciales', $datos) || array_key_exists('horas_teleformacion', $datos) || $modalidad) {
+            $pres = $modalidad === Modalidad::Teleformacion->value ? null : ($datos['horas_presenciales'] ?? null);
+            $tele = $modalidad === Modalidad::Presencial->value ? null : ($datos['horas_teleformacion'] ?? null);
+            $datos['horas_presenciales'] = $pres !== null && $pres !== '' ? $pres : null;
+            $datos['horas_teleformacion'] = $tele !== null && $tele !== '' ? $tele : null;
+            if ($datos['horas_presenciales'] !== null || $datos['horas_teleformacion'] !== null) {
+                $datos['horas_totales'] = (float) $datos['horas_presenciales'] + (float) $datos['horas_teleformacion'];
+            }
+        }
+        if (array_key_exists('codigo_accion', $datos)) {
+            $datos['codigo_accion'] = $datos['codigo_accion'] === null || trim((string) $datos['codigo_accion']) === '' ? null : trim((string) $datos['codigo_accion']);
+        }
+
+        return $datos;
+    }
+
     /* ------------------------------------------------------------------ */
     /*  Validación                                                         */
     /* ------------------------------------------------------------------ */
 
-    // Columnas de la tabla formacion (ya no tiene 'modalidad' ni 'sector')
-    public static function reglas(): array
+    // Datos de la acción formativa. $ignorarId: la formación que se edita (para el código único)
+    public static function reglas(?int $ignorarId = null): array
     {
         return [
-            'nombre'        => 'required|string|max:100',
-            'codigo_accion' => 'nullable|integer|min:1',   // int NULL en la BD
-            'horas_totales' => 'nullable|numeric|min:1|max:9999',
-            'activo'        => 'nullable|boolean',
+            'nombre'              => 'required|string|max:100',
+            'codigo_accion'       => ['nullable', 'string', 'max:45', Rule::unique('formacion', 'codigo_accion')->ignore($ignorarId)],
+            'area_profesional_id' => ['required', 'integer', Rule::exists('area_profesional', 'id')],
+            'modalidad'           => ['required', Rule::enum(Modalidad::class)],
+            'nivel'               => ['required', Rule::enum(NivelFormacion::class)],
+            'horas_presenciales'  => 'nullable|numeric|min:0|max:9999.99|required_if:modalidad,PRESENCIAL,MIXTA',
+            'horas_teleformacion' => 'nullable|numeric|min:0|max:9999.99|required_if:modalidad,TELEFORMACION,MIXTA',
+            'objetivos'           => 'required|string|max:500',
+            'contenidos'          => 'required|string|max:1000',
+            'activo'              => 'nullable|boolean',
+        ];
+    }
+
+    public static function mensajes(): array
+    {
+        return [
+            'codigo_accion.unique'            => 'Ya hay otra acción formativa con ese código.',
+            'area_profesional_id.required'    => 'Elige el área profesional de la acción.',
+            'horas_presenciales.required_if'  => 'Indica las horas presenciales para esta modalidad.',
+            'horas_teleformacion.required_if' => 'Indica las horas de teleformación para esta modalidad.',
+        ];
+    }
+
+    // Opciones para el formulario: áreas profesionales, modalidades y niveles
+    public function opcionesFormulario(): array
+    {
+        return [
+            'areas'       => AreaProfesional::orderBy('codigo')->get()->mapWithKeys(fn ($a) => [$a->id => $a->codigo . ' · ' . $a->descripcion])->all(),
+            'modalidades' => ['PRESENCIAL' => 'Presencial', 'TELEFORMACION' => 'Teleformación', 'MIXTA' => 'Mixta'],
+            'niveles'     => collect(NivelFormacion::cases())->mapWithKeys(fn ($n) => [$n->value => $n->texto()])->all(),
         ];
     }
 }

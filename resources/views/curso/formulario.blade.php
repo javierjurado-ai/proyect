@@ -107,6 +107,8 @@
             <fieldset class="mb-8">
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Modalidad y horas
                 </legend>
+                {{-- Lo rellena el script al elegir la acción formativa --}}
+                <p id="aviso-accion" class="mb-3 hidden rounded-lg bg-marca-50 px-3 py-2 text-xs text-marca-900"></p>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
                     <x-formulario.seleccion name="modalidad" label="Modalidad *" placeholder="-- Elige una modalidad --"
                         :options="$opcionesModalidad" :value="$curso->modalidad->value ?? ''" />
@@ -517,6 +519,56 @@
         }, 300);
 
         actualizarPresupuestos();
+
+        // -------------------------------------------------------------
+        // Datos de la acción formativa: el grupo hereda código, modalidad, nivel, horas, objetivos y contenidos
+        // -------------------------------------------------------------
+        const datosAcciones = @json($formacionesDatos ?? []);
+        const camposAccion = ['codigo_accion', 'modalidad', 'nivel_formacion', 'horas_presenciales', 'horas_teleformacion', 'objetivos', 'contenido'];
+        const avisoAccion = document.getElementById('aviso-accion');
+        const bloquear = (e) => e.preventDefault();
+
+        const aplicarAccion = () => {
+            const datos = datosAcciones[obtenerFormacionId()] || null;
+            const completa = datos && datos.modalidad;
+
+            camposAccion.forEach(nombre => {
+                const campo = document.querySelector(`[name="${nombre}"]`);
+                if (!campo) return;
+                if (completa && nombre in datos) {
+                    campo.value = datos[nombre] ?? '';
+                }
+                const fijo = completa && (nombre in datos || nombre.startsWith('horas_'));
+                // Los select no admiten readonly: se impide cambiarlos sin desactivarlos (si no, no se enviarían)
+                if (campo.tagName === 'SELECT') {
+                    ['mousedown', 'keydown'].forEach(ev => fijo ? campo.addEventListener(ev, bloquear) : campo.removeEventListener(ev, bloquear));
+                } else {
+                    campo.readOnly = fijo;
+                }
+                campo.classList.toggle('bg-stone-100', fijo);
+                campo.classList.toggle('cursor-not-allowed', fijo);
+            });
+
+            if (completa) {
+                modalidad.dispatchEvent(new Event('change'));
+                avisoAccion.textContent = 'El código, la modalidad, el nivel, las horas, los objetivos y los contenidos son de la acción formativa: para cambiarlos, edita la formación.';
+                avisoAccion.classList.remove('hidden');
+            } else if (obtenerFormacionId()) {
+                avisoAccion.textContent = 'Esta acción formativa aún no tiene sus datos: los que pongas aquí se guardarán también en ella.';
+                avisoAccion.classList.remove('hidden');
+            } else {
+                avisoAccion.classList.add('hidden');
+            }
+        };
+
+        let accionPrevia = null;
+        setInterval(() => {
+            const actual = obtenerFormacionId();
+            if (actual !== accionPrevia) {
+                accionPrevia = actual;
+                aplicarAccion();
+            }
+        }, 300);
     </script>
 
 </x-interfaz.layout.app>

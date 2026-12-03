@@ -598,7 +598,7 @@ class CursoController extends Controller
     private function reglas(Request $request, ?int $ignorarId = null): array
     {
         // El código de grupo no se repite dentro de la misma acción formativa
-        $grupoUnico = Rule::unique('curso', 'codigo_grupo')->where('codigo_accion', $request->input('codigo_accion'));
+        $grupoUnico = Rule::unique('curso', 'codigo_grupo')->where('formacion_id', $request->input('formacion_id'));
 
         if ($ignorarId) {
             $grupoUnico->ignore($ignorarId);
@@ -609,8 +609,10 @@ class CursoController extends Controller
 
         return [
             'presupuesto_id'          => 'nullable|integer|exists:presupuesto,id',
-            'formacion_id'            => 'nullable|integer|exists:formacion,id',
-            'codigo_accion'           => 'required|string|max:45',
+            // La acción formativa es obligatoria: el grupo hereda de ella código, objetivos, contenidos,
+            // modalidad, nivel y horas (CursoService::conDatosDeAccion). Esos campos solo se usan si la acción aún no los tiene.
+            'formacion_id'            => 'required|integer|exists:formacion,id',
+            'codigo_accion'           => 'nullable|string|max:45',
             'codigo_grupo'            => ['required', 'string', 'max:45', $grupoUnico],
             'fecha_inicio'            => 'required|date',
             'fecha_fin'               => 'required|date|after_or_equal:fecha_inicio',
@@ -620,11 +622,11 @@ class CursoController extends Controller
             'aula'                    => 'nullable|string|max:45|required_unless:modalidad,TELEFORMACION',
             'tecnico_comunidad'       => 'required|string|max:45',
             'observaciones'           => 'nullable|string|max:200',
-            'objetivos'               => 'required|string|max:500',
-            'contenido'               => 'required|string|max:1000',
-            'modalidad'               => ['required', Rule::enum(Modalidad::class)],
-            'horas_presenciales'      => 'nullable|numeric|min:0|max:9999.99|required_if:modalidad,PRESENCIAL,MIXTA',
-            'horas_teleformacion'     => 'nullable|numeric|min:0|max:9999.99|required_if:modalidad,TELEFORMACION,MIXTA',
+            'objetivos'               => 'nullable|string|max:500',
+            'contenido'               => 'nullable|string|max:1000',
+            'modalidad'               => ['nullable', Rule::enum(Modalidad::class)],
+            'horas_presenciales'      => 'nullable|numeric|min:0|max:9999.99',
+            'horas_teleformacion'     => 'nullable|numeric|min:0|max:9999.99',
             'nivel_formacion'         => 'nullable|integer|min:0|max:3',
             'peticiones_logistica_id' => 'nullable|integer|exists:peticiones_logistica,id',
             'empresa_id'              => ['required', 'integer', Rule::exists('empresa', 'id')],
@@ -639,6 +641,7 @@ class CursoController extends Controller
             'max'                             => 'Máximo :max caracteres.',
             'date_format'                     => 'La hora debe tener el formato HH:MM.',
             'codigo_grupo.unique'             => 'Ya existe ese grupo para esta acción formativa.',
+            'formacion_id.required'           => 'Elige la acción formativa: el grupo toma de ella sus datos.',
             'fecha_fin.after_or_equal'        => 'La fecha de fin no puede ser anterior a la de inicio.',
             'hora_final.after'                => 'La hora final debe ser posterior a la de inicio.',
             'horas_presenciales.required_if'  => 'Indica las horas presenciales para esta modalidad.',
