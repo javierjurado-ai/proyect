@@ -6,6 +6,7 @@ use App\Models\ComunicacionFundae;
 use App\Models\Curso;
 use App\Models\CursoCalendario;
 use App\Models\CursoDocumento;
+use App\Models\Enums\EstadoCurso;
 use App\Models\Rol;
 use App\Services\CursoCoordinacionService;
 use DomainException;
@@ -218,11 +219,7 @@ class CursoCoordinacionController extends Controller
         if ($curso->estaCerrado() || $curso->estado() === EstadoCurso::Cancelado) {
             return $this->volver($curso, 'informacion', null, 'Este curso ya está cerrado o cancelado.');
         }
-
-        DB::transaction(function () use ($curso, $datos) {
-            $curso->update(['cancelado_at' => now(), 'motivo_cancelacion' => $datos['motivo_cancelacion']]);
-            $this->fundae->alCancelar($curso, $datos['motivo_cancelacion']);
-        });
+        // La cancelación (y la comunicación a FUNDAE) la hace CursoCoordinacionService::cancelar
 
         try {
             $pendiente = $this->coordinacion->cancelar($curso, $datos['motivo_cancelacion']);

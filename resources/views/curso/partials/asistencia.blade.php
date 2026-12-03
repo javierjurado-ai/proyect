@@ -6,7 +6,7 @@
     $minimo = (int) config('fundae.asistencia_minima', 75);
     $registros = $sesion ? ($as['registros'][$sesion->id] ?? collect()) : collect();
     $yaLista = $sesion && $as['conLista']->contains($sesion->id);
-    $editable = ! in_array($coordinacion['estado']->value, ['CERRADO', 'CANCELADO'], true);
+    $editable = ! $curso->estaCerrado() && $coordinacion['estado']->value !== 'CANCELADO';
     $num = fn ($n) => rtrim(rtrim(number_format((float) $n, 2, ',', '.'), '0'), ',');
 @endphp
 
