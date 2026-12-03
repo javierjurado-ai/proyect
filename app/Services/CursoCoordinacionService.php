@@ -34,6 +34,7 @@ class CursoCoordinacionService
         private ComunicacionFundaeService $fundae,
         private AsistenciaService $asistencia,
         private MaterialAlumnosService $materialAlumnos,
+        private BonificacionService $bonificacion,
     ) {}
 
     /* ------------------------------------------------------------------ */
@@ -165,6 +166,8 @@ class CursoCoordinacionService
                 ]);
             }
             $curso->update(['cerrado_at' => now()]);
+            // Lo que se bonifica de verdad: solo con los alumnos que finalizan
+            $this->bonificacion->fijarAlCerrar($curso);
             $this->fundae->alCerrar($curso, $finalizados, $alumnos->count());
         });
 
@@ -182,6 +185,7 @@ class CursoCoordinacionService
 
         DB::transaction(function () use ($curso) {
             $curso->update(['cerrado_at' => null]);
+            $this->bonificacion->borrarAlReabrir($curso);
             $this->fundae->alReabrir($curso);
         });
     }

@@ -3,11 +3,14 @@
     $euros = fn ($n) => number_format((float) $n, 2, ',', '.') . ' €';
     $campo = 'w-full rounded-lg border border-stone-300 px-2 py-1.5 text-sm';
     $totalCurso = $empresasCurso->sum(fn ($f) => $f['coste']?->total ?? 0);
+    $bonificableCurso = $empresasCurso->sum(fn ($f) => $f['calculo']['bonificable'] ?? 0);
+    $cerrado = (bool) $curso->cerrado_at;
 @endphp
 
 <x-interfaz.panel.tarjeta titulo="Empresas del curso">
     <p class="mb-4 text-sm text-slate-500">
-        {{ $empresasCurso->count() }} {{ $empresasCurso->count() === 1 ? 'empresa' : 'empresas' }} · total {{ $euros($totalCurso) }}.
+        {{ $empresasCurso->count() }} {{ $empresasCurso->count() === 1 ? 'empresa' : 'empresas' }} · total {{ $euros($totalCurso) }}
+        · {{ $cerrado ? 'bonificación fijada' : 'bonificable estimado' }} {{ $euros($bonificableCurso) }}.
         Las empresas de los alumnos se añaden solas al matricularlos.
     </p>
 
@@ -48,7 +51,7 @@
                 </div>
             </header>
 
-            @if ($puedeEditarEmpresas)
+            @if ($puedeEditarEmpresas && ! $cerrado)
                 <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <form method="POST" action="{{ route('curso.empresa.precio', [$curso, $e]) }}" class="rounded-lg bg-stone-50 p-3">
                         @csrf @method('PUT')
@@ -97,8 +100,13 @@
                     </form>
                 </div>
             @else
-                <p class="text-sm text-slate-600">Precio: {{ $euros($c?->total ?? 0) }}</p>
+                <p class="text-sm text-slate-600">
+                    Precio: {{ $euros($c?->total ?? 0) }}
+                    @if ($cerrado && $puedeEditarEmpresas)<span class="text-xs text-slate-500">· grupo cerrado: reábrelo para cambiar el precio o la RLT</span>@endif
+                </p>
             @endif
+
+            @include('curso.partials.empresas-bonificacion', ['calculo' => $f['calculo'], 'cerrado' => $cerrado])
         </article>
     @empty
         <p class="mb-4 text-sm text-slate-500">Todavía no hay empresas en el curso.</p>

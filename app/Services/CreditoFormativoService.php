@@ -163,17 +163,20 @@ class CreditoFormativoService
     /*  Auxiliares                                                         */
     /* ------------------------------------------------------------------ */
 
-    // Suma de la tabla coste por empresa, en los cursos que empiezan ese año.
+    // Lo que consumen del crédito los cursos que empiezan ese año, por empresa:
+    // lo bonificado si el grupo está cerrado (coste.bonificacion) y, si no, el coste de la formación
+    // como estimación. Los salariales no consumen crédito (son aportación de la empresa).
     // OJO: el alias no puede ser "total" porque Coste tiene un accessor getTotalAttribute que lo taparía.
     private function imputadoEnCursos(int $anio, ?int $empresaId = null): Collection
     {
         return Coste::query()
             ->join('curso', 'curso.id', '=', 'coste.curso_id')
             ->whereYear('curso.fecha_inicio', $anio)
+            ->whereNull('curso.cancelado_at')
             ->when($empresaId, fn($q) => $q->where('coste.empresa_id', $empresaId))
             ->groupBy('coste.empresa_id')
             ->selectRaw('coste.empresa_id,
-                SUM(coste.directos + coste.indirectos + coste.organizacion + coste.salariales) AS importe_cursos,
+                SUM(COALESCE(coste.bonificacion, coste.directos + coste.indirectos + coste.organizacion)) AS importe_cursos,
                 COUNT(*) AS cursos')
             ->get()
             ->keyBy('empresa_id');

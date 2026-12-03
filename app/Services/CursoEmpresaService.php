@@ -22,7 +22,10 @@ use Illuminate\Support\Facades\DB;
  */
 class CursoEmpresaService
 {
-    public function __construct(private ComercialService $comercial) {}
+    public function __construct(
+        private ComercialService $comercial,
+        private BonificacionService $bonificacion,
+    ) {}
 
     /* ------------------------------------------------------------------ */
     /*  Añadir empresas                                                    */
@@ -58,15 +61,24 @@ class CursoEmpresaService
     /*  Precio y RLT                                                       */
     /* ------------------------------------------------------------------ */
 
-    // $datos: directos, indirectos, organizacion y salariales (opcional)
-    public function guardarPrecio(Curso $curso, Empresa $empresa, array $datos): void
+    // $datos: directos, indirectos, organizacion y salariales (opcional).
+    // Devuelve el cálculo de BonificacionService con lo guardado (errores y avisos de los límites de FUNDAE).
+    // Se guarda aunque pase de los límites: lo que sobra no se bonifica y queda a cargo de la empresa.
+    public function guardarPrecio(Curso $curso, Empresa $empresa, array $datos): array
     {
+        if ($curso->cerrado_at) {
+            throw new DomainException('El grupo está cerrado: reábrelo para cambiar el precio.');
+        }
+
         $datos['salariales'] ??= 0;
 
-        DB::transaction(function () use ($curso, $empresa, $datos) {
+        $coste = DB::transaction(function () use ($curso, $empresa, $datos) {
             GrupoEmpresa::firstOrCreate(['curso_id' => $curso->id, 'empresa_id' => $empresa->id]);
-            Coste::updateOrCreate(['curso_id' => $curso->id, 'empresa_id' => $empresa->id], $datos);
+
+            return Coste::updateOrCreate(['curso_id' => $curso->id, 'empresa_id' => $empresa->id], $datos);
         });
+
+        return $this->bonificacion->calcular($curso, $empresa, $coste);
     }
 
     // Sin informe no se guarda nada más; con informe favorable sobran la discrepancia y su resolución
