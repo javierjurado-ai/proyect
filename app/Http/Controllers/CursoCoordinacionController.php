@@ -180,6 +180,9 @@ class CursoCoordinacionController extends Controller
 
     public function cerrar(Request $request, Curso $curso)
     {
+        if ($curso->estado() !== EstadoCurso::Finalizado || $curso->estaCerrado()) {
+            return $this->volver($curso, 'cierre', null, 'Solo se cierra un grupo que ya ha terminado y no está cerrado ni cancelado.');
+        }
         $datos = $request->validate([
             'finalizado'   => 'array',
             'finalizado.*' => [Rule::in(['SI', 'NO'])],
@@ -212,6 +215,14 @@ class CursoCoordinacionController extends Controller
     public function cancelar(Request $request, Curso $curso)
     {
         $datos = $request->validate(['motivo_cancelacion' => 'required|string|max:200'], ['motivo_cancelacion.required' => 'Indica el motivo de la cancelación.']);
+        if ($curso->estaCerrado() || $curso->estado() === EstadoCurso::Cancelado) {
+            return $this->volver($curso, 'informacion', null, 'Este curso ya está cerrado o cancelado.');
+        }
+
+        DB::transaction(function () use ($curso, $datos) {
+            $curso->update(['cancelado_at' => now(), 'motivo_cancelacion' => $datos['motivo_cancelacion']]);
+            $this->fundae->alCancelar($curso, $datos['motivo_cancelacion']);
+        });
 
         try {
             $pendiente = $this->coordinacion->cancelar($curso, $datos['motivo_cancelacion']);

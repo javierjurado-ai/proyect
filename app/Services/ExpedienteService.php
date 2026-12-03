@@ -34,8 +34,8 @@ class ExpedienteService
             return [$this->punto('Curso cancelado', 'no_aplica', 'Solo hace falta la comunicación de cancelación (si el inicio se había comunicado).', 'fundae')];
         }
 
-        $empezado = in_array($estado, [EstadoCurso::EnMarcha, EstadoCurso::Terminado, EstadoCurso::Cerrado], true);
-        $cerrado = $estado === EstadoCurso::Cerrado;
+        $empezado = $estado !== EstadoCurso::NoIniciado;
+        $cerrado = $curso->estaCerrado();
         $alumnos = CursoAlumno::with('persona')->where('curso_id', $curso->id)->get();
         $empresas = Empresa::whereIn('id', GrupoEmpresa::where('curso_id', $curso->id)->select('empresa_id'))->orderBy('nombre')->get();
         $coms = $curso->comunicacionesFundae()->get();
@@ -136,7 +136,7 @@ class ExpedienteService
             $sinFactura = $empresas->reject(fn ($e) => $facturadas->contains($e->id))->pluck('nombre');
             $puntos[] = $this->punto('Facturas a las empresas', $sinFactura->isEmpty() ? 'ok' : 'aviso',
                 $sinFactura->isEmpty() ? 'Emitidas.' : 'Sin factura: ' . $sinFactura->implode(', ') . '.', null);
-        } elseif ($estado === EstadoCurso::Terminado) {
+        } elseif ($estado === EstadoCurso::Finalizado) {
             $puntos[] = $this->punto('Cierre del grupo', 'falta', 'El curso ha terminado: ciérralo para fijar quién finaliza y generar la comunicación de fin.', 'cierre');
         }
 

@@ -1,33 +1,34 @@
 <?php
+
 namespace App\Models\Enums;
 
+// Estado del curso. Los valores son los del ENUM de la columna curso.estado_curso.
+// "Cerrado" no es un estado: se consulta con Curso::estaCerrado() (cerrado_at).
 enum EstadoCurso: string
 {
-    case Planificado = 'PLANIFICADO';
-    case EnMarcha    = 'EN_MARCHA';
-    case Terminado   = 'TERMINADO';
-    case Cerrado     = 'CERRADO';
-    case Cancelado   = 'CANCELADO';
+    case NoIniciado = 'NO_INICIADO';
+    case EnProceso  = 'EN_PROCESO';
+    case Finalizado = 'FINALIZADO';
+    case Cancelado  = 'CANCELADO';
 
     public function texto(): string
     {
         return match ($this) {
-            self::Planificado => 'PLANIFICADO',
-            self::EnMarcha    => 'EN MARCHA',
-            self::Terminado   => 'TERMINADO',
-            self::Cerrado     => 'CERRADO',
-            self::Cancelado   => 'CANCELADO',
+            self::NoIniciado => 'NO INICIADO',
+            self::EnProceso  => 'EN PROCESO',
+            self::Finalizado => 'FINALIZADO',
+            self::Cancelado  => 'CANCELADO',
         };
     }
 
+    // Colores de <x-interfaz.panel.etiqueta>
     public function color(): string
     {
         return match ($this) {
-            self::Planificado => 'azul',
-            self::EnMarcha    => 'verde',
-            self::Terminado   => 'ambar',
-            self::Cerrado     => 'gris',
-            self::Cancelado   => 'rojo',
+            self::NoIniciado => 'azul',
+            self::EnProceso  => 'verde',
+            self::Finalizado => 'ambar',
+            self::Cancelado  => 'rojo',
         };
     }
 
