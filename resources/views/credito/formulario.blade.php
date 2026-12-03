@@ -73,15 +73,46 @@
                     <x-formulario.entrada name="anio" label="Año *" type="number" min="2000" max="2100"
                         step="1" :value="$editando ? $credito->año : $anioPorDefecto" />
 
-                    <x-formulario.entrada name="importe_total" label="Crédito total (€) *" type="number" min="0"
-                        step="0.01" placeholder="0,00" contenedor="md:col-span-2" :value="$credito->importe_total ?? ''" />
+                </div>
+            </fieldset>
+
+            <fieldset class="mb-8">
+                <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Cálculo del crédito</legend>
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-4">
+                    <x-formulario.entrada name="cuota_fp_anterior" label="Cuota de FP del año anterior (€)" type="number" min="0"
+                        step="0.01" placeholder="Lo cotizado por formación profesional" contenedor="md:col-span-2"
+                        :value="$credito->cuota_fp_anterior ?? ''" data-calculo />
+                    <x-formulario.entrada name="plantilla_media" label="Plantilla media" type="number" min="0" step="0.01"
+                        placeholder="Vacío: los trabajadores de la empresa" :value="$credito->plantilla_media ?? ''" data-calculo />
+                    <x-formulario.entrada name="nuevas_incorporaciones" label="Trabajadores nuevos" type="number" min="0" step="1"
+                        placeholder="0" :value="$credito->nuevas_incorporaciones ?? ''" data-calculo />
+                    <label class="flex items-center gap-2 text-sm text-slate-700 md:col-span-4">
+                        <input type="checkbox" name="nueva_creacion" value="SI" data-calculo
+                            @checked(old('nueva_creacion', $credito->nueva_creacion ?? 'NO') === 'SI') class="rounded border-stone-300">
+                        Empresa creada este año (el crédito son los trabajadores nuevos × {{ config('fundae.credito.por_incorporacion') }} €)
+                    </label>
+                </div>
+                <p id="credito-calculado" class="mt-3 rounded-lg bg-stone-50 px-3 py-2 text-sm text-slate-700"></p>
+                <p id="credito-autorrelleno" class="mt-2 hidden text-xs text-marca-800"></p>
+                <p class="mt-2 text-xs text-slate-500">
+                    Crédito = cuota de FP del año anterior × 100 % hasta 9 trabajadores, 75 % de 10 a 49, 60 % de 50 a 249 y 50 % desde 250.
+                    De 1 a 5 trabajadores, {{ config('fundae.credito.minimo') }} € fijos; nunca menos de {{ config('fundae.credito.minimo') }} €.
+                    Los trabajadores nuevos de un centro o empresa de nueva creación suman {{ config('fundae.credito.por_incorporacion') }} € cada uno.
+                </p>
+            </fieldset>
+
+            <fieldset class="mb-8">
+                <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Crédito según FUNDAE y consumo</legend>
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-4">
+                    <x-formulario.entrada name="credito_fundae" label="Crédito según FUNDAE (€)" type="number" min="0"
+                        step="0.01" placeholder="Vacío: se usa el calculado" contenedor="md:col-span-2" :value="$credito->credito_fundae ?? ''" />
 
                     <x-formulario.entrada name="importe_consumido" label="Importe consumido (€)" type="number"
                         min="0" step="0.01" placeholder="0,00" contenedor="md:col-span-2" :value="$credito->importe_consumido ?? ''" />
                 </div>
                 <p class="mt-3 text-xs text-slate-500">
-                    El crédito total es el que FUNDAE asigna a la empresa para ese año (se consulta en su área privada).
-                    Si dejas el consumido vacío se guarda como 0.
+                    El crédito que manda es el que FUNDAE asigna a la empresa (se consulta en su área privada). Si lo dejas vacío
+                    se usa el calculado y la tabla avisa de que está sin confirmar. Si dejas el consumido vacío se guarda como 0.
                 </p>
             </fieldset>
 
@@ -99,6 +130,101 @@
     </section>
 
     <script>
+        // Vista previa del crédito calculado (mismas reglas que CreditoFormativoService::calcularImporte)
+        (() => {
+            const c = @js(config('fundae.credito'));
+            const val = (n) => document.querySelector(`[name="${n}"]`);
+            const euros = (n) => n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }) + ' €';
+            const pintar = () => {
+                const cuota = val('cuota_fp_anterior').value === '' ? null : parseFloat(val('cuota_fp_anterior').value);
+                const plantillaTxt = val('plantilla_media').value;
+                const plantilla = plantillaTxt === '' ? null : Math.round(parseFloat(plantillaTxt));
+                const nuevos = parseInt(val('nuevas_incorporaciones').value || '0', 10);
+                const extra = nuevos * c.por_incorporacion;
+                let texto;
+                if (val('nueva_creacion').checked) {
+                    texto = `Calculado: ${euros(Math.max(c.minimo, extra))} (${nuevos} trabajadores nuevos × ${c.por_incorporacion} €, mínimo ${c.minimo} €).`;
+                } else if (plantilla !== null && plantilla <= c.hasta_fijo) {
+                    texto = `Calculado: ${euros(c.minimo + extra)} (de 1 a ${c.hasta_fijo} trabajadores, ${c.minimo} € fijos${extra ? ' + ' + euros(extra) + ' por trabajadores nuevos' : ''}).`;
+                } else if (cuota === null) {
+                    texto = 'Escribe la cuota de FP del año anterior para calcular el crédito (o el crédito que muestra FUNDAE).';
+                } else if (plantilla === null) {
+                    texto = 'Se calculará al guardar con el número de trabajadores de la empresa.';
+                } else {
+                    const tramo = Object.entries(c.porcentajes).find(([hasta]) => plantilla <= Number(hasta));
+                    const pct = tramo ? tramo[1] : 0;
+                    const base = Math.max(c.minimo, cuota * pct / 100);
+                    texto = `Calculado: ${euros(base + extra)} (${euros(cuota)} × ${pct} %${base > cuota * pct / 100 ? ', mínimo ' + c.minimo + ' €' : ''}${extra ? ' + ' + euros(extra) + ' por trabajadores nuevos' : ''}).`;
+                }
+                document.getElementById('credito-calculado').textContent = texto;
+            };
+            document.querySelectorAll('[data-calculo]').forEach(e => e.addEventListener('input', pintar));
+            pintar();
+        })();
+
+        // Datos que ya se conocen: se rellenan al elegir la empresa (y al abrir el formulario).
+        // Un campo que se cambia a mano ya no se vuelve a rellenar.
+        (() => {
+            const auto = @js($autorrelleno ?? []);
+            const editando = @js($editando);
+            const anio = @js($editando ? (int) $credito->año : ($anioPorDefecto ?? today()->year));
+            const campo = (n) => document.querySelector(`[name="${n}"]`);
+            const empresa = campo('empresa_id');
+            const aviso = document.getElementById('credito-autorrelleno');
+            const euros = (n) => n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }) + ' €';
+
+            // Lo que escribe la persona manda
+            ['plantilla_media', 'nueva_creacion', 'importe_consumido'].forEach(n => {
+                const c = campo(n);
+                ['input', 'change'].forEach(ev => c?.addEventListener(ev, (e) => { if (e.isTrusted) c.dataset.manual = '1'; }));
+            });
+            const libre = (c) => c && c.dataset.manual !== '1' && (c.value === '' || c.dataset.auto === '1');
+            const poner = (c, valor) => { c.value = valor; c.dataset.auto = '1'; };
+
+            const aplicar = () => {
+                const d = auto[empresa?.value];
+                const hecho = [];
+                if (d) {
+                    const plantilla = campo('plantilla_media');
+                    if (libre(plantilla) && d.trabajadores !== null) {
+                        poner(plantilla, d.trabajadores);
+                        hecho.push(`plantilla media ${d.trabajadores} (trabajadores de la empresa)`);
+                    }
+                    const nueva = campo('nueva_creacion');
+                    if (nueva && nueva.dataset.manual !== '1' && d.nueva_creacion && !nueva.checked) {
+                        nueva.checked = true;
+                        hecho.push(`empresa creada en ${anio}`);
+                    }
+                    // Al editar, el consumido ya está guardado: se deja (el botón de arriba lo iguala a los cursos)
+                    const consumido = campo('importe_consumido');
+                    if (!editando && libre(consumido) && d.en_cursos > 0) {
+                        poner(consumido, d.en_cursos.toFixed(2));
+                        hecho.push(`consumido ${euros(d.en_cursos)} (lo que imputan sus cursos de ${anio})`);
+                    }
+                }
+                aviso.textContent = hecho.length ? `Rellenado con lo que ya se sabe: ${hecho.join(', ')}. Puedes cambiarlo.` : '';
+                aviso.classList.toggle('hidden', hecho.length === 0);
+                // La vista previa del cálculo escucha 'input'
+                campo('cuota_fp_anterior').dispatchEvent(new Event('input'));
+            };
+
+            empresa?.addEventListener('change', aplicar);
+            aplicar();
+
+            // Al dar de alta, cambiar el año recarga la lista con las empresas que aún no tienen crédito ese año
+            if (!editando) {
+                campo('anio')?.addEventListener('change', (e) => {
+                    const y = parseInt(e.target.value, 10);
+                    if (y >= 2000 && y <= 2100 && y !== anio) {
+                        const url = new URL(@js(route('credito.create')), window.location.origin);
+                        url.searchParams.set('anio', y);
+                        if (empresa?.value) url.searchParams.set('empresa_id', empresa.value);
+                        window.location.href = url.toString();
+                    }
+                });
+            }
+        })();
+
         // Copia lo imputado en cursos al campo "consumido"
         document.getElementById('usar-cursos')?.addEventListener('click', (e) => {
             document.getElementById('importe_consumido').value = e.currentTarget.dataset.importe;

@@ -115,10 +115,37 @@ class CreditoFormativoService
         $fila = $this->fila($credito, $this->imputadoEnCursos((int) $credito->año, $credito->empresa_id));
 
         return [
-            'credito'  => $credito,
-            'fila'     => $fila,
-            'empresas' => $this->opcionesEmpresas($credito->empresa),
+            'credito'      => $credito,
+            'fila'         => $fila,
+            'empresas'     => $this->opcionesEmpresas($credito->empresa, (int) $credito->año),
+            'autorrelleno' => $this->autorrelleno([$credito->empresa_id], (int) $credito->año),
         ];
+    }
+
+    /**
+     * Datos que el formulario rellena solo al elegir la empresa (siguen siendo editables):
+     * [empresa_id => ['trabajadores' => int|null, 'nueva_creacion' => bool, 'en_cursos' => float]]
+     *  - trabajadores: los de la empresa, para la plantilla media;
+     *  - nueva_creacion: la empresa se creó ese año (si tiene fecha de creación);
+     *  - en_cursos: lo que ya imputan sus cursos de ese año, para el importe consumido.
+     */
+    public function autorrelleno(array $empresaIds, int $anio): array
+    {
+        if (! $empresaIds) {
+            return [];
+        }
+
+        // La fecha de creación es una columna nueva de empresa: solo se usa si ya existe
+        $conFecha = \Illuminate\Support\Facades\Schema::hasColumn('empresa', 'fecha_creacion');
+        $empresas = Empresa::whereIn('id', $empresaIds)
+            ->get(array_merge(['id', 'total_trabajadores'], $conFecha ? ['fecha_creacion'] : []));
+        $imputado = $this->imputadoEnCursos($anio);
+
+        return $empresas->mapWithKeys(fn (Empresa $e) => [$e->id => [
+            'trabajadores'   => $e->total_trabajadores,
+            'nueva_creacion' => $conFecha && $e->fecha_creacion && Carbon::parse($e->fecha_creacion)->year === $anio,
+            'en_cursos'      => round((float) ($imputado[$e->id]->importe_cursos ?? 0), 2),
+        ]])->all();
     }
 
     // Empresas cliente activas para el desplegable (y la del crédito, aunque ya no lo sea)
@@ -146,12 +173,75 @@ class CreditoFormativoService
 
     public function crear(array $datos): CreditoFormativo
     {
-        return CreditoFormativo::create($datos);
+        return CreditoFormativo::create($this->conImportes($datos));
     }
 
     public function actualizar(CreditoFormativo $credito, array $datos): void
     {
-        $credito->update($datos);
+        $credito->update($this->conImportes($datos));
+    }
+
+    /**
+     * Crédito calculado con las reglas de config/fundae.php. Null si faltan datos.
+     * $datos: cuota_fp_anterior, plantilla_media, nueva_creacion (SI/NO), nuevas_incorporaciones, empresa_id.
+     * Si no se indica la plantilla media se usa el total de trabajadores de la empresa.
+     *
+     * - Nueva creación: trabajadores nuevos × 65 €.
+     * - De 1 a 5 trabajadores: 420 € fijos (en lugar de porcentaje).
+     * - Resto: cuota de FP del año anterior × % de la plantilla, más 65 € por trabajador de un centro nuevo.
+     * - Nunca menos de 420 €.
+     */
+    public function calcularImporte(array $datos): ?float
+    {
+        $c = config('fundae.credito');
+        $incorporaciones = (int) ($datos['nuevas_incorporaciones'] ?? 0);
+        $extra = $incorporaciones * (float) $c['por_incorporacion'];
+
+        if (($datos['nueva_creacion'] ?? 'NO') === 'SI') {
+            return round(max((float) $c['minimo'], $extra), 2);
+        }
+
+        $plantilla = $this->plantilla($datos);
+        $cuota = isset($datos['cuota_fp_anterior']) && $datos['cuota_fp_anterior'] !== '' ? (float) $datos['cuota_fp_anterior'] : null;
+
+        if ($plantilla !== null && $plantilla <= $c['hasta_fijo']) {
+            return round((float) $c['minimo'] + $extra, 2);
+        }
+        if ($cuota === null || $plantilla === null) {
+            return null;
+        }
+
+        $pct = 0.0;
+        foreach ($c['porcentajes'] as $hasta => $p) {
+            if ($plantilla <= $hasta) {
+                $pct = (float) $p;
+                break;
+            }
+        }
+
+        return round(max((float) $c['minimo'], $cuota * $pct / 100) + $extra, 2);
+    }
+
+    // Plantilla para los tramos: la media indicada o, si no, el total de trabajadores de la empresa
+    private function plantilla(array $datos): ?int
+    {
+        if (isset($datos['plantilla_media']) && $datos['plantilla_media'] !== '') {
+            return (int) round((float) $datos['plantilla_media']);
+        }
+        $total = ! empty($datos['empresa_id']) ? Empresa::whereKey($datos['empresa_id'])->value('total_trabajadores') : null;
+
+        return $total !== null ? (int) $total : null;
+    }
+
+    // Añade importe_calculado e importe_total (el de FUNDAE si se ha indicado; si no, el calculado)
+    private function conImportes(array $datos): array
+    {
+        $datos['importe_calculado'] = $this->calcularImporte($datos);
+        $fundae = $datos['credito_fundae'] ?? null;
+        $datos['credito_fundae'] = $fundae === '' ? null : $fundae;
+        $datos['importe_total'] = $datos['credito_fundae'] ?? $datos['importe_calculado'] ?? 0;
+
+        return $datos;
     }
 
     public function eliminar(CreditoFormativo $credito): void
@@ -197,10 +287,18 @@ class CreditoFormativoService
             default                            => ['En uso', 'verde'],
         };
 
-        // Avisos cuando lo guardado no cuadra con los costes de los cursos
+        // Crédito de FUNDAE frente al calculado
+        $fundae = $c->credito_fundae !== null ? (float) $c->credito_fundae : null;
+        $calculado = $c->importe_calculado !== null ? (float) $c->importe_calculado : null;
+        $margen = (float) config('fundae.credito.aviso_diferencia', 5) / 100;
+        $noCuadra = $fundae !== null && $calculado !== null && abs($fundae - $calculado) > max(0.005, $calculado * $margen);
+
+        // Avisos cuando lo guardado no cuadra con los costes de los cursos o con el cálculo
         $aviso = match (true) {
             $enCursos > $total + 0.005                => 'Los cursos (' . $this->euros($enCursos) . ') superan el crédito',
             abs($enCursos - $consumido) > 0.005       => 'En cursos hay ' . $this->euros($enCursos) . ' imputados',
+            $noCuadra                                 => 'El crédito de FUNDAE (' . $this->euros($fundae) . ') no cuadra con el calculado (' . $this->euros($calculado) . '): revisa la cuota y la plantilla',
+            $fundae === null && $total > 0            => 'Crédito calculado, sin confirmar con FUNDAE',
             default                                   => null,
         };
 

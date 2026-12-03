@@ -283,11 +283,12 @@ class PresupuestoService
         // Datos de cada empresa para los cálculos en pantalla
         $infoEmpresas = $empresas->mapWithKeys(function ($e) use ($anio, $presupuesto) {
             $credito = $this->comercial->credito($e, $anio, $presupuesto?->id);
+            $plantilla = $this->comercial->plantilla($e, $anio);
 
             return [$e->id => [
-                'trabajadores'   => $e->total_trabajadores,
-                'cofinanciacion' => $this->comercial->cofinanciacionPct($e->total_trabajadores),
-                'org_max'        => $this->comercial->organizacionMaximaPct($e->total_trabajadores),
+                'trabajadores'   => $plantilla,
+                'cofinanciacion' => $this->comercial->cofinanciacionPct($plantilla),
+                'org_max'        => $this->comercial->organizacionMaximaPct($plantilla),
                 'credito'        => $credito['registrado'] ? $credito['disponible'] : null,
                 'encomienda'     => $e->tieneEncomienda(),
             ]];

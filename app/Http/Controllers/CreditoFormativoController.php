@@ -6,6 +6,7 @@ use App\Models\CreditoFormativo;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use App\Services\CreditoFormativoService;
 use Throwable;
@@ -39,14 +40,23 @@ class CreditoFormativoController extends Controller
 
     ///////////////////Formulario de crédito////////////////////////
 
-    // Formulario para registrar un crédito (?empresa_id=3&anio=2026 lo deja preseleccionado)
+    // Formulario para registrar un crédito (?empresa_id=3&anio=2026 lo deja preseleccionado).
+    // La lista de empresas es la de las que aún no tienen crédito ese año.
     public function crearFormulario(Request $request)
     {
+        $anio = $request->integer('anio') ?: today()->year;
+        if ($anio < 2000 || $anio > 2100) {
+            $anio = today()->year;
+        }
+
         try {
+            $empresas = $this->creditoService->opcionesEmpresas(null, $anio);
+
             return view('credito.formulario', [
-                'empresas'          => $this->creditoService->opcionesEmpresas(),
+                'empresas'          => $empresas,
                 'empresaPorDefecto' => $request->integer('empresa_id') ?: null,
-                'anioPorDefecto'    => $request->integer('anio') ?: today()->year,
+                'anioPorDefecto'    => $anio,
+                'autorrelleno'      => $this->creditoService->autorrelleno(array_keys($empresas), $anio),
             ]);
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido abrir el formulario del crédito.');
@@ -128,11 +138,14 @@ class CreditoFormativoController extends Controller
     ///////////////////Validación////////////////////////
 
     // Valida el formulario web. El campo se llama "anio" en el formulario y "año" en la BD.
+    // El crédito total no se escribe: es el de FUNDAE si se indica o el calculado (CreditoFormativoService).
     private function validarWeb(Request $request, ?int $id = null): array
     {
-        $datos = $request->validate([
-            'empresa_id'        => ['required', 'integer', Rule::exists('empresa', 'id')],
-            'anio'              => [
+        $importe = 'nullable|numeric|min:0|max:99999999.99|decimal:0,2';
+
+        $validador = Validator::make($request->all(), [
+            'empresa_id'             => ['required', 'integer', Rule::exists('empresa', 'id')],
+            'anio'                   => [
                 'required',
                 'integer',
                 'between:2000,2100',
@@ -141,23 +154,61 @@ class CreditoFormativoController extends Controller
                     ->where(fn($q) => $q->where('empresa_id', $request->input('empresa_id')))
                     ->ignore($id)
             ],
-            'importe_total'     => 'required|numeric|min:0|max:99999999.99|decimal:0,2',
-            'importe_consumido' => 'nullable|numeric|min:0|max:99999999.99|decimal:0,2|lte:importe_total',
+            'cuota_fp_anterior'      => $importe,
+            'plantilla_media'        => 'nullable|numeric|min:0|max:999999.99',
+            'nueva_creacion'         => ['nullable', Rule::in(['SI', 'NO'])],
+            'nuevas_incorporaciones' => 'nullable|integer|min:0|max:999999',
+            'credito_fundae'         => $importe,
+            'importe_consumido'      => $importe,
         ], [
-            'anio.unique'            => 'Esta empresa ya tiene un crédito registrado para ese año.',
-            'importe_consumido.lte'  => 'El importe consumido no puede ser mayor que el crédito total.',
+            'anio.unique' => 'Esta empresa ya tiene un crédito registrado para ese año.',
         ], [
-            'empresa_id'        => 'empresa',
-            'anio'              => 'año',
-            'importe_total'     => 'crédito total',
-            'importe_consumido' => 'importe consumido',
+            'empresa_id'             => 'empresa',
+            'anio'                   => 'año',
+            'cuota_fp_anterior'      => 'cuota de formación profesional',
+            'plantilla_media'        => 'plantilla media',
+            'nuevas_incorporaciones' => 'nuevas incorporaciones',
+            'credito_fundae'         => 'crédito según FUNDAE',
+            'importe_consumido'      => 'importe consumido',
         ]);
+
+        // Tiene que salir un crédito, y lo consumido no puede pasar de él
+        $validador->after(function ($v) use ($request) {
+            if ($v->errors()->isNotEmpty()) {
+                return;
+            }
+            $fundae = $request->input('credito_fundae');
+            $calculado = $this->creditoService->calcularImporte($this->datosCalculo($request));
+            $total = ($fundae !== null && $fundae !== '') ? (float) $fundae : $calculado;
+
+            if ($total === null) {
+                $v->errors()->add('credito_fundae', 'Indica el crédito que muestra FUNDAE o los datos para calcularlo (cuota de FP y plantilla, o nueva creación).');
+            } elseif ((float) $request->input('importe_consumido', 0) > $total + 0.005) {
+                $v->errors()->add('importe_consumido', 'El importe consumido no puede ser mayor que el crédito (' . number_format($total, 2, ',', '.') . ' €).');
+            }
+        });
+
+        $datos = $validador->validate();
 
         return [
             'empresa_id'        => $datos['empresa_id'],
             'año'               => $datos['anio'],
-            'importe_total'     => $datos['importe_total'],
             'importe_consumido' => $datos['importe_consumido'] ?? 0,
+            'credito_fundae'    => $datos['credito_fundae'] ?? null,
+        ] + $this->datosCalculo($request);
+    }
+
+    // Campos con los que se calcula el crédito
+    private function datosCalculo(Request $request): array
+    {
+        $vacio = fn ($v) => $v === null || $v === '' ? null : $v;
+
+        return [
+            'empresa_id'             => $request->input('empresa_id'),
+            'cuota_fp_anterior'      => $vacio($request->input('cuota_fp_anterior')),
+            'plantilla_media'        => $vacio($request->input('plantilla_media')),
+            'nueva_creacion'         => $request->input('nueva_creacion') === 'SI' ? 'SI' : 'NO',
+            'nuevas_incorporaciones' => (int) $request->input('nuevas_incorporaciones', 0),
         ];
     }
 
