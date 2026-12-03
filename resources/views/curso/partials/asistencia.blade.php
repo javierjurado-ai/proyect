@@ -19,6 +19,24 @@
     </div>
 @endif
 
+@if ($modalidadCurso === 'TELEFORMACION')
+    {{-- Teleformación: no hay lista ni hojas de firmas; la asistencia sale de la plataforma --}}
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-5">
+        <div class="xl:col-span-3">
+            @include('curso.partials.teleformacion', ['claseTele' => ''])
+        </div>
+        <div class="xl:col-span-2">
+            <x-interfaz.panel.tarjeta titulo="Cómo se controla la asistencia">
+                <ul class="list-disc space-y-1 pl-5 text-sm text-slate-600">
+                    <li>En teleformación no se pasa lista ni hay hojas de firmas.</li>
+                    <li>Cada alumno necesita el {{ $minimo }} % de las actividades <strong>y</strong> {{ $num($as['horasTele'] * $minimo / 100) }} h de conexión ({{ $minimo }} % de {{ $num($as['horasTele']) }} h).</li>
+                    <li>Copia los datos del informe de la plataforma y súbelo en Expediente (tipo «Registro de conexiones»).</li>
+                </ul>
+            </x-interfaz.panel.tarjeta>
+            @include('curso.partials.plataforma')
+        </div>
+    </div>
+@else
 <div class="grid grid-cols-1 gap-6 xl:grid-cols-5">
     {{-- Resumen por alumno --}}
     <div class="xl:col-span-2">
@@ -71,70 +89,11 @@
             @endif
         </x-interfaz.panel.tarjeta>
 
-        @if ($as['horasTele'] > 0 && $as['alumnos']->isNotEmpty())
-            <x-interfaz.panel.tarjeta titulo="Teleformación" class="mt-6">
-                <p class="mb-3 text-xs text-slate-500">
-                    Datos del informe de la plataforma. Para finalizar la parte en línea hacen falta <strong>las dos cosas</strong>:
-                    el {{ $minimo }} % de las actividades y al menos {{ $num($as['horasTele'] * $minimo / 100) }} h de conexión
-                    ({{ $minimo }} % de {{ $num($as['horasTele']) }} h).{{ $as['horasPres'] ? ' La parte presencial tiene que llegar también al ' . $minimo . ' % por su lado.' : '' }}
-                </p>
-                <form method="POST" action="{{ route('curso.asistencia.teleformacion', $curso) }}">
-                    @csrf
-                    <table class="min-w-full text-sm">
-                        <thead>
-                            <tr class="border-b border-stone-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                <th class="py-2 pr-2">Alumno</th>
-                                <th class="px-1 py-2 text-right">Actividades</th>
-                                <th class="px-1 py-2 text-right">Conexión</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-stone-100">
-                            @foreach ($as['alumnos'] as $id => $fila)
-                                @php
-                                    $t = $fila['tele'];
-                                    $rojoAct = $t['actividades'] !== null && $t['actividades'] < $minimo;
-                                    $rojoCon = $t['conexion'] !== null && $t['conexion'] < $t['conexion_minima'];
-                                @endphp
-                                <tr>
-                                    <td class="py-2 pr-2">{{ $fila['alumno']->persona?->nombre }} {{ $fila['alumno']->persona?->primer_apellido }}</td>
-                                    <td class="px-1 py-2 text-right whitespace-nowrap">
-                                        <input type="number" name="actividades[{{ $id }}]" min="0" max="100" step="0.1" value="{{ $t['actividades'] !== null ? $t['actividades'] : '' }}"
-                                               class="w-20 rounded-lg border px-2 py-1 text-right text-sm {{ $rojoAct ? 'border-red-400 text-red-700' : 'border-stone-300' }}" @disabled(! $editable)> %
-                                    </td>
-                                    <td class="px-1 py-2 text-right whitespace-nowrap">
-                                        <input type="number" name="conexion[{{ $id }}]" min="0" step="0.25" value="{{ $t['conexion'] !== null ? $t['conexion'] : '' }}"
-                                               class="w-20 rounded-lg border px-2 py-1 text-right text-sm {{ $rojoCon ? 'border-red-400 text-red-700' : 'border-stone-300' }}" @disabled(! $editable)> h
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                    @if ($editable)
-                        <button class="mt-3 rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">Guardar datos de teleformación</button>
-                    @endif
-                </form>
-                <p class="mt-3 text-xs text-slate-500">Sube el informe de conexiones que da la plataforma en la pestaña Expediente (tipo «Registro de conexiones»).</p>
-            </x-interfaz.panel.tarjeta>
-        @endif
-
         @include('curso.partials.plataforma')
     </div>
 
     {{-- Lista de una sesión --}}
     <div class="xl:col-span-3">
-        @if ($modalidadCurso === 'TELEFORMACION')
-            {{-- En teleformación no hay sesiones presenciales: ni lista ni hojas de firmas --}}
-            <x-interfaz.panel.tarjeta titulo="Asistencia en teleformación">
-                <div class="space-y-2 text-sm text-slate-600">
-                    <p>En teleformación no se pasa lista ni hay hojas de firmas: la asistencia sale de la plataforma.</p>
-                    <ul class="list-disc space-y-1 pl-5">
-                        <li>Apunta el % de actividades y las horas de conexión de cada alumno en la tarjeta «Teleformación».</li>
-                        <li>Sube el informe de conexiones de la plataforma en la pestaña Expediente (tipo «Registro de conexiones»).</li>
-                        <li>Guarda el acceso a la plataforma para los controles de FUNDAE.</li>
-                    </ul>
-                </div>
-            </x-interfaz.panel.tarjeta>
-        @else
         <x-interfaz.panel.tarjeta titulo="Pasar lista">
             @if ($as['sesiones']->isEmpty())
                 <p class="text-sm text-slate-500">El curso no tiene sesiones en el calendario.</p>
@@ -212,6 +171,9 @@
                 @endif
             @endif
         </x-interfaz.panel.tarjeta>
-        @endif
+
+        {{-- Mixta: la parte en línea, debajo de la lista --}}
+        @include('curso.partials.teleformacion', ['claseTele' => 'mt-6'])
     </div>
 </div>
+@endif
