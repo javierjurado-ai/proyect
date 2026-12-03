@@ -321,6 +321,78 @@
                     </form>
                 </details>
             @endif
+            @if ($coordinacion)
+                @php
+                    $estadoActual = $curso->estado()->value;
+
+                    // Transiciones disponibles según el estado actual
+                    $acciones = match (true) {
+                        $estadoActual === 'CANCELADO' => [],
+                        $estadoActual === 'CERRADO' => [
+                            'reabrir' => [
+                                'texto' => 'Reabrir curso',
+                                'url' => route('curso.reabrir', $curso),
+                                'confirmar' => '¿Reabrir el curso?',
+                            ],
+                        ],
+                        default => [
+                            'cerrar' => [
+                                'texto' => 'Cerrar curso',
+                                'url' => route('curso.cerrar', $curso),
+                                'confirmar' => '¿Cerrar el curso?',
+                            ],
+                            'cancelar' => [
+                                'texto' => 'Cancelar curso',
+                                'url' => route('curso.cancelar', $curso),
+                                'confirmar' =>
+                                    '¿Cancelar el curso? Si el inicio ya se comunicó, habrá que comunicar la cancelación a FUNDAE.',
+                            ],
+                        ],
+                    };
+                @endphp
+
+                <x-interfaz.panel.tarjeta titulo="Estado del curso">
+                    <p class="mb-4 text-sm text-slate-600">
+                        Estado actual:
+                        <span class="rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                            {{ $curso->estado()->texto() }}
+                        </span>
+                    </p>
+
+                    @if ($acciones)
+                        <form method="POST" x-data="{ accion: '', acciones: @js($acciones) }" :action="accion ? acciones[accion].url : ''"
+                            @submit="if (!accion || !confirm(acciones[accion].confirmar)) $event.preventDefault()"
+                            class="flex flex-wrap items-end gap-3">
+                            @csrf
+
+                            <label class="text-xs text-slate-600">Cambiar estado
+                                <select x-model="accion"
+                                    class="mt-1 block w-56 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm">
+                                    <option value="">Selecciona una acción…</option>
+                                    @foreach ($acciones as $clave => $a)
+                                        <option value="{{ $clave }}">{{ $a['texto'] }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            {{-- El motivo solo se pide (y se envía) al cancelar --}}
+                            <label x-show="accion === 'cancelar'" x-cloak class="flex-1 text-xs text-slate-600">Motivo
+                                <input name="motivo_cancelacion" maxlength="200" :required="accion === 'cancelar'"
+                                    :disabled="accion !== 'cancelar'"
+                                    class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm">
+                            </label>
+
+                            <button type="submit" :disabled="!accion"
+                                class="rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400">
+                                Aplicar
+                            </button>
+                        </form>
+                    @else
+                        <p class="text-sm text-slate-500">El curso está cancelado y no admite más cambios de estado.
+                        </p>
+                    @endif
+                </x-interfaz.panel.tarjeta>
+            @endif
         </x-slot:informacion>
 
         {{-- Alumnos y docentes: datos personales, solo para administrador y coordinador --}}

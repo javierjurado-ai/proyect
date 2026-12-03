@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Curso;
+use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\Genero;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\TipoRol;
@@ -93,6 +94,48 @@ class PersonaController extends Controller
 
         return view('persona.visualizar', $this->personaService->datosVisualizar($persona, $conectadoId));
     }
+    public function cambiarEstado(Request $request, Curso $curso)
+{
+    $datos = $request->validate([
+        'accion'             => ['required', Rule::in(['cerrar', 'reabrir', 'cancelar'])],
+        'motivo_cancelacion' => ['required_if:accion,cancelar', 'nullable', 'string', 'max:200'],
+    ]);
+
+    $accion = $datos['accion'];
+    $estado = $curso->estado();
+
+    // Transiciones no permitidas
+    $error = match (true) {
+        $estado === EstadoCurso::Cancelado
+            => 'El curso está cancelado y no admite cambios de estado.',
+        $accion === 'reabrir' && $estado !== EstadoCurso::Cerrado
+            => 'Solo se puede reabrir un curso cerrado.',
+        $accion === 'cerrar' && $estado === EstadoCurso::Cerrado
+            => 'El curso ya está cerrado.',
+        $accion === 'cancelar' && $estado === EstadoCurso::Cerrado
+            => 'Un curso cerrado no se puede cancelar: reábrelo antes.',
+        default => null,
+    };
+
+    if ($error) {
+        return back()->with('error', $error);
+    }
+
+    match ($accion) {
+        'cerrar'   => $curso->update(['cerrado_at' => now()]),
+        'reabrir'  => $curso->update(['cerrado_at' => null]),
+        'cancelar' => $curso->update([
+            'cancelado_at'       => now(),
+            'motivo_cancelacion' => $datos['motivo_cancelacion'],
+        ]),
+    };
+
+    return back()->with('ok', match ($accion) {
+        'cerrar'   => 'Curso cerrado.',
+        'reabrir'  => 'Curso reabierto.',
+        'cancelar' => 'Curso cancelado.',
+    });
+}
     // Muestra el formulario con los datos de la persona para editarla
     public function editarFormulario(Request $request, $id)
     {
