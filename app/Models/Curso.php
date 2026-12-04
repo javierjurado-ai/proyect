@@ -202,8 +202,9 @@ class Curso extends Model
         'facturasProveedora'   => 'facturas de proveedor',
         'costes'               => 'costes',
         'empresas'             => 'empresas del grupo',
+        'aulaVirtual'          => 'acceso a la plataforma',
+        'documentos'           => 'documentos del curso',
     ];
-
 
     // Textos de las relaciones que tienen datos. Usa los withCount si vienen cargados
     public function relacionesActivas(): array
