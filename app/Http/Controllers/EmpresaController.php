@@ -175,6 +175,13 @@ class EmpresaController extends Controller
             'estado_comercial'   => ['nullable', Rule::enum(EstadoComercial::class)],
             'comercial_id'       => ['nullable', 'integer', Rule::in($this->empresaService->comerciales()->keys()->all())],
             'activo'             => 'sometimes|boolean',
+            'fecha_creacion'     => 'nullable|date|before_or_equal:today',
+            'grupo_mercantil_id' => ['nullable', function ($attr, $valor, $fallo) {
+                if ($valor !== 'nuevo' && ! \App\Models\GrupoMercantil::whereKey($valor)->exists()) {
+                    $fallo('Ese grupo de empresas no existe.');
+                }
+            }],
+            'grupo_nuevo'        => 'nullable|required_if:grupo_mercantil_id,nuevo|string|max:100',
             'roles'              => [$conTipo ? 'required' : 'sometimes', 'array', 'min:1'],
             // Solo los tipos que puede asignar quien está conectado
             'roles.*'            => ['distinct', Rule::in(Empresa::tiposVisiblesPara($this->rolActual()))],
@@ -188,6 +195,8 @@ class EmpresaController extends Controller
             'roles.min'      => 'Elige al menos un tipo de empresa.',
             'roles.*.in'     => 'No puedes asignar ese tipo de empresa.',
             'cif.unique'     => 'Ya hay una empresa con ese CIF.',
+            'fecha_creacion.before_or_equal' => 'La fecha de creación no puede ser futura.',
+            'grupo_nuevo.required_if'        => 'Escribe el nombre del nuevo grupo de empresas.',
         ];
     }
 

@@ -45,6 +45,8 @@ class CreditoFormativoService
                 $est = $c->empresa ? $this->comercialService->credito($c->empresa, $anio) : null;
                 $fila->comprometido = $est['comprometido'] ?? 0;
                 $fila->estimado = max(0, $est['disponible'] ?? $fila->disponible);
+                // Si comparte crédito con un grupo de empresas, su libre sale del grupo (con su propio tope)
+                $fila->grupo = $est['grupo'] ?? null;
 
                 return $fila;
             })
@@ -73,7 +75,9 @@ class CreditoFormativoService
             'total'      => $filas->sum('total'),
             'consumido'  => $filas->sum('consumido'),
             'disponible' => $filas->sum('disponible'),
-            'estimado'   => $filas->sum('estimado'),
+            // Las empresas de un grupo comparten el libre: se cuenta una vez por grupo
+            'estimado'   => $filas->whereNull('grupo')->sum('estimado')
+                + $filas->whereNotNull('grupo')->unique(fn ($x) => $x->grupo['id'])->sum(fn ($x) => max(0, $x->grupo['disponible'])),
         ];
         $resumen['porcentaje'] = $resumen['total'] > 0 ? round(100 * $resumen['consumido'] / $resumen['total']) : 0;
 
@@ -135,15 +139,12 @@ class CreditoFormativoService
             return [];
         }
 
-        // La fecha de creación es una columna nueva de empresa: solo se usa si ya existe
-        $conFecha = \Illuminate\Support\Facades\Schema::hasColumn('empresa', 'fecha_creacion');
-        $empresas = Empresa::whereIn('id', $empresaIds)
-            ->get(array_merge(['id', 'total_trabajadores'], $conFecha ? ['fecha_creacion'] : []));
+        $empresas = Empresa::whereIn('id', $empresaIds)->get(['id', 'total_trabajadores', 'fecha_creacion']);
         $imputado = $this->imputadoEnCursos($anio);
 
         return $empresas->mapWithKeys(fn (Empresa $e) => [$e->id => [
             'trabajadores'   => $e->total_trabajadores,
-            'nueva_creacion' => $conFecha && $e->fecha_creacion && Carbon::parse($e->fecha_creacion)->year === $anio,
+            'nueva_creacion' => $e->esDeNuevaCreacion($anio),
             'en_cursos'      => round((float) ($imputado[$e->id]->importe_cursos ?? 0), 2),
         ]])->all();
     }
