@@ -125,6 +125,8 @@
                                 <th class="px-3 py-2 text-right">Importe</th>
                                 <th class="px-3 py-2">Validez</th>
                                 <th class="px-3 py-2">Estado</th>
+                                <th class="px-3 py-2">Curso</th>
+                                <th class="px-3 py-2">Estado curso</th>
                                 <th class="px-3 py-2 text-right">Acciones</th>
                             </tr>
                         </thead>
@@ -134,6 +136,8 @@
                                     $estado = $p->estado_presupuesto;
                                     $caducado = $p->estaCaducado();
                                     $curso = $p->cursos->first();
+                                    $estadoCurso = $curso?->estado_curso;
+                                    $enviado = $estado?->value === 'ENVIADO';
                                 @endphp
                                 <tr class="align-middle hover:bg-stone-50">
                                     <td class="px-3 py-3 whitespace-nowrap">
@@ -175,32 +179,67 @@
                                                 {{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }}</span>
                                         @endif
                                     </td>
+                                    <td class="px-3 py-3 whitespace-nowrap">
+                                        @if ($curso)
+                                            <span
+                                                class="font-semibold text-slate-900">{{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }}</span>
+                                            @if ($p->cursos->count() > 1)
+                                                <span
+                                                    class="text-xs text-slate-500">+{{ $p->cursos->count() - 1 }}</span>
+                                            @endif
+                                        @else
+                                            <span class="text-xs text-slate-400">Sin curso</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-3">
+                                        @if ($estadoCurso)
+                                            @php
+                                                $colorCurso = match ($estadoCurso) {
+                                                    \App\Models\Enums\EstadoCurso::NoIniciado
+                                                        => 'bg-stone-100 text-slate-700',
+                                                    \App\Models\Enums\EstadoCurso::EnProceso
+                                                        => 'bg-blue-100 text-blue-800',
+                                                    \App\Models\Enums\EstadoCurso::Finalizado
+                                                        => 'bg-emerald-100 text-emerald-800',
+                                                    \App\Models\Enums\EstadoCurso::Cancelado
+                                                        => 'bg-red-100 text-red-800',
+                                                };
+                                            @endphp
+                                            <span
+                                                class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold {{ $colorCurso }}">
+                                                {{ \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::lower(str_replace('_', ' ', $estadoCurso->value))) }}
+                                            </span>
+                                        @else
+                                            <span class="text-slate-400">—</span>
+                                        @endif
+                                    </td>
                                     <td class="px-3 py-3">
                                         <div class="flex justify-end gap-2">
                                             <a href="{{ route('presupuesto.ver', $p->id) }}"
                                                 class="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-stone-50">Ver</a>
 
-                                            @if ($esCoordinador && $puedeGestionar && $estado?->puedeRevisarse())
-                                                <form method="POST" action="{{ route('presupuesto.enviar', $p) }}">
-                                                    @csrf @method('PATCH')
-                                                    <button
-                                                        class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">Revisado</button>
-                                                </form>
-                                            @endif
+                                            @unless ($enviado)
+                                                @if ($esCoordinador && $puedeGestionar && $estado?->puedeRevisarse())
+                                                    <form method="POST" action="{{ route('presupuesto.enviar', $p) }}">
+                                                        @csrf @method('PATCH')
+                                                        <button
+                                                            class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">Revisado</button>
+                                                    </form>
+                                                @endif
 
-                                            {{-- Aceptar: en el listado solo lo ve el coordinador --}}
-                                            @if ($esCoordinador && $estado?->puedeAceptarse())
-                                                <form method="POST" action="{{ route('presupuesto.aceptar', $p) }}">
-                                                    @csrf @method('PATCH')
-                                                    <button
-                                                        class="rounded-lg bg-marca-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-marca-900">Aceptar</button>
-                                                </form>
-                                            @endif
+                                                @if ($esCoordinador && $estado?->puedeAceptarse())
+                                                    <form method="POST" action="{{ route('presupuesto.aceptar', $p) }}">
+                                                        @csrf @method('PATCH')
+                                                        <button
+                                                            class="rounded-lg bg-marca-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-marca-900">Aceptar</button>
+                                                    </form>
+                                                @endif
 
-                                            @if ($estado === \App\Models\Enums\EstadoPresupuesto::Pendiente)
-                                                <a href="{{ route('presupuesto.edit', $p->id) }}"
-                                                    class="rounded-lg border border-marca-800 bg-white px-3 py-1.5 text-xs font-semibold text-marca-800 hover:bg-stone-50">Modificar</a>
-                                            @endif
+                                                @if ($estado === \App\Models\Enums\EstadoPresupuesto::Pendiente)
+                                                    <a href="{{ route('presupuesto.edit', $p->id) }}"
+                                                        class="rounded-lg border border-marca-800 bg-white px-3 py-1.5 text-xs font-semibold text-marca-800 hover:bg-stone-50">Modificar</a>
+                                                @endif
+                                            @endunless
                                         </div>
                                     </td>
                                 </tr>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\DatosUsuario;
+use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelFormacion;
 use App\Models\Enums\TipoRol;
@@ -17,6 +18,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Presupuestos de formación bonificada para un cliente.
@@ -127,23 +129,62 @@ class PresupuestoController extends Controller
         try {
             $calculo = $this->presupuestoService->calcular($presupuesto);
             $puedeGestionar = $this->puedeGestionar($rol);
+            //$pagado = $presupuesto->estado_presupuesto === EstadoPresupuesto::Pagado;
+            $puedeFirmar = $presupuesto->puedeFirmarse();
 
-            return view('presupuesto.ver', compact('rol', 'nombre', 'presupuesto', 'calculo', 'puedeGestionar'));
+            return view('presupuesto.ver', compact('rol', 'nombre', 'presupuesto', 'calculo', 'puedeGestionar', 'puedeFirmar'));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el presupuesto.');
         }
+    }
+    public function subirFirmado(Request $request, $id)
+    {
+        $presupuesto = $this->presupuestoService->buscarCompleto($id);
+        [$rol] = $this->rolYNombre();
+        $this->comprobarVisible($presupuesto, $rol);
+        abort_unless($presupuesto->puedeFirmarse(), 403);
+
+        $request->validate([
+            'documento' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+        ]);
+
+        try {
+            $this->presupuestoService->guardarFirmado($presupuesto, $request->file('documento'));
+        } catch (Throwable $e) {
+            return back()->with('error', 'No se ha podido guardar el presupuesto firmado.');
+        }
+
+        return redirect()->route('presupuesto.index')->with('ok', 'Presupuesto firmado guardado y aceptado.');
     }
 
     public function imprimir($id)
     {
         $presupuesto = $this->presupuestoService->buscarCompleto($id);
-        $this->comprobarVisible($presupuesto, $this->rolActual());
+        [$rol] = $this->rolYNombre();
+        $this->comprobarVisible($presupuesto, $rol);
 
-        try {
-            return view('presupuesto.imprimir', $this->presupuestoService->datosImpresion($presupuesto));
-        } catch (Throwable $e) {
-            $this->errorVista($e, 'No se ha podido preparar la impresión.');
-        }
+        $calculo = $this->presupuestoService->calcular($presupuesto);
+
+        return view('presupuesto.imprimir', compact('presupuesto', 'calculo'));
+    }
+
+    public function descargarFirmado($id)
+    {
+        $presupuesto = $this->presupuestoService->buscarCompleto($id);
+        [$rol] = $this->rolYNombre();
+        $this->comprobarVisible($presupuesto, $rol);
+
+        abort_unless(
+            $presupuesto->presupuesto_firmado && Storage::disk('local')->exists($presupuesto->presupuesto_firmado),
+            404
+        );
+
+        $extension = pathinfo($presupuesto->presupuesto_firmado, PATHINFO_EXTENSION);
+
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $disco */
+        $disco = Storage::disk('local');
+
+        return $disco->download($presupuesto->presupuesto_firmado, $presupuesto->numero . '.' . $extension);
     }
 
     // Elimina el presupuesto desde la tabla web
@@ -187,7 +228,7 @@ class PresupuestoController extends Controller
         $this->soloCoordinador();
 
         return $this->cambiarEstado(
-            fn() => $this->presupuestoService->aceptar($presupuesto),
+            fn() => $this->presupuestoService->enviarCliente($presupuesto),
             'Presupuesto aceptado. El coordinador asignado ya puede crear el curso desde él.',
             'No se ha podido aceptar el presupuesto.'
         );

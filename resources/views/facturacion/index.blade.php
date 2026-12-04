@@ -97,10 +97,10 @@
 
     <div id="listado-facturas">
     <nav aria-label="Pestañas" class="mb-4 flex flex-wrap gap-1">
-        @foreach ($pestanas as $clave => [$texto, $cuenta])
+        @foreach ($pestanas as $clave => [$nombrePestana, $cuenta])
             <a href="{{ route('facturacion.index', array_merge(array_filter(request()->except(['pestana', 'page']), fn ($v) => $v !== null && $v !== ''), ['pestana' => $clave])) }}" @if ($pestana === $clave) aria-current="page" @endif
                 class="rounded-lg px-3 py-2 text-sm font-semibold {{ $pestana === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-200' }}">
-                {{ $texto }} @if ($cuenta !== null)<span class="opacity-70">{{ $cuenta }}</span>@endif
+                {{ $nombrePestana }} @if ($cuenta !== null)<span class="opacity-70">{{ $cuenta }}</span>@endif
             </a>
         @endforeach
     </nav>
@@ -112,19 +112,31 @@
     @if ($pestana === 'pendientes')
         <div class="flex flex-col gap-6">
             <x-interfaz.panel.tarjeta titulo="Cursos sin facturar">
-                <p class="mb-3 text-sm text-slate-600">Costes del curso por empresa (directos, indirectos y organización). Los salariales no se facturan.</p>
-                <x-tabla.tabla :columnas="['Curso', 'Empresa', 'Terminó', ['Importe', 'right'], ['', 'right']]" vacio="Todos los cursos están facturados.">
+                <p class="mb-3 text-sm text-slate-600">Cursos finalizados con presupuesto. Solo se pueden facturar los aceptados.</p>
+                <x-tabla.tabla :columnas="['Curso', 'Empresa', 'Terminó', 'Presupuesto', ['Importe', 'right'], ['', 'right']]" vacio="No hay cursos finalizados con presupuesto pendientes de facturar.">
                     @foreach ($cursos as $f)
                         <tr>
                             <td class="px-4 py-3"><a href="{{ route('curso.visualizar', $f['curso_id']) }}" class="font-semibold text-marca-950 hover:underline">{{ $cursoTxt($f) }}</a></td>
                             <td class="px-4 py-3">{{ $f['empresa'] }}</td>
                             <td class="px-4 py-3 whitespace-nowrap">{{ $f['fecha_fin'] ? \Illuminate\Support\Carbon::parse($f['fecha_fin'])->format('d/m/Y') : '—' }}</td>
+                            <td class="px-4 py-3">
+                                <x-interfaz.panel.etiqueta :color="$f['presupuesto_estado'] === 'ACEPTADO' ? 'verde' : 'gris'">{{ ucfirst(mb_strtolower($f['presupuesto_estado'])) }}</x-interfaz.panel.etiqueta>
+                                <p class="mt-1 text-xs text-slate-500">{{ $f['presupuesto_numero'] }}</p>
+                                @if ($f['presupuesto_estado'] === 'ACEPTADO')
+                                    <p class="mt-1 text-xs text-slate-600">
+                                        Curso:
+                                        <a href="{{ route('curso.visualizar', $f['curso_id']) }}" class="font-semibold text-marca-900 hover:underline">{{ $cursoTxt($f) }}</a>
+                                    </p>
+                                @endif
+                            </td>
                             <td class="px-4 py-3 text-right font-semibold">{{ $euros($f['importe_facturable']) }}</td>
                             <td class="px-4 py-3 text-right">
                                 @if ($b = $borradoresCurso[$f['curso_id'] . '-' . $f['empresa_id']] ?? null)
                                     <a href="{{ route('facturacion.ver', $b) }}" class="text-xs font-semibold text-marca-900 hover:underline">Ver borrador #{{ $b }}</a>
+                                @elseif ($f['presupuesto_estado'] === 'ACEPTADO')
+                                    @include('facturacion._crear', ['accion' => route('facturacion.crearCurso', [$f['curso_id'], $f['empresa_id']]), 'texto' => 'Facturar'])
                                 @else
-                                    @include('facturacion._crear', ['accion' => route('facturacion.crearCurso', [$f['curso_id'], $f['empresa_id']])])
+                                    <span class="text-xs text-slate-500">Pendiente de aceptar</span>
                                 @endif
                             </td>
                         </tr>
