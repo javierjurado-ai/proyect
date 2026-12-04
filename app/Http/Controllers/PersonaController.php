@@ -10,6 +10,7 @@ use App\Models\Persona;
 use App\Models\Rol;
 use App\Models\Usuario;
 use App\Services\PersonaService;
+use Dotenv\Exception\ValidationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -93,7 +94,7 @@ class PersonaController extends Controller
 
         return view('persona.visualizar', $this->personaService->datosVisualizar($persona, $conectadoId));
     }
-    
+
     // Muestra el formulario con los datos de la persona para editarla
     public function editarFormulario(Request $request, $id)
     {
@@ -124,7 +125,7 @@ class PersonaController extends Controller
         // Reglas del bloque de usuario: solo se aplican si es_usuario = 1
         $reglasUsuario = $gestionaAcceso ? $this->reglasAcceso($usuarioActual) : [];
 
-        $datos = $request->validate(array_merge($this->reglas(), $reglasUsuario), $this->mensajesConUsuario());
+        $datos = $request->validate(array_merge($this->reglas($persona->id), $reglasUsuario), $this->mensajesConUsuario());
 
         try {
             $acceso = $gestionaAcceso && $request->boolean('es_usuario') ? $datos : null;
@@ -239,10 +240,12 @@ class PersonaController extends Controller
 
         $this->normalizarDocumento($request);
 
-        $datos = $request->validate($this->reglas(), $this->mensajes());
+        $datos = $request->validate($this->reglas($persona->getKey()), $this->mensajes());
 
         try {
             return response()->json($this->personaService->actualizar($persona, $datos), 200);
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (Throwable $e) {
             return $this->errorJson($e, 'No se ha podido actualizar la persona.');
         }
@@ -252,7 +255,7 @@ class PersonaController extends Controller
      *  VALIDACIÓN
      * ========================================================= */
 
-    private function reglas(): array
+    private function reglas(?int $ignorarId = null): array
     {
         return [
             'nombre'                  => 'required|string|max:45',
@@ -265,8 +268,21 @@ class PersonaController extends Controller
             'direccion'               => 'required|string|max:150',
             'email'                   => 'required|email|max:100',
             // Solo uno de los dos: DNI o NIE
-            'DNI'                     => ['nullable', 'required_without:NIE', 'prohibits:NIE', 'max:15', 'regex:/^\d{8}[A-Z]$/'],
-            'NIE'                     => ['nullable', 'required_without:DNI', 'max:15', 'regex:/^[XYZ]\d{7}[A-Z]$/'],
+            'DNI' => [
+                'nullable',
+                'required_without:NIE',
+                'prohibits:NIE',
+                'max:15',
+                'regex:/^\d{8}[A-Z]$/',
+                Rule::unique('persona', 'DNI')->ignore($ignorarId),
+            ],
+            'NIE' => [
+                'nullable',
+                'required_without:DNI',
+                'max:15',
+                'regex:/^[XYZ]\d{7}[A-Z]$/',
+                Rule::unique('persona', 'NIE')->ignore($ignorarId),
+            ],
             'numero_seguridad_social' => 'required|string|max:20',
             'LOPD'                    => ['required', Rule::enum(LOPD::class)],
         ];
@@ -293,6 +309,8 @@ class PersonaController extends Controller
             'empresa_id.exists'                => 'La empresa elegida no existe.',
             'fecha_nacimiento.before_or_equal' => 'La fecha de nacimiento no puede ser futura.',
             'DNI.required_without'             => 'Debes indicar el DNI o el NIE.',
+            'DNI.unique' => 'Ya existe una persona con ese DNI.',
+            'NIE.unique' => 'Ya existe una persona con ese NIE.',
             'NIE.required_without'             => 'Debes indicar el DNI o el NIE.',
             'DNI.prohibits'                    => 'Indica solo el DNI o el NIE, no los dos.',
             'DNI.regex'                        => 'El DNI debe tener 8 números y una letra.',

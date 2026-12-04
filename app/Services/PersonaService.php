@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PersonaService
 {
@@ -185,6 +186,12 @@ class PersonaService
     public function crearConAcceso(array $datosPersona, ?array $acceso): Persona
     {
         return DB::transaction(function () use ($datosPersona, $acceso) {
+            $this->comprobarDocumentoUnico($datosPersona);
+
+            if ($acceso && Usuario::where('usuario', $acceso['usuario'])->exists()) {
+                throw ValidationException::withMessages(['usuario' => 'Ese nombre de usuario ya está en uso.']);
+            }
+
             $persona = $this->crear($datosPersona);
 
             if ($acceso) {
@@ -198,6 +205,7 @@ class PersonaService
     // Actualiza solo los datos de la persona
     public function actualizar(Persona $persona, array $datos): Persona
     {
+        $this->comprobarDocumentoUnico($datos, $persona);
         $persona->update($datos);
 
         return $persona;
@@ -273,5 +281,21 @@ class PersonaService
         $ids = Rol::whereIn('rol', Rol::ROLES_DE_ACCESO)->pluck('id');
 
         RolPersona::where('persona_id', $persona->id)->whereIn('rol_id', $ids)->delete();
+    }
+    private function comprobarDocumentoUnico(array $datos, ?Persona $persona = null): void
+    {
+        foreach (['DNI', 'NIE'] as $campo) {
+            if (empty($datos[$campo])) {
+                continue;
+            }
+
+            $existe = Persona::where($campo, $datos[$campo])
+                ->when($persona, fn($q) => $q->whereKeyNot($persona->getKey()))
+                ->exists();
+
+            if ($existe) {
+                throw ValidationException::withMessages([$campo => "Ya existe una persona con ese {$campo}."]);
+            }
+        }
     }
 }

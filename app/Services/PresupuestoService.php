@@ -74,7 +74,6 @@ class PresupuestoService
             'ENVIADO' => ['Enviados Cliente', $contar($base()->where('estado_presupuesto', 'ENVIADO'))],
             'ACEPTADO'  => ['Aceptados', $contar($base()->where('estado_presupuesto', 'ACEPTADO'))],
             'RECHAZADO' => ['Rechazados', $contar($base()->where('estado_presupuesto', 'RECHAZADO'))],
-            'caducados' => ['Caducados', $contar($base()->whereIn('estado_presupuesto', $pendientes)->whereDate('validez_hasta', '<', today()))],
             'todos'     => ['Todos', $contar($base())],
         ];
         // La cabecera (abiertos e importe) es la situación general: no depende de los filtros de búsqueda
