@@ -114,6 +114,31 @@
                         <dd>{{ $empresa->total_trabajadores ?? '—' }}</dd>
                     </div>
                     <div>
+                        <dt class="text-slate-500">Fecha de creación</dt>
+                        <dd>
+                            {{ $empresa->fecha_creacion?->format('d/m/Y') ?? '—' }}
+                            @if ($empresa->esDeNuevaCreacion(today()->year))
+                                <span class="ml-1 rounded-full bg-marca-50 px-2 py-0.5 text-xs font-semibold text-marca-800">Nueva creación</span>
+                            @endif
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-slate-500">Grupo de empresas</dt>
+                        <dd>
+                            @if ($empresa->grupoMercantil)
+                                <span class="font-semibold">{{ $empresa->grupoMercantil->nombre }}</span>
+                                @php $otras = $empresa->grupoMercantil->empresas->where('id', '!=', $empresa->id); @endphp
+                                @if ($otras->isNotEmpty())
+                                    <span class="block text-xs text-slate-500">Comparte crédito con:
+                                        @foreach ($otras as $o)<a href="{{ route('empresa.visualizar', $o->id) }}" class="text-marca-800 hover:underline">{{ $o->nombre }}</a>{{ $loop->last ? '' : ', ' }}@endforeach
+                                    </span>
+                                @endif
+                            @else
+                                —
+                            @endif
+                        </dd>
+                    </div>
+                    <div>
                         <dt class="text-slate-500">Centros propios</dt>
                         <dd>{{ $centros->count() }}</dd>
                     </div>

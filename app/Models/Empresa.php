@@ -34,6 +34,8 @@ class Empresa extends Model
         'encomienda_fecha',
         'encomienda_documento',
         'encomienda_baja',
+        'fecha_creacion',
+        'grupo_mercantil_id',
     ];
 
     protected $casts = [
@@ -43,6 +45,8 @@ class Empresa extends Model
         'estado_comercial' => \App\Models\Enums\EstadoComercial::class,
         'encomienda_fecha' => 'date',
         'encomienda_baja'  => 'date',
+        'fecha_creacion'   => 'date',
+        'grupo_mercantil_id' => 'integer',
     ];
 
     // Atajo: Empresa::clientes()
@@ -50,6 +54,18 @@ class Empresa extends Model
     {
         return $query->conRol(RolEmpresa::Cliente);
     }
+    // Grupo de empresas con el que comparte el crédito de formación (si lo hay)
+    public function grupoMercantil(): BelongsTo
+    {
+        return $this->belongsTo(GrupoMercantil::class, 'grupo_mercantil_id', 'id');
+    }
+
+    // Se creó ese año: su crédito es de nueva creación (65 € por trabajador nuevo)
+    public function esDeNuevaCreacion(int $anio): bool
+    {
+        return $this->fecha_creacion !== null && $this->fecha_creacion->year === $anio;
+    }
+
     // Una empresa tiene muchos centros
     public function centros(): HasMany
     {

@@ -76,6 +76,29 @@
                 </div>
             </fieldset>
 
+            <fieldset class="mb-8">
+                <legend class="mb-1 text-sm font-semibold uppercase tracking-wide text-marca-800">Crédito de formación (FUNDAE)</legend>
+                <p class="mb-3 text-xs text-slate-500">
+                    La fecha de creación marca las empresas de nueva creación (su crédito es de 65 € por trabajador nuevo).
+                    Las empresas de un mismo grupo pueden gastar el crédito del conjunto, cada una hasta lo que cotiza por formación profesional.
+                </p>
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+                    <x-formulario.entrada name="fecha_creacion" label="Fecha de creación" type="date" max="{{ today()->toDateString() }}"
+                        :value="$empresa?->fecha_creacion?->toDateString() ?? ''" />
+                    <x-formulario.seleccion name="grupo_mercantil_id" label="Grupo de empresas" placeholder="-- No pertenece a un grupo --"
+                        :options="($gruposMercantiles ?? collect())->all() + ['nuevo' => '+ Nuevo grupo…']"
+                        :value="$empresa->grupo_mercantil_id ?? ''" />
+                    <x-formulario.entrada name="grupo_nuevo" id="grupo_nuevo" label="Nombre del nuevo grupo" maxlength="100"
+                        placeholder="Por ejemplo, Grupo Hoteles del Sur" contenedor="campo-grupo-nuevo" :value="''" />
+                </div>
+                @if ($editando && $empresa->grupoMercantil)
+                    <p class="mt-2 text-xs text-slate-500">
+                        Comparte crédito con:
+                        {{ $empresa->grupoMercantil->empresas->where('id', '!=', $empresa->id)->pluck('nombre')->implode(', ') ?: 'ninguna otra empresa todavía' }}.
+                    </p>
+                @endif
+            </fieldset>
+
             @php
                 $tipos = $tipos ?? [];
 
@@ -142,6 +165,16 @@
     </section>
 
     <script>
+        // Grupo de empresas: el nombre solo hace falta al crear uno nuevo
+        (() => {
+            const sel = document.getElementById('grupo_mercantil_id');
+            const caja = document.querySelector('.campo-grupo-nuevo');
+            if (!sel || !caja) return;
+            const ver = () => { caja.style.display = sel.value === 'nuevo' ? '' : 'none'; if (sel.value === 'nuevo') document.getElementById('grupo_nuevo')?.focus(); };
+            sel.addEventListener('change', ver);
+            caja.style.display = sel.value === 'nuevo' ? '' : 'none';
+        })();
+
         const cif = document.getElementById('cif');
         document.getElementById('empresa-form').addEventListener('submit', () => {
             cif.value = cif.value.replace(/\s+/g, '').toUpperCase();

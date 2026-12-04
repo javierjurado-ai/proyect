@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CursoAlumno;
 use App\Models\Empresa;
+use App\Models\GrupoMercantil;
 use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoAccionComercial;
 use App\Models\Enums\TipoRol;
@@ -105,6 +106,7 @@ class EmpresaService
     {
         $empresa->load([
             'roles',
+            'grupoMercantil.empresas',
             'centros',
             'creditosFormativos' => fn($q) => $q->orderByDesc('año'),
             'cursosGrupo'        => fn($q) => $q->with('formacion')->orderByDesc('fecha_inicio'),
@@ -191,6 +193,7 @@ class EmpresaService
             'comerciales'        => $this->comerciales(),
             // Solo los tipos de empresa que puede asignar quien está conectado
             'tipos'              => $this->tiposConTexto($rol),
+            'gruposMercantiles'  => GrupoMercantil::orderBy('nombre')->pluck('nombre', 'id'),
         ];
     }
 
@@ -209,6 +212,7 @@ class EmpresaService
     public function crear(array $datos): Empresa
     {
         return DB::transaction(function () use ($datos) {
+            $datos = $this->conGrupo($datos);
             $empresa = Empresa::create(collect($datos)->except('roles')->all());
             $this->sincronizarRoles($empresa, $datos['roles']);
 
@@ -220,9 +224,36 @@ class EmpresaService
     {
         DB::transaction(function () use ($empresa, $datos, $rol) {
             $roles = $this->rolesFinales($empresa, $datos['roles'], $rol);
+            $grupoAnterior = $empresa->grupo_mercantil_id;
+            $datos = $this->conGrupo($datos);
             $empresa->update(collect($datos)->except('roles')->all());
             $this->sincronizarRoles($empresa, $roles);
+            $this->borrarGrupoVacio($grupoAnterior);
         });
+    }
+
+    // Grupo de empresas elegido: 'nuevo' + grupo_nuevo crea el grupo (o usa uno con ese nombre si ya existe)
+    private function conGrupo(array $datos): array
+    {
+        if (! array_key_exists('grupo_mercantil_id', $datos)) {
+            return $datos; // alta rápida o API: no se toca
+        }
+        if ($datos['grupo_mercantil_id'] === 'nuevo') {
+            $nombre = trim((string) ($datos['grupo_nuevo'] ?? ''));
+            $datos['grupo_mercantil_id'] = GrupoMercantil::firstOrCreate(['nombre' => $nombre])->id;
+        }
+        $datos['grupo_mercantil_id'] = $datos['grupo_mercantil_id'] ? (int) $datos['grupo_mercantil_id'] : null;
+        unset($datos['grupo_nuevo']);
+
+        return $datos;
+    }
+
+    // Un grupo sin empresas no sirve para nada
+    private function borrarGrupoVacio(?int $grupoId): void
+    {
+        if ($grupoId && ! Empresa::where('grupo_mercantil_id', $grupoId)->exists()) {
+            GrupoMercantil::whereKey($grupoId)->delete();
+        }
     }
 
     // Lanza DomainException si es además de un tipo que quien borra no ve
@@ -241,7 +272,9 @@ class EmpresaService
         DB::transaction(function () use ($empresa) {
             // Los roles no son datos: se quitan para que no impidan borrar la empresa
             $empresa->roles()->detach();
+            $grupo = $empresa->grupo_mercantil_id;
             $empresa->delete();
+            $this->borrarGrupoVacio($grupo);
         });
     }
 

@@ -199,6 +199,11 @@
                             <span class="text-slate-500">Empresa #{{ $f->credito->empresa_id }}</span>
                         @endif
 
+                        @if ($f->grupo)
+                            <p class="mt-1 text-xs text-marca-800" title="Comparte el crédito con: {{ collect($f->grupo['empresas'])->pluck('nombre')->implode(', ') }}">
+                                Comparte crédito: {{ $f->grupo['nombre'] }} · libre del grupo {{ $euros(max(0, $f->grupo['disponible'])) }}{{ $f->grupo['limitado_por'] === 'cotizacion' ? ' · tope por su cotización' : '' }}
+                            </p>
+                        @endif
                         @if ($f->aviso)
                             <p class="mt-1 text-xs font-medium text-amber-700">⚠ {{ $f->aviso }}</p>
                         @endif
