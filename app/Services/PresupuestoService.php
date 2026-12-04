@@ -17,6 +17,8 @@ use App\Models\PresupuestoPersona;
 use App\Models\Rol;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
 
 // Los métodos de estado lanzan DomainException cuando la acción no está permitida
 class PresupuestoService
@@ -57,7 +59,7 @@ class PresupuestoService
             ->when($fl['modalidad'] !== '', fn($q) => $q->where('modalidad', $fl['modalidad']));
 
         $presupuestos = $base()
-            ->with(['formacion:id,nombre', 'empresa:id,nombre', 'personas:id,nombre,primer_apellido', 'cursos:id,presupuesto_id,codigo_accion,codigo_grupo'])
+            ->with(['formacion:id,nombre', 'empresa:id,nombre', 'personas:id,nombre,primer_apellido', 'cursos:id,presupuesto_id,codigo_accion,codigo_grupo,estado_curso'])
             ->when($filtro === 'pendientes', fn($q) => $q->whereIn('estado_presupuesto', $pendientes))
             ->when($filtro === 'caducados', fn($q) => $q->whereIn('estado_presupuesto', $pendientes)->whereDate('validez_hasta', '<', today()))
             ->when(EstadoPresupuesto::tryFrom($filtro), fn($q, $e) => $q->where('estado_presupuesto', $e->value))
@@ -69,9 +71,10 @@ class PresupuestoService
         $contar = fn($q) => $q->count();
         $pestanas = [
             'pendientes'  => ['Pendientes', $contar($base()->whereIn('estado_presupuesto', $pendientes))],
-            'caducados' => ['Caducados', $contar($base()->whereIn('estado_presupuesto', $pendientes)->whereDate('validez_hasta', '<', today()))],
+            'ENVIADO' => ['Enviados Cliente', $contar($base()->where('estado_presupuesto', 'ENVIADO'))],
             'ACEPTADO'  => ['Aceptados', $contar($base()->where('estado_presupuesto', 'ACEPTADO'))],
             'RECHAZADO' => ['Rechazados', $contar($base()->where('estado_presupuesto', 'RECHAZADO'))],
+            'caducados' => ['Caducados', $contar($base()->whereIn('estado_presupuesto', $pendientes)->whereDate('validez_hasta', '<', today()))],
             'todos'     => ['Todos', $contar($base())],
         ];
         // La cabecera (abiertos e importe) es la situación general: no depende de los filtros de búsqueda
@@ -178,19 +181,19 @@ class PresupuestoService
         }
 
         $presupuesto->update([
-            'estado_presupuesto' => EstadoPresupuesto::Revisado,
+            'estado_presupuesto' => EstadoPresupuesto::Enviado,
             'fecha_envio'        => today(),
             'validez_hasta'      => $presupuesto->validez_hasta ?? $this->validezPorDefecto(),
         ]);
     }
 
-    public function aceptar(Presupuesto $presupuesto): Presupuesto
+    public function enviarCliente(Presupuesto $presupuesto): Presupuesto
     {
         if (! $presupuesto->estado_presupuesto?->puedeAceptarse()) {
             throw new \DomainException('Este presupuesto no puede aceptarse en su estado actual.');
         }
 
-        $presupuesto->estado_presupuesto = EstadoPresupuesto::Aceptado;
+        $presupuesto->estado_presupuesto = EstadoPresupuesto::Enviado;
         $presupuesto->fecha_respuesta = now();
         $presupuesto->save();
 
@@ -250,9 +253,9 @@ class PresupuestoService
             }
 
             $credito->increment('importe_consumido', $importe);
-            $presupuestoBloqueado->update([
-                'estado_presupuesto' => EstadoPresupuesto::Pagado,
-            ]);
+            //$presupuestoBloqueado->update([
+            //   'estado_presupuesto' => EstadoPresupuesto::Pagado,
+            //]);
         });
     }
 
@@ -265,7 +268,7 @@ class PresupuestoService
             throw new \DomainException('Ya hay un curso creado desde este presupuesto.');
         }
 
-        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Cancelado]);
+        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Rechazado]);
     }
 
     /* ------------------------------------------------------------------ */
@@ -341,5 +344,19 @@ class PresupuestoService
     private function validezPorDefecto(): string
     {
         return today()->addDays((int) config('fundae.validez_dias'))->toDateString();
+    }
+    public function guardarFirmado(Presupuesto $presupuesto, UploadedFile $archivo): void
+    {
+        $anterior = $presupuesto->presupuesto_firmado;
+
+        $presupuesto->update([
+            'presupuesto_firmado' => $archivo->store('presupuestos-firmados', 'local'),
+            'estado_presupuesto'  => EstadoPresupuesto::Aceptado,
+        ]);
+
+        // Se borra el anterior después de guardar el nuevo
+        if ($anterior) {
+            Storage::disk('local')->delete($anterior);
+        }
     }
 }

@@ -53,7 +53,7 @@ Route::post('/persona/iniciarSesion', [AuthController::class, 'iniciarSesion']);
 */
 Route::middleware('auth')->group(function () {
     // La vista chat.blade.php no está en el repositorio: si no existe, vuelve al inicio en vez de dar error
-    Route::get('/chat', fn () => view()->exists('chat') ? view('chat') : redirect()->route('inicio.index'))
+    Route::get('/chat', fn() => view()->exists('chat') ? view('chat') : redirect()->route('inicio.index'))
         ->middleware('auth')->name('chat');
 
     Route::post('/mensajes', function (Request $request) {
@@ -189,6 +189,10 @@ Route::middleware('auth')->group(function () {
 
         // Comunicaciones FUNDAE
         Route::get('/view/comunicacionFundae', [ComunicacionFundaeController::class, 'index'])->name('fundae.index');
+
+        Route::get('presupuesto/{id}/imprimir', [PresupuestoController::class, 'imprimir'])->name('presupuesto.imprimir');
+        Route::post('presupuesto/{id}/firmado', [PresupuestoController::class, 'subirFirmado'])->name('presupuesto.firmado.subir');
+        Route::get('presupuesto/{id}/firmado', [PresupuestoController::class, 'descargarFirmado'])->name('presupuesto.firmado.descargar');
     });
 
     /*
@@ -313,7 +317,7 @@ Route::middleware('auth')->group(function () {
     // Facturas emitidas a clientes (LOGISTA no las ve)
     Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
         // Pantallas de facturación
-        
+
         Route::get('/view/facturas/{id}', [FacturacionController::class, 'ver'])->name('facturacion.ver')->whereNumber('id');
         Route::get('/view/facturas/{id}/imprimir', [FacturacionController::class, 'imprimir'])->name('facturacion.imprimir')->whereNumber('id');
         Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
