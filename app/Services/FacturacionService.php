@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\Curso;
+use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\EstadoFactura;
 use App\Models\Enums\FormaPago;
 use App\Models\Enums\TipoCoste;
 use App\Models\Factura;
 use App\Models\Formacion;
+use App\Models\Presupuesto;
 use App\Models\SerieFactura;
 use DomainException;
 use Illuminate\Http\Request;
@@ -31,9 +34,6 @@ class FacturacionService
     /*  Pantallas                                                          */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista facturacion.index ($pestana ya validada: pendientes|borradores|cobro|todas)
-    // $filtros (opcional) sale de filtrosDe(). Empresa, formación, acción y grupo se aplican en todas las pestañas;
-    // fechas, nº de factura y "solo vencidas", solo en las pestañas de facturas.
     public function datosIndex(string $pestana, int $anio, array $filtros = [], ?int $coordinadorId = null): array
     {
         $f = $filtros + [
@@ -53,9 +53,34 @@ class FacturacionService
             fn($q) => $q->where('persona_id', $coordinadorId)
         );
 
-        $cursos   = $coordinadorId === null ? $this->comoArrays($this->facturas->pendientesFacturar()) : collect();
+        $cursos   = $this->comoArrays($this->facturas->pendientesFacturar());
         $alquiler = $coordinadorId === null ? $this->comoArrays($this->facturas->alquileresPendientes()) : collect();
         $cargos   = $coordinadorId === null ? $this->comoArrays($this->facturas->cargosPendientes()) : collect();
+
+        // De los pendientes, solo los cursos finalizados, con presupuesto
+        // y, si es coordinador, los que tiene en curso_contacto
+        $modelos = Curso::with('presupuesto')
+            ->whereIn('curso.id', $cursos->pluck('curso_id'))
+            ->enEstado(EstadoCurso::Finalizado)
+            ->whereHas('presupuesto')
+            ->when($coordinadorId !== null, fn($q) => $q->whereHas(
+                'contactos',
+                fn($c) => $c->where('persona_id', $coordinadorId)
+            ))
+            ->get()
+            ->keyBy('id');
+
+        $cursos = $cursos
+            ->filter(fn($x) => $modelos->has($x['curso_id']))
+            ->map(function ($x) use ($modelos) {
+                $p = $modelos[$x['curso_id']]->presupuesto;
+
+                $x['presupuesto_numero'] = $p->numero;
+                $x['presupuesto_estado'] = $p->estado_presupuesto?->value ?? '';
+
+                return $x;
+            })
+            ->values();
 
         // Opciones de los desplegables (antes de filtrar)
         $empresasFiltro = $cursos->pluck('empresa')
