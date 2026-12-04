@@ -57,11 +57,14 @@ class FacturacionService
         $alquiler = $coordinadorId === null ? $this->comoArrays($this->facturas->alquileresPendientes()) : collect();
         $cargos   = $coordinadorId === null ? $this->comoArrays($this->facturas->cargosPendientes()) : collect();
 
-        // De los pendientes, solo los cursos finalizados, con presupuesto
-        // y, si es coordinador, los que tiene en curso_contacto
+        // De los pendientes: cursos no cancelados, finalizados (por la columna o por las fechas),
+        // con presupuesto y, si es coordinador, los que tiene en curso_contacto
         $modelos = Curso::with('presupuesto')
             ->whereIn('curso.id', $cursos->pluck('curso_id'))
-            ->enEstado(EstadoCurso::Finalizado)
+            ->whereNull('curso.cancelado_at')
+            ->where(fn($q) => $q
+                ->where('curso.estado_curso', EstadoCurso::Finalizado->value)
+                ->orWhere(fn($q) => $q->enEstado(EstadoCurso::Finalizado)))
             ->whereHas('presupuesto')
             ->when($coordinadorId !== null, fn($q) => $q->whereHas(
                 'contactos',

@@ -53,7 +53,7 @@ Route::post('/persona/iniciarSesion', [AuthController::class, 'iniciarSesion']);
 */
 Route::middleware('auth')->group(function () {
     // La vista chat.blade.php no está en el repositorio: si no existe, vuelve al inicio en vez de dar error
-    Route::get('/chat', fn () => view()->exists('chat') ? view('chat') : redirect()->route('inicio.index'))
+    Route::get('/chat', fn() => view()->exists('chat') ? view('chat') : redirect()->route('inicio.index'))
         ->middleware('auth')->name('chat');
 
     Route::post('/mensajes', function (Request $request) {
@@ -189,6 +189,37 @@ Route::middleware('auth')->group(function () {
 
         // Comunicaciones FUNDAE
         Route::get('/view/comunicacionFundae', [ComunicacionFundaeController::class, 'index'])->name('fundae.index');
+
+        Route::get('/view/facturas/{id}', [FacturacionController::class, 'ver'])->name('facturacion.ver')->whereNumber('id');
+        Route::get('/view/facturas/{id}/imprimir', [FacturacionController::class, 'imprimir'])->name('facturacion.imprimir')->whereNumber('id');
+
+        Route::post('/view/facturas/alquiler/{curso}', [FacturacionController::class, 'crearAlquiler'])->name('facturacion.crearAlquiler')->whereNumber('curso');
+        Route::post('/view/facturas/cargos/{curso}', [FacturacionController::class, 'crearCargos'])->name('facturacion.crearCargos')->whereNumber('curso');
+        Route::post('/view/facturas/{id}/emitir', [FacturacionController::class, 'emitir'])->name('facturacion.emitir')->whereNumber('id');
+        Route::delete('/view/facturas/{id}', [FacturacionController::class, 'eliminar'])->name('facturacion.eliminar')->whereNumber('id');
+        Route::post('/view/facturas/{id}/cobros', [FacturacionController::class, 'cobrar'])->name('facturacion.cobrar')->whereNumber('id');
+        Route::delete('/view/facturas/{id}/cobros/{cobro}', [FacturacionController::class, 'eliminarCobro'])->name('facturacion.cobro.eliminar')->whereNumber(['id', 'cobro']);
+        Route::post('/view/facturas/{id}/rectificar', [FacturacionController::class, 'rectificar'])->name('facturacion.rectificar')->whereNumber('id');
+
+        Route::get('/factura/listar', [FacturaController::class, 'listarFacturas']);
+        Route::get('/factura/pendientesFacturar', [FacturaController::class, 'pendientesFacturar']);
+        Route::get('/factura/alquileresPendientes', [FacturaController::class, 'alquileresPendientes']);
+        Route::post('/factura/alquiler/{curso}', [FacturaController::class, 'facturarAlquiler'])->whereNumber('curso');
+        Route::get('/factura/cargosPendientes', [FacturaController::class, 'cargosPendientes']);
+        Route::post('/factura/cargos/{curso}', [FacturaController::class, 'facturarCargos'])->whereNumber('curso');
+        Route::get('/factura/series', [FacturaController::class, 'listarSeries']);
+        Route::post('/factura/series', [FacturaController::class, 'agregarSerie']);
+        Route::get('/factura/{id}', [FacturaController::class, 'obtenerFacturaPorID'])->whereNumber('id');
+        Route::post('/factura', [FacturaController::class, 'agregarFactura']);
+        Route::put('/factura/{id}', [FacturaController::class, 'actualizarFactura'])->whereNumber('id');
+        Route::delete('/factura/{id}', [FacturaController::class, 'eliminarFactura'])->whereNumber('id');
+        Route::post('/factura/{id}/emitir', [FacturaController::class, 'emitirFactura'])->whereNumber('id');
+        Route::post('/factura/{id}/rectificar', [FacturaController::class, 'rectificarFactura'])->whereNumber('id');
+        Route::post('/factura/{id}/cobros', [FacturaController::class, 'registrarCobro'])->whereNumber('id');
+        Route::delete('/factura/{id}/cobros/{cobroId}', [FacturaController::class, 'eliminarCobro'])->whereNumber(['id', 'cobroId']);
+        Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
+        Route::post('/view/facturas/{id}/firmado', [FacturacionController::class, 'subirFirmado'])->name('facturacion.firmado.subir')->whereNumber('id');
+        Route::get('/view/facturas/{id}/firmado', [FacturacionController::class, 'descargarFirmado'])->name('facturacion.firmado.descargar')->whereNumber('id');
     });
 
     /*
@@ -313,34 +344,8 @@ Route::middleware('auth')->group(function () {
     // Facturas emitidas a clientes (LOGISTA no las ve)
     Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
         // Pantallas de facturación
-        
-        Route::get('/view/facturas/{id}', [FacturacionController::class, 'ver'])->name('facturacion.ver')->whereNumber('id');
-        Route::get('/view/facturas/{id}/imprimir', [FacturacionController::class, 'imprimir'])->name('facturacion.imprimir')->whereNumber('id');
-        Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
-        Route::post('/view/facturas/alquiler/{curso}', [FacturacionController::class, 'crearAlquiler'])->name('facturacion.crearAlquiler')->whereNumber('curso');
-        Route::post('/view/facturas/cargos/{curso}', [FacturacionController::class, 'crearCargos'])->name('facturacion.crearCargos')->whereNumber('curso');
-        Route::post('/view/facturas/{id}/emitir', [FacturacionController::class, 'emitir'])->name('facturacion.emitir')->whereNumber('id');
-        Route::delete('/view/facturas/{id}', [FacturacionController::class, 'eliminar'])->name('facturacion.eliminar')->whereNumber('id');
-        Route::post('/view/facturas/{id}/cobros', [FacturacionController::class, 'cobrar'])->name('facturacion.cobrar')->whereNumber('id');
-        Route::delete('/view/facturas/{id}/cobros/{cobro}', [FacturacionController::class, 'eliminarCobro'])->name('facturacion.cobro.eliminar')->whereNumber(['id', 'cobro']);
-        Route::post('/view/facturas/{id}/rectificar', [FacturacionController::class, 'rectificar'])->name('facturacion.rectificar')->whereNumber('id');
 
-        Route::get('/factura/listar', [FacturaController::class, 'listarFacturas']);
-        Route::get('/factura/pendientesFacturar', [FacturaController::class, 'pendientesFacturar']);
-        Route::get('/factura/alquileresPendientes', [FacturaController::class, 'alquileresPendientes']);
-        Route::post('/factura/alquiler/{curso}', [FacturaController::class, 'facturarAlquiler'])->whereNumber('curso');
-        Route::get('/factura/cargosPendientes', [FacturaController::class, 'cargosPendientes']);
-        Route::post('/factura/cargos/{curso}', [FacturaController::class, 'facturarCargos'])->whereNumber('curso');
-        Route::get('/factura/series', [FacturaController::class, 'listarSeries']);
-        Route::post('/factura/series', [FacturaController::class, 'agregarSerie']);
-        Route::get('/factura/{id}', [FacturaController::class, 'obtenerFacturaPorID'])->whereNumber('id');
-        Route::post('/factura', [FacturaController::class, 'agregarFactura']);
-        Route::put('/factura/{id}', [FacturaController::class, 'actualizarFactura'])->whereNumber('id');
-        Route::delete('/factura/{id}', [FacturaController::class, 'eliminarFactura'])->whereNumber('id');
-        Route::post('/factura/{id}/emitir', [FacturaController::class, 'emitirFactura'])->whereNumber('id');
-        Route::post('/factura/{id}/rectificar', [FacturaController::class, 'rectificarFactura'])->whereNumber('id');
-        Route::post('/factura/{id}/cobros', [FacturaController::class, 'registrarCobro'])->whereNumber('id');
-        Route::delete('/factura/{id}/cobros/{cobroId}', [FacturaController::class, 'eliminarCobro'])->whereNumber(['id', 'cobroId']);
+
     });
 
     // Compras (facturas de proveedores): solo LOGISTA (las suyas) y ADMINISTRADOR (todas)
