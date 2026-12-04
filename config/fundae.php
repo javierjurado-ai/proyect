@@ -64,4 +64,10 @@ return [
 
     // Años que se guarda la documentación del grupo desde que termina
     'anios_custodia' => 4,
+
+    // Responsable del grupo para el fichero de inicio cuando el curso no tiene coordinador (con teléfono de 9 a 12 cifras)
+    'entidad' => [
+        'responsable' => env('FUNDAE_RESPONSABLE'),
+        'telefono'    => env('FUNDAE_TELEFONO'),
+    ],
 ];

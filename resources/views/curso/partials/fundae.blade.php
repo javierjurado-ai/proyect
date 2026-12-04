@@ -69,6 +69,8 @@
             @endforelse
         </x-interfaz.panel.tarjeta>
 
+        @include('curso.partials.xml-fundae')
+
         @if (! $curso->estaCerrado() && $coordinacion['estado']->value !== 'CANCELADO')
             <details class="rounded-xl border border-stone-200 bg-white p-5">
                 <summary class="cursor-pointer text-sm font-semibold text-marca-800">Añadir una comunicación a mano</summary>

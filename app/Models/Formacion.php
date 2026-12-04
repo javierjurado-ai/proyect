@@ -30,6 +30,7 @@ class Formacion extends Model
         'horas_presenciales',
         'horas_teleformacion',
         'area_profesional_id',
+        'grupo_accion',          // código de FUNDAE para el fichero de acciones formativas (000-00)
         'activo',
     ];
 

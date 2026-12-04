@@ -26,6 +26,7 @@
         <x-interfaz.layout.menu-seccion titulo="Académico" desplegable>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="curso.crearTablaCurso">Cursos</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="formacion.index">Formaciones</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="fundae.exportar">Exportar a FUNDAE</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="centro.index">Centros</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="alumno.index">Alumnos</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="docente.index">Docentes</x-interfaz.layout.menu-enlace>
@@ -65,6 +66,7 @@
         <x-interfaz.layout.menu-seccion titulo="Académico">
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="curso.crearTablaCurso">Cursos</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="formacion.index">Formaciones</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="fundae.exportar">Exportar a FUNDAE</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="centro.index">Centros</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="alumno.index">Alumnos</x-interfaz.layout.menu-enlace>
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="docente.index">Docentes</x-interfaz.layout.menu-enlace>
