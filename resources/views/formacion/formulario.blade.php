@@ -56,6 +56,14 @@
                         maxlength="45"
                         :value="$formacion->codigo_accion ?? ''" />
 
+                    <x-formulario.entrada
+                        name="grupo_accion"
+                        label="Grupo de acciones (FUNDAE)"
+                        maxlength="6"
+                        placeholder="000-00"
+                        title="Código de FUNDAE para el fichero de acciones formativas: tres cifras, guion y dos cifras"
+                        :value="$formacion->grupo_accion ?? ''" />
+
                     <x-formulario.selector
                         name="area_profesional_id"
                         label="Área profesional *"

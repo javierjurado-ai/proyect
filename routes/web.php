@@ -362,6 +362,14 @@ Route::middleware('auth')->group(function () {
 
     // Créditos formativos FUNDAE (pantalla web): también el coordinador.
     // Van en /view/creditos para no chocar con la API JSON /credito
+    // Exportación XML para la carga masiva en FUNDAE
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
+        Route::get('/view/fundae/exportar', [\App\Http\Controllers\FundaeExportacionController::class, 'index'])->name('fundae.exportar');
+        Route::post('/view/fundae/exportar', [\App\Http\Controllers\FundaeExportacionController::class, 'descargar'])->name('fundae.exportar.descargar');
+        Route::post('/curso/{curso}/fundae/xml/{tipo}', [\App\Http\Controllers\FundaeExportacionController::class, 'descargarCurso'])->name('curso.fundae.xml')->whereIn('tipo', ['acciones', 'inicio', 'fin']);
+        Route::get('/curso/{curso}/fundae/xml/archivo/{nombre}', [\App\Http\Controllers\FundaeExportacionController::class, 'archivoCurso'])->name('curso.fundae.xml.archivo');
+    });
+
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL')->group(function () {
         Route::get('/view/creditos', [CreditoFormativoController::class, 'index'])->name('credito.index');
         Route::get('/view/creditos/crear', [CreditoFormativoController::class, 'crearFormulario'])->name('credito.create');

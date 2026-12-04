@@ -191,6 +191,7 @@ class FormacionService
             'nombre'              => 'required|string|max:100',
             'codigo_accion'       => ['nullable', 'string', 'max:45', Rule::unique('formacion', 'codigo_accion')->ignore($ignorarId)],
             'area_profesional_id' => ['required', 'integer', Rule::exists('area_profesional', 'id')],
+            'grupo_accion'        => ['nullable', 'regex:/^[0-9]{3}-[0-9]{2}$/'],
             'modalidad'           => ['required', Rule::enum(Modalidad::class)],
             'nivel'               => ['required', Rule::enum(NivelFormacion::class)],
             'horas_presenciales'  => 'nullable|numeric|min:0|max:9999.99|required_if:modalidad,PRESENCIAL,MIXTA',
@@ -206,6 +207,7 @@ class FormacionService
         return [
             'codigo_accion.unique'            => 'Ya hay otra acción formativa con ese código.',
             'area_profesional_id.required'    => 'Elige el área profesional de la acción.',
+            'grupo_accion.regex'              => 'El grupo de acciones tiene el formato 000-00 (tres cifras, guion y dos cifras).',
             'horas_presenciales.required_if'  => 'Indica las horas presenciales para esta modalidad.',
             'horas_teleformacion.required_if' => 'Indica las horas de teleformación para esta modalidad.',
         ];
