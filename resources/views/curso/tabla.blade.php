@@ -60,6 +60,12 @@
             $vencidaFundae = $pendientesFundae->contains(
                 fn ($c) => $c->fecha_limite && $c->fecha_limite->lte(today())
             );
+
+            // Relaciones que impiden eliminar el curso
+            $relaciones = $curso->relacionesActivas();
+            $avisoBloqueo = $relaciones
+                ? 'No se puede eliminar: el curso tiene relaciones activas (' . implode(', ', $relaciones) . ').'
+                : null;
         @endphp
 
         <tr
@@ -77,9 +83,9 @@
                         <x-tabla.boton-editar
                             :href="route('curso.edit', $curso->id)"
                         />
-
-                        <x-tabla.boton-eliminar
+                         <x-tabla.boton-eliminar
                             :action="route('curso.destroy', $curso->id)"
+                            :bloqueo="$avisoBloqueo"
                         />
                     </div>
                 </td>

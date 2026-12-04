@@ -100,7 +100,7 @@
                         :options="$formaciones" :value="$curso->formacion_id ?? ''" />
 
                     <x-formulario.seleccion name="presupuesto_id" id="presupuesto_id" label="Presupuesto *"
-                        placeholder="-- Primero selecciona una formación --" :options="[]" :value="$curso->presupuesto_id ?? ''" />
+                        placeholder="-- Primero selecciona una formación --" :options="[]" :value="$curso->presupuesto_id ?? ''" required/>
                 </div>
             </fieldset>
 
