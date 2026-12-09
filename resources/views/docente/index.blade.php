@@ -6,15 +6,8 @@
 @endphp
 
 <x-interfaz.layout.app titulo="Docentes" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
-
-    <x-interfaz.panel.cabecera titulo="Docentes"
-        subtitulo="{{ $total }} {{ $total === 1 ? 'docente' : 'docentes' }}{{ $hayFiltro ? ' con este filtro' : ' que imparten algún curso' }}">
-        <x-slot:acciones>
-            <a href="{{ route('persona.create') }}"
-               class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                Nueva persona
-            </a>
-        </x-slot:acciones>
+     <x-interfaz.panel.cabecera titulo="Docentes"
+        subtitulo="{{ $total }} {{ $total === 1 ? 'docente' : 'docente' }}{{ $hayFiltro ? ' con este filtro' : ' inscritos en algún curso' }}">
     </x-interfaz.panel.cabecera>
 
     <form id="filtros-docentes" method="GET" action="{{ route('docente.index') }}"
