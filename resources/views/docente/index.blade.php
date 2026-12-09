@@ -6,31 +6,14 @@
 @endphp
 
 <x-interfaz.layout.app titulo="Docentes" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
-
-    <x-interfaz.panel.cabecera titulo="Docentes"
-        subtitulo="{{ $total }} {{ $total === 1 ? 'docente' : 'docentes' }}{{ $hayFiltro ? ' con este filtro' : ' que imparten algún curso' }}">
-        <x-slot:acciones>
-            <a href="{{ route('persona.create') }}"
-               class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                Nueva persona
-            </a>
-        </x-slot:acciones>
+     <x-interfaz.panel.cabecera titulo="Docentes"
+        subtitulo="{{ $total }} {{ $total === 1 ? 'docente' : 'docente' }}{{ $hayFiltro ? ' con este filtro' : ' inscritos en algún curso' }}">
     </x-interfaz.panel.cabecera>
 
     <form id="filtros-docentes" method="GET" action="{{ route('docente.index') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
-        <div class="w-32 shrink-0">
-            <label for="fecha_inicio" class="mb-1 block text-xs font-medium text-slate-700">Fecha inicio</label>
-            <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ $fInicio ?? '' }}"
-                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-        </div>
 
-        <div class="w-32 shrink-0">
-            <label for="fecha_fin" class="mb-1 block text-xs font-medium text-slate-700">Fecha fin</label>
-            <input id="fecha_fin" name="fecha_fin" type="date" value="{{ $fFin ?? '' }}"
-                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-        </div>
 
         <div class="min-w-32 flex-1">
             <label for="buscar" class="mb-1 block text-xs font-medium text-slate-700">Docente</label>
@@ -82,6 +65,18 @@
             </select>
         </div>
 
+                <div class="w-32 shrink-0">
+            <label for="fecha_inicio" class="mb-1 block text-xs font-medium text-slate-700">Fecha inicio</label>
+            <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ $fInicio ?? '' }}"
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
+        <div class="w-32 shrink-0">
+            <label for="fecha_fin" class="mb-1 block text-xs font-medium text-slate-700">Fecha fin</label>
+            <input id="fecha_fin" name="fecha_fin" type="date" value="{{ $fFin ?? '' }}"
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
         <div class="flex shrink-0 items-center">
             <button type="button" id="limpiar-filtros" title="Quitar filtros"
                     class="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-stone-100">
@@ -93,7 +88,7 @@
     <div id="listado-docentes">
     <x-interfaz.panel.tarjeta titulo="Listado de docentes">
         <x-tabla.tabla :vacio="$hayFiltro ? 'Ningún docente coincide con la búsqueda.' : 'Todavía no hay docentes asignados a ningún curso.'"
-            :columnas="['Docente', 'DNI / NIE', 'Contacto', ['Cursos', 'center'], ['En marcha', 'center'], ['Horas', 'right']]">
+            :columnas="['Docente', 'DNI / NIE', 'Contacto', ['Cursos', 'center'], ['En marcha', 'center'], ['Horas', 'right'], ['Estado', 'center'], ['Acciones', 'center']]">
             @foreach ($docentes as $d)
                 <tr class="hover:bg-stone-50">
                     <td class="px-4 py-3">
@@ -115,6 +110,19 @@
                         @endif
                     </td>
                     <td class="px-4 py-3 whitespace-nowrap text-right text-slate-700">{{ $horas($d->horas_total) }} h</td>
+                    @php $estadoDocente = $d->roles->first()?->pivot?->estado ?? 'ALTA'; @endphp
+                    <td class="px-4 py-3 text-center">
+                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $estadoDocente === 'ALTA' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">{{ $estadoDocente }}</span>
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                        <form method="POST" action="{{ route('docente.estado', $d) }}">
+                            @csrf @method('PATCH')
+                            <input type="hidden" name="estado" value="{{ $estadoDocente === 'ALTA' ? 'BAJA' : 'ALTA' }}">
+                            <button type="submit" class="rounded-lg border px-3 py-1.5 text-xs font-semibold {{ $estadoDocente === 'ALTA' ? 'border-red-200 text-red-700 hover:bg-red-50' : 'border-green-200 text-green-700 hover:bg-green-50' }}">
+                                {{ $estadoDocente === 'ALTA' ? 'Dar de baja' : 'Dar de alta' }}
+                            </button>
+                        </form>
+                    </td>
                 </tr>
             @endforeach
         </x-tabla.tabla>

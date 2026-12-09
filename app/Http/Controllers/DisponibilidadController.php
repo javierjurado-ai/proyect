@@ -15,8 +15,7 @@ use Illuminate\Routing\Controller;
 class DisponibilidadController extends Controller
 {
     use DatosUsuario;
-    protected DisponibilidadService $disponibilidad;
-
+    public function __construct(private DisponibilidadService $disponibilidad) {}
     ///////////////////Calendario////////////////////////
 
     // ?almacen_id=, ?desde=Y-m-d

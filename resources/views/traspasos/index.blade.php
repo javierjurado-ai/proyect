@@ -35,17 +35,7 @@
                 <input type="hidden" name="almacen_id" value="{{ $almacen->id }}" data-fijo>
             @endif
 
-            <div class="w-32 shrink-0">
-                <label for="fecha_desde" class="mb-1 block text-xs font-medium text-slate-700">Se necesita desde</label>
-                <input id="fecha_desde" name="fecha_desde" type="date" value="{{ $fDesde ?? '' }}"
-                       class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-            </div>
 
-            <div class="w-32 shrink-0">
-                <label for="fecha_hasta" class="mb-1 block text-xs font-medium text-slate-700">Hasta</label>
-                <input id="fecha_hasta" name="fecha_hasta" type="date" value="{{ $fHasta ?? '' }}"
-                       class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-            </div>
 
             <div class="min-w-32 flex-1">
                 <x-formulario.buscador-desplegable
@@ -84,6 +74,17 @@
                         <option value="{{ $val }}" @selected(($estado ?? '') === $val)>{{ $text }}</option>
                     @endforeach
                 </select>
+            </div>
+                        <div class="w-32 shrink-0">
+                <label for="fecha_desde" class="mb-1 block text-xs font-medium text-slate-700">Se necesita desde</label>
+                <input id="fecha_desde" name="fecha_desde" type="date" value="{{ $fDesde ?? '' }}"
+                       class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+            </div>
+
+            <div class="w-32 shrink-0">
+                <label for="fecha_hasta" class="mb-1 block text-xs font-medium text-slate-700">Hasta</label>
+                <input id="fecha_hasta" name="fecha_hasta" type="date" value="{{ $fHasta ?? '' }}"
+                       class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
             </div>
 
             <div class="flex shrink-0 items-center">

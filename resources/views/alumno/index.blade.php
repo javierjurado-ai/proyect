@@ -13,17 +13,7 @@
     <form id="filtros-alumnos" method="GET" action="{{ route('alumno.index') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
-        <div class="w-32 shrink-0">
-            <label for="fecha_inicio" class="mb-1 block text-xs font-medium text-slate-700">Fecha inicio</label>
-            <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ $fInicio ?? '' }}"
-                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-        </div>
-
-        <div class="w-32 shrink-0">
-            <label for="fecha_fin" class="mb-1 block text-xs font-medium text-slate-700">Fecha fin</label>
-            <input id="fecha_fin" name="fecha_fin" type="date" value="{{ $fFin ?? '' }}"
-                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-        </div>
+      
 
         <div class="min-w-32 flex-1">
             <label for="buscar" class="mb-1 block text-xs font-medium text-slate-700">Alumno</label>
@@ -74,6 +64,18 @@
             </select>
         </div>
 
+          <div class="w-32 shrink-0">
+            <label for="fecha_inicio" class="mb-1 block text-xs font-medium text-slate-700">Fecha inicio</label>
+            <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ $fInicio ?? '' }}"
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
+        <div class="w-32 shrink-0">
+            <label for="fecha_fin" class="mb-1 block text-xs font-medium text-slate-700">Fecha fin</label>
+            <input id="fecha_fin" name="fecha_fin" type="date" value="{{ $fFin ?? '' }}"
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
         <div class="flex shrink-0 items-center">
             <button type="button" id="limpiar-filtros" title="Quitar filtros"
                     class="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-stone-100">
@@ -85,7 +87,7 @@
     <div id="listado-alumnos">
     <x-interfaz.panel.tarjeta titulo="Listado de alumnos">
         <x-tabla.tabla :vacio="$hayFiltro ? 'Ningún alumno coincide con la búsqueda.' : 'Todavía no hay alumnos inscritos en ningún curso.'"
-            :columnas="['Alumno', 'DNI / NIE', 'Contacto', 'Empresas', ['Cursos', 'center'], ['Diplomas', 'center']]">
+            :columnas="['Alumno', 'DNI / NIE', 'Contacto', 'Empresas', ['Cursos', 'center'], ['Diplomas', 'center'], ['Estado', 'center'], ['Acciones', 'center']]">
             @foreach ($alumnos as $a)
                 <tr class="hover:bg-stone-50">
                     <td class="px-4 py-3">
@@ -103,6 +105,19 @@
                     </td>
                     <td class="px-4 py-3 text-center font-semibold text-slate-900">{{ $a->cursos_count }}</td>
                     <td class="px-4 py-3 text-center text-slate-700">{{ $a->diplomas_count }}</td>
+                    @php $estadoAlumno = $a->roles->first()?->pivot?->estado ?? 'ALTA'; @endphp
+                    <td class="px-4 py-3 text-center">
+                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $estadoAlumno === 'ALTA' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">{{ $estadoAlumno }}</span>
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                        <form method="POST" action="{{ route('alumno.estado', $a) }}">
+                            @csrf @method('PATCH')
+                            <input type="hidden" name="estado" value="{{ $estadoAlumno === 'ALTA' ? 'BAJA' : 'ALTA' }}">
+                            <button type="submit" class="rounded-lg border px-3 py-1.5 text-xs font-semibold {{ $estadoAlumno === 'ALTA' ? 'border-red-200 text-red-700 hover:bg-red-50' : 'border-green-200 text-green-700 hover:bg-green-50' }}">
+                                {{ $estadoAlumno === 'ALTA' ? 'Dar de baja' : 'Dar de alta' }}
+                            </button>
+                        </form>
+                    </td>
                 </tr>
             @endforeach
         </x-tabla.tabla>
