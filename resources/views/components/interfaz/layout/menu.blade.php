@@ -4,18 +4,12 @@
 ])
 
 <aside id="menu"
-    class="menu-scroll fixed inset-y-0 left-0 z-30 flex w-60 shrink-0 -translate-x-full flex-col overflow-y-auto bg-marca-950 px-4 py-5 text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0">
+    class="menu-scroll fixed inset-y-0 left-0 z-30 flex w-60 shrink-0 -translate-x-full flex-col overflow-y-auto bg-marca-800 px-4 py-5 text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0">
 
     <a href="{{ \Illuminate\Support\Facades\Route::has('inicio') ? route('inicio') : url('/view/inicio') }}"
         class="mb-8 flex items-center gap-3 px-2 text-lg font-bold">
-        <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-400 text-marca-950">
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M22 10 12 5 2 10l10 5 10-5Z" />
-                <path d="M6 12v5c3 2 9 2 12 0v-5" />
-            </svg>
-        </span>
-        {{ config('app.name') }}
+        <x-interfaz.logo class="h-9 w-9" claro />
+        <span class="flex flex-col leading-none">Savia<span class="mt-1 text-[11px] font-medium text-marca-100">Formación bonificada</span></span>
     </a>
 
     @if (strtoupper($rol) === 'ADMINISTRADOR')
