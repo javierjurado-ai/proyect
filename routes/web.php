@@ -30,6 +30,7 @@ use App\Http\Controllers\CursoEmpresaController;
 use App\Http\Controllers\MovimientoAlmacenController;
 use App\Http\Controllers\FacturaController;
 use App\Http\Controllers\FacturaEmpresaProveedoraController;
+use App\Http\Controllers\FundaeExportacionController;
 use App\Http\Controllers\MensajeController;
 use App\Models\PeticionMensajes;
 use App\Models\PeticionTicket;
@@ -364,15 +365,16 @@ Route::middleware('auth')->group(function () {
     // XML de FUNDAE de cada curso (pestaña FUNDAE del curso)
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
         Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
-        Route::get('/view/fundae/exportar', [\App\Http\Controllers\FundaeExportacionController::class, 'index'])->name('fundae.exportar');
-        Route::post('/view/fundae/exportar', [\App\Http\Controllers\FundaeExportacionController::class, 'descargar'])->name('fundae.exportar.descargar');
-        Route::post('/curso/{curso}/fundae/xml/{tipo}', [\App\Http\Controllers\FundaeExportacionController::class, 'descargarCurso'])->name('curso.fundae.xml')->whereIn('tipo', ['acciones', 'inicio', 'fin']);
-        Route::get('/curso/{curso}/fundae/xml/archivo/{nombre}', [\App\Http\Controllers\FundaeExportacionController::class, 'archivoCurso'])->name('curso.fundae.xml.archivo');
+        Route::get('/view/fundae/exportar', [FundaeExportacionController::class, 'index'])->name('fundae.exportar');
+        Route::post('/view/fundae/exportar', [FundaeExportacionController::class, 'descargar'])->name('fundae.exportar.descargar');
+        Route::post('/curso/{curso}/fundae/xml/{tipo}', [FundaeExportacionController::class, 'descargarCurso'])->name('curso.fundae.xml')->whereIn('tipo', ['acciones', 'inicio', 'fin']);
+        Route::get('/curso/{curso}/fundae/xml/archivo/{nombre}', [FundaeExportacionController::class, 'archivoCurso'])->name('curso.fundae.xml.archivo');
         Route::get('/view/facturas/{id}', [FacturacionController::class, 'ver'])->name('facturacion.ver')->whereNumber('id');
         Route::post('/view/facturas/{id}/emitir', [FacturacionController::class, 'emitir'])->name('facturacion.emitir')->whereNumber('id');
         Route::post('/view/facturas/{id}/cobros', [FacturacionController::class, 'cobrar'])->name('facturacion.cobrar')->whereNumber('id');
         Route::get('/view/facturas/{id}/imprimir', [FacturacionController::class, 'imprimir'])->name('facturacion.imprimir')->whereNumber('id');
         Route::delete('/view/facturas/{id}', [FacturacionController::class, 'eliminar'])->name('facturacion.eliminar')->whereNumber('id');
+        Route::get('/view/facturas', [FacturacionController::class, 'index'])->name('facturacion.index');
     });
 
     // Créditos formativos FUNDAE (pantalla web): también el coordinador.
