@@ -17,7 +17,7 @@
                 <td class="px-4 py-3 text-center whitespace-nowrap">
                     <div class="inline-flex items-center gap-2">
                         <x-tabla.boton-editar :href="route('empresa.editar', $e->id)" />
-                        <x-tabla.boton-eliminar :action="route('empresa.eliminar', $e->id)" />
+                        
                     </div>
                 </td>
             @endif

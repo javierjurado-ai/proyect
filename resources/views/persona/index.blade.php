@@ -79,7 +79,7 @@
     </form>
 
     <div id="listado-usuarios">
-    <x-interfaz.panel.tarjeta titulo="Listado de cursos">
+    <x-interfaz.panel.tarjeta titulo="Listado de Personas">
         @include('persona.tabla')
 
         @if (method_exists($personas, 'links'))

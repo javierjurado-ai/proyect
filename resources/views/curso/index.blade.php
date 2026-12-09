@@ -147,7 +147,7 @@
     @endif
 
     <div id="listado-cursos">
-        <x-interfaz.panel.tarjeta titulo="Listado de cursos">
+        <x-interfaz.panel.tarjeta titulo="Listado de Cursos">
             @include('curso.tabla')
 
             @if (method_exists($cursos, 'links'))

@@ -8,8 +8,7 @@
         $puedeGestionar ? [['Acciones', 'center']] : [],
         [
             'Acción / Grupo',
-            'Formación',
-            'Estado',
+            'Formación',            
             'Modalidad',
             'Empresa formadora',
             'Empresa cliente',
@@ -18,6 +17,7 @@
             'Turno',
             'Horario',
             'Aula',
+            'Estado',
         ]
     );
 @endphp
@@ -82,11 +82,7 @@
                     <div class="inline-flex items-center gap-2">
                         <x-tabla.boton-editar
                             :href="route('curso.edit', $curso->id)"
-                        />
-                         <x-tabla.boton-eliminar
-                            :action="route('curso.destroy', $curso->id)"
-                            :bloqueo="$avisoBloqueo"
-                        />
+                        />     
                     </div>
                 </td>
             @endif
@@ -99,26 +95,7 @@
             {{-- FORMACIÓN --}}
             <td class="px-4 py-3 font-semibold text-slate-900">
                 {{ $curso->formacion?->nombre ?? '—' }}
-            </td>
-
-            {{-- ESTADO --}}
-            <td class="px-4 py-3">
-
-                <x-interfaz.panel.etiqueta :color="$estadoCurso->color()">
-                    {{ $estadoCurso->texto() }}
-                </x-interfaz.panel.etiqueta>
-
-                @if ($pendientesFundae->isNotEmpty())
-                    <a
-                        href="{{ route('curso.visualizar', [$curso, 'pestana' => 'fundae']) }}"
-                        onclick="event.stopPropagation()"
-                        class="mt-1 block text-xs font-semibold {{ $vencidaFundae ? 'text-red-700' : 'text-amber-700' }} hover:underline"
-                    >
-                        FUNDAE: {{ $pendientesFundae->count() }} sin comunicar
-                    </a>
-                @endif
-
-            </td>
+            </td>            
 
             {{-- MODALIDAD --}}
             <td class="px-4 py-3">
@@ -198,6 +175,25 @@
             {{-- AULA --}}
             <td class="px-4 py-3 text-slate-700">
                 {{ $curso->aula ?? '—' }}
+            </td>
+
+            {{-- ESTADO --}}
+            <td class="px-4 py-3">
+
+                <x-interfaz.panel.etiqueta :color="$estadoCurso->color()">
+                    {{ $estadoCurso->texto() }}
+                </x-interfaz.panel.etiqueta>
+
+                @if ($pendientesFundae->isNotEmpty())
+                    <a
+                        href="{{ route('curso.visualizar', [$curso, 'pestana' => 'fundae']) }}"
+                        onclick="event.stopPropagation()"
+                        class="mt-1 block text-xs font-semibold {{ $vencidaFundae ? 'text-red-700' : 'text-amber-700' }} hover:underline"
+                    >
+                        FUNDAE: {{ $pendientesFundae->count() }} sin comunicar
+                    </a>
+                @endif
+
             </td>
 
         </tr>

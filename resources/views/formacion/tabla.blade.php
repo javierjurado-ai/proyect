@@ -6,7 +6,7 @@
             <td class="px-4 py-3 text-center whitespace-nowrap">
                 <div class="inline-flex items-center gap-2">
                     <x-tabla.boton-editar :href="route('formacion.edit', $formacion->id)" />
-                    <x-tabla.boton-eliminar :action="route('formacion.destroy', $formacion->id)" />
+                    
                 </div>
             </td>
             <td class="px-4 py-3 font-mono text-slate-700">{{ $formacion->codigo_accion ?? '—' }}</td>
