@@ -18,6 +18,8 @@ use Illuminate\Support\Collection;
  */
 class DocenteService
 {
+    public function __construct(private ContratoDocenteService $contratos) {}
+
     /* ------------------------------------------------------------------ */
     /*  Listado y ficha                                                    */
     /* ------------------------------------------------------------------ */
@@ -83,7 +85,7 @@ class DocenteService
             ->get();
 
         if ($asignaciones->isEmpty()) {
-            return ['persona' => $persona, 'asignaciones' => $asignaciones, 'horarios' => collect(), 'tutorias' => collect(), 'retribuciones' => collect()];
+            return ['persona' => $persona, 'asignaciones' => $asignaciones, 'horarios' => collect(), 'tutorias' => collect(), 'retribuciones' => collect(), 'contratos' => []];
         }
 
         $ids = $asignaciones->pluck('id');
@@ -93,7 +95,10 @@ class DocenteService
         $tutorias      = DocenteTutoria::whereIn('curso_docente_id', $ids)->get()->groupBy('curso_docente_id');
         $retribuciones = TipoRetribucion::whereIn('curso_docente_id', $ids)->orderByDesc('fecha')->get()->groupBy('curso_docente_id');
 
-        return compact('persona', 'asignaciones', 'horarios', 'tutorias', 'retribuciones');
+        // Contratos (uno por empresa mientras sigan en vigor) con sus cursos y cambios de horas
+        $contratos = $this->contratos->datosFicha($persona, $asignaciones);
+
+        return compact('persona', 'asignaciones', 'horarios', 'tutorias', 'retribuciones', 'contratos');
     }
 
     /* ------------------------------------------------------------------ */

@@ -53,7 +53,7 @@ Route::post('/persona/iniciarSesion', [AuthController::class, 'iniciarSesion']);
 */
 Route::middleware('auth')->group(function () {
     // La vista chat.blade.php no está en el repositorio: si no existe, vuelve al inicio en vez de dar error
-    Route::get('/chat', fn() => view()->exists('chat') ? view('chat') : redirect()->route('inicio.index'))
+    Route::get('/chat', fn () => view()->exists('chat') ? view('chat') : redirect()->route('inicio.index'))
         ->middleware('auth')->name('chat');
 
     Route::post('/mensajes', function (Request $request) {
@@ -189,10 +189,6 @@ Route::middleware('auth')->group(function () {
 
         // Comunicaciones FUNDAE
         Route::get('/view/comunicacionFundae', [ComunicacionFundaeController::class, 'index'])->name('fundae.index');
-
-        Route::get('presupuesto/{id}/imprimir', [PresupuestoController::class, 'imprimir'])->name('presupuesto.imprimir');
-        Route::post('presupuesto/{id}/firmado', [PresupuestoController::class, 'subirFirmado'])->name('presupuesto.firmado.subir');
-        Route::get('presupuesto/{id}/firmado', [PresupuestoController::class, 'descargarFirmado'])->name('presupuesto.firmado.descargar');
     });
 
     /*
@@ -223,7 +219,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/view/listadoEmpresa', [EmpresaController::class, 'index'])->name('empresa.index');
         Route::get('/view/empresa/{empresa}', [EmpresaController::class, 'visualizarEmpresa'])->name('empresa.visualizar')->whereNumber('empresa');
         Route::get('/view/formulario/crearEmpresa', [EmpresaController::class, 'mostrarFormulario'])->name('empresa.create');
-        Route::post('/view/formulario/crearEmpresa', [EmpresaController::class, 'agregarEmpresa'])->name('empresa.store');
+        Route::post('/view/formulario/crearEmpresa', [EmpresaController::class, 'guardarEmpresaWeb'])->name('empresa.store');
         Route::get('/view/formulario/editarEmpresa/{id}', [EmpresaController::class, 'vistaEditar'])->name('empresa.editar')->whereNumber('id');
         Route::put('/view/formulario/actualizarEmpresa/{id}', [EmpresaController::class, 'actualizarEmpresaWeb'])->name('empresa.actualizar')->whereNumber('id');
         Route::delete('/empresa/{id}', [EmpresaController::class, 'eliminarEmpresaWeb'])->name('empresa.eliminar')->whereNumber('id');
@@ -304,7 +300,6 @@ Route::middleware('auth')->group(function () {
         Route::post('/empresa/{empresa}/acciones', [ComercialController::class, 'guardarAccion'])->name('empresa.accion.store');
         Route::patch('/accion-comercial/{accion}/hecha', [ComercialController::class, 'hecha'])->name('comercial.accion.hecha');
         Route::post('/empresa/{empresa}/encomienda', [ComercialController::class, 'encomienda'])->name('empresa.encomienda');
-        Route::post('/empresa/rapida', [EmpresaController::class, 'crearRapida'])->name('empresa.crearRapida');
     });
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL')->group(function () {
         Route::get('/empresa/{empresa}/encomienda', [ComercialController::class, 'descargarEncomienda'])->name('empresa.encomienda.descargar');
@@ -317,7 +312,7 @@ Route::middleware('auth')->group(function () {
     // Facturas emitidas a clientes (LOGISTA no las ve)
     Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
         // Pantallas de facturación
-
+        Route::get('/view/facturas', [FacturacionController::class, 'index'])->name('facturacion.index');
         Route::get('/view/facturas/{id}', [FacturacionController::class, 'ver'])->name('facturacion.ver')->whereNumber('id');
         Route::get('/view/facturas/{id}/imprimir', [FacturacionController::class, 'imprimir'])->name('facturacion.imprimir')->whereNumber('id');
         Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
@@ -366,14 +361,6 @@ Route::middleware('auth')->group(function () {
 
     // Créditos formativos FUNDAE (pantalla web): también el coordinador.
     // Van en /view/creditos para no chocar con la API JSON /credito
-    // Exportación XML para la carga masiva en FUNDAE
-    Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
-        Route::get('/view/fundae/exportar', [\App\Http\Controllers\FundaeExportacionController::class, 'index'])->name('fundae.exportar');
-        Route::post('/view/fundae/exportar', [\App\Http\Controllers\FundaeExportacionController::class, 'descargar'])->name('fundae.exportar.descargar');
-        Route::post('/curso/{curso}/fundae/xml/{tipo}', [\App\Http\Controllers\FundaeExportacionController::class, 'descargarCurso'])->name('curso.fundae.xml')->whereIn('tipo', ['acciones', 'inicio', 'fin']);
-        Route::get('/curso/{curso}/fundae/xml/archivo/{nombre}', [\App\Http\Controllers\FundaeExportacionController::class, 'archivoCurso'])->name('curso.fundae.xml.archivo');
-    });
-
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL')->group(function () {
         Route::get('/view/creditos', [CreditoFormativoController::class, 'index'])->name('credito.index');
         Route::get('/view/creditos/crear', [CreditoFormativoController::class, 'crearFormulario'])->name('credito.create');
@@ -410,7 +397,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
-        Route::get('/view/facturas', [FacturacionController::class, 'index'])->name('facturacion.index');
+
         // Personas
         Route::get('/view/persona', [PersonaController::class, 'index'])->name('persona.index');
         Route::get('/view/formularioPersona', [PersonaController::class, 'create'])->name('persona.crearFormulario');
@@ -439,12 +426,24 @@ Route::middleware('auth')->group(function () {
         Route::post('/curso/{curso}/docentes', [CursoController::class, 'guardarDocentes'])->name('curso.docente.store');
         Route::post('/curso/rolDocente/{id}', [CursoController::class, 'agregarRolDocente']);
         Route::post('/curso/CursoDocente/{id}', [CursoController::class, 'agregarCursoDocente']);
-
+        Route::post('/curso/{curso}/estado', [\App\Http\Controllers\CursoCoordinacionController::class, 'cambiarEstado'])->name('curso.estado');
 
         // Listados de alumnos y docentes
         Route::get('/view/alumnos', [AlumnoController::class, 'index'])->name('alumno.index');
         Route::get('/view/alumnos/{persona}', [AlumnoController::class, 'visualizar'])->name('alumno.visualizar')->whereNumber('persona');
         Route::get('/view/docentes', [DocenteController::class, 'index'])->name('docente.index');
         Route::get('/view/docentes/{persona}', [DocenteController::class, 'visualizar'])->name('docente.visualizar')->whereNumber('persona');
+
+        // Contratos de los docentes: un contrato por docente y empresa; se modifican las horas de cada curso
+        Route::get('/view/docentes/{persona}/contratos/{contrato}/imprimir', [DocenteController::class, 'imprimirContrato'])
+            ->name('docente.contrato.imprimir')->whereNumber(['persona', 'contrato']);
+        Route::get('/view/docentes/{persona}/cursos/{asignacion}/modificar', [DocenteController::class, 'modificarContrato'])
+            ->name('docente.contrato.modificar')->whereNumber(['persona', 'asignacion']);
+        Route::post('/view/docentes/{persona}/cursos/{asignacion}/modificar', [DocenteController::class, 'guardarModificacion'])
+            ->name('docente.contrato.guardar')->whereNumber(['persona', 'asignacion']);
+        Route::get('/view/docentes/contratos/anexo/{modificacion}', [DocenteController::class, 'descargarAnexo'])
+            ->name('docente.contrato.anexo')->whereNumber('modificacion');
+        Route::get('/view/docentes/contratos/anexo/{modificacion}/imprimir', [DocenteController::class, 'imprimirAnexo'])
+            ->name('docente.contrato.anexo.imprimir')->whereNumber('modificacion');
     });
 });
