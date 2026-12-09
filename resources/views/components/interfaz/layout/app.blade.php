@@ -64,6 +64,10 @@
         .menu-scroll::-webkit-scrollbar-thumb:hover {
             background-color: rgba(207, 227, 228, 0.48);
         }
+
+        {{-- Filas de tabla que se pueden pulsar (ver el script del final) --}}
+        tbody tr.fila-enlace { cursor: pointer; }
+        tbody tr.fila-enlace:hover { background-color: rgb(250 250 249); }
     </style>
 </head>
 
@@ -97,6 +101,54 @@
 
         botonMenu.addEventListener('click', alternarMenu);
         fondo.addEventListener('click', alternarMenu);
+    </script>
+
+    {{--
+        Filas que se pueden pulsar en todas las tablas: al pulsar una celda se abre el detalle de esa fila,
+        es decir, el primer enlace de la fila que no sea un botón (normalmente el nombre). Si solo tiene
+        «Editar», se abre la edición. No se activa:
+          · al pulsar un enlace, botón, campo o formulario de la fila (hacen lo suyo);
+          · en filas con campos para rellenar (asistencia, recuentos…), para no perder lo escrito;
+          · en filas con data-href u onclick propio (cada vista ya las gestiona);
+          · en Facturas y Compras (las lleva otra persona del equipo).
+    --}}
+    <script>
+        (() => {
+            if (/^\/(view\/facturas|view\/compras|factura)/.test(location.pathname)) return;
+
+            const esBoton = a => a.matches('[download], [target="_blank"], [href^="mailto:"], [href^="tel:"], [href="#"]')
+                || /\bbg-amber-500\b/.test(a.className) || a.closest('form');
+
+            // Enlace de detalle de una fila (o null si no se puede pulsar)
+            const enlaceDe = fila => {
+                // La vista ya gestiona la fila (data-href u onclick propio)
+                if (fila.dataset.href || fila.hasAttribute('onclick')) return null;
+                // Campos para rellenar que forman parte de un formulario más grande que la fila
+                // (asistencia, recuentos…): se deja quieta para no perder lo escrito
+                const rellenar = [...fila.querySelectorAll('input:not([type=hidden]), select, textarea')]
+                    .some(c => !c.form || !fila.contains(c.form));
+                if (rellenar) return null;
+                const enlaces = [...fila.querySelectorAll('a[href]')]
+                    .filter(a => !a.matches('[download], [target="_blank"], [href^="mailto:"], [href^="tel:"], [href="#"]'));
+                return enlaces.find(a => !esBoton(a)) ?? enlaces[0] ?? null;
+            };
+
+            const marcar = () => document.querySelectorAll('main tbody tr:not(.fila-enlace)').forEach(fila => {
+                if (enlaceDe(fila)) fila.classList.add('fila-enlace');
+            });
+            marcar();
+            // Los listados que se recargan al filtrar (sin recargar la página)
+            new MutationObserver(marcar).observe(document.querySelector('main'), { childList: true, subtree: true });
+
+            document.addEventListener('click', e => {
+                const fila = e.target.closest('main tbody tr.fila-enlace');
+                if (!fila || e.target.closest('a, button, input, select, textarea, label, form, summary, details')) return;
+                if (window.getSelection().toString()) return;   // estaba seleccionando texto
+                const enlace = enlaceDe(fila);
+                if (!enlace) return;
+                if (e.ctrlKey || e.metaKey) window.open(enlace.href, '_blank'); else location.href = enlace.href;
+            });
+        })();
     </script>
     @stack('scripts')
 </body>
