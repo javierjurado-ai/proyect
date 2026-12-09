@@ -449,8 +449,10 @@ Route::middleware('auth')->group(function () {
         // Listados de alumnos y docentes
         Route::get('/view/alumnos', [AlumnoController::class, 'index'])->name('alumno.index');
         Route::get('/view/alumnos/{persona}', [AlumnoController::class, 'visualizar'])->name('alumno.visualizar')->whereNumber('persona');
+        Route::patch('/view/alumnos/{persona}/estado', [AlumnoController::class, 'cambiarEstado'])->name('alumno.estado')->whereNumber('persona');
         Route::get('/view/docentes', [DocenteController::class, 'index'])->name('docente.index');
         Route::get('/view/docentes/{persona}', [DocenteController::class, 'visualizar'])->name('docente.visualizar')->whereNumber('persona');
+        Route::patch('/view/docentes/{persona}/estado', [DocenteController::class, 'cambiarEstado'])->name('docente.estado')->whereNumber('persona');
 
         // Contratos de los docentes: un contrato por docente y empresa; se modifican las horas de cada curso
         Route::get('/view/docentes/{persona}/contratos/{contrato}/imprimir', [DocenteController::class, 'imprimirContrato'])

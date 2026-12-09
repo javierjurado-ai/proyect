@@ -7,6 +7,8 @@ use App\Models\CursoDocente;
 use App\Models\CursoDocenteModificacion;
 use App\Models\Persona;
 use App\Models\Rol;
+use App\Models\Enums\TipoRol;
+use Illuminate\Support\Facades\DB;
 use App\Services\ContratoDocenteService;
 use App\Services\DocenteService;
 use DomainException;
@@ -160,6 +162,21 @@ class DocenteController extends Controller
         $modificacion->cursoDocente->load('contrato');
 
         return view('docente.anexoImprimir', ['modificacion' => $modificacion, 'asignacion' => $modificacion->cursoDocente]);
+    }
+
+
+    public function cambiarEstado(Request $request, Persona $persona): RedirectResponse
+    {
+        $this->soloAdministradorYCoordinador();
+        $datos = $request->validate(['estado' => ['required', 'in:ALTA,BAJA']]);
+        $rolId = Rol::idDePersona(TipoRol::Docente);
+
+        DB::table('rol_persona')->updateOrInsert(
+            ['persona_id' => $persona->id, 'rol_id' => $rolId],
+            ['estado' => $datos['estado']]
+        );
+
+        return back()->with('ok', 'Estado de docente actualizado a ' . $datos['estado'] . '.');
     }
 
     private function soloAdministradorYCoordinador(): void

@@ -9,6 +9,7 @@ use App\Models\Formacion;
 use App\Models\Persona;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Listado y ficha de los alumnos: personas apuntadas a algún curso (tabla curso_alumno).
@@ -42,7 +43,7 @@ class AlumnoService
             ->when($buscar !== '', fn ($q) => $this->filtroBusqueda($q, $buscar))
             ->withCount(['cursoAlumno as cursos_count'])
             ->withCount(['cursoAlumno as diplomas_count' => fn ($q) => $q->where('diploma', 'SI')])
-            ->with(['empresasComoAlumno:id,nombre'])
+            ->with(['empresasComoAlumno:id,nombre', 'roles' => fn ($q) => $q->where('rol.rol', 'ALUMNO')])
             ->orderBy('primer_apellido')->orderBy('segundo_apellido')->orderBy('nombre')
             ->paginate(15)
             ->withQueryString();

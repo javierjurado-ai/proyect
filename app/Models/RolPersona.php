@@ -17,6 +17,7 @@ class RolPersona extends Model
     protected $fillable = [
         'persona_id',
         'rol_id',
+        'estado',
     ];
 
     protected $casts = [

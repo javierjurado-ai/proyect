@@ -93,7 +93,7 @@
     <div id="listado-docentes">
     <x-interfaz.panel.tarjeta titulo="Listado de docentes">
         <x-tabla.tabla :vacio="$hayFiltro ? 'Ningún docente coincide con la búsqueda.' : 'Todavía no hay docentes asignados a ningún curso.'"
-            :columnas="['Docente', 'DNI / NIE', 'Contacto', ['Cursos', 'center'], ['En marcha', 'center'], ['Horas', 'right']]">
+            :columnas="['Docente', 'DNI / NIE', 'Contacto', ['Cursos', 'center'], ['En marcha', 'center'], ['Horas', 'right'], ['Estado', 'center'], ['Acciones', 'center']]">
             @foreach ($docentes as $d)
                 <tr class="hover:bg-stone-50">
                     <td class="px-4 py-3">
@@ -115,6 +115,19 @@
                         @endif
                     </td>
                     <td class="px-4 py-3 whitespace-nowrap text-right text-slate-700">{{ $horas($d->horas_total) }} h</td>
+                    @php $estadoDocente = $d->roles->first()?->pivot?->estado ?? 'ALTA'; @endphp
+                    <td class="px-4 py-3 text-center">
+                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $estadoDocente === 'ALTA' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">{{ $estadoDocente }}</span>
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                        <form method="POST" action="{{ route('docente.estado', $d) }}">
+                            @csrf @method('PATCH')
+                            <input type="hidden" name="estado" value="{{ $estadoDocente === 'ALTA' ? 'BAJA' : 'ALTA' }}">
+                            <button type="submit" class="rounded-lg border px-3 py-1.5 text-xs font-semibold {{ $estadoDocente === 'ALTA' ? 'border-red-200 text-red-700 hover:bg-red-50' : 'border-green-200 text-green-700 hover:bg-green-50' }}">
+                                {{ $estadoDocente === 'ALTA' ? 'Dar de baja' : 'Dar de alta' }}
+                            </button>
+                        </form>
+                    </td>
                 </tr>
             @endforeach
         </x-tabla.tabla>
