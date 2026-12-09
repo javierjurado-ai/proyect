@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Almacen;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
 use App\Models\Enums\EstadoSerie;
@@ -182,22 +183,43 @@ class DisponibilidadService
     {
         return Articulo::where('activo', true)->where('retornable', LOPD::Si->value)->orderBy('nombre')->get();
     }
-    public function datosIndex(?int $almacenId, ?int $almacenPorDefecto, ?string $desde, int $dias = 14): array
+
+    /**
+     * Datos de la vista disponibilidad.index: un calendario de 4 semanas por artículo.
+     * filas: [['articulo', 'hoy' (libres hoy), 'celdas' => [['libres', 'reservas']], 'minimo' (el peor día)]]
+     */
+    public function datosIndex(?int $almacenId, ?int $almacenPorDefecto, ?string $desde, int $dias = 28): array
     {
-        $almacenId ??= $almacenPorDefecto;
-        $inicio = $desde ? Carbon::parse($desde)->startOfDay() : today();
-        $fechas = collect(range(0, $dias - 1))->map(fn($i) => $inicio->copy()->addDays($i));
+        $almacenes = Almacen::where('activo', true)->orderBy('nombre')->get();
+        $almacen = $almacenes->firstWhere('id', $almacenId ?? $almacenPorDefecto) ?? $almacenes->first();
 
-        $articulos = $almacenId ? $this->articulosDeAlmacen($almacenId) : collect();
-        $datos = $almacenId ? $this->cargar($almacenId, $articulos) : [];
+        // No se puede mirar hacia atrás: las reservas pasadas ya no cuentan
+        $inicio = $desde ? Carbon::parse($desde)->startOfDay()->max(today()) : today();
+        $fechas = collect(range(0, $dias - 1))->map(fn ($i) => $inicio->copy()->addDays($i));
 
-        $calendario = [];
-        foreach ($articulos as $a) {
-            foreach ($fechas as $dia) {
-                $calendario[$a->id][$dia->toDateString()] = $this->libres($datos, $a->id, $dia);
+        $filas = collect();
+        if ($almacen) {
+            $articulos = $this->articulosDeAlmacen($almacen->id);
+            $datos = $this->cargar($almacen->id, $articulos);
+
+            foreach ($articulos as $a) {
+                $celdas = $fechas->map(fn ($dia) => [
+                    'libres'   => $this->libres($datos, $a->id, $dia),
+                    'reservas' => $this->reservasDelDia($datos, $a->id, $dia),
+                ])->all();
+                $hayAlgo = ($datos['base'][$a->id] ?? 0) > 0 || ! empty($datos['vuelven'][$a->id]) || ! empty($datos['reservas'][$a->id]);
+
+                if ($hayAlgo) {   // fuera los artículos sin stock ni movimiento en este almacén
+                    $filas->push([
+                        'articulo' => $a,
+                        'hoy'      => $this->libres($datos, $a->id, today()),
+                        'celdas'   => $celdas,
+                        'minimo'   => min(array_column($celdas, 'libres')),
+                    ]);
+                }
             }
         }
 
-        return compact('almacenId', 'articulos', 'fechas', 'calendario', 'datos');
+        return ['almacenes' => $almacenes, 'almacen' => $almacen, 'desde' => $inicio, 'dias' => $fechas, 'filas' => $filas];
     }
 }
