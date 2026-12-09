@@ -53,9 +53,17 @@
                 :options="$lopd" :value="$alumno->erte->value ?? ($alumno->erte ?? '')" />
                 <x-formulario.seleccion :name="$n('fijo_discontinuo')" label="Fijo discontinuo *" 
                 :options="$lopd" :value="$alumno->fijo_discontinuo->value ?? ($alumno->fijo_discontinuo ?? '')" />
+                <x-formulario.seleccion :name="$n('excedencia')" label="Excedencia *" placeholder=""
+                :options="$lopd" :value="$alumno->excedencia ?? 'NO'" />
+                <x-formulario.seleccion :name="$n('area_funcional')" label="Área funcional" placeholder="-- Sin indicar --"
+                :options="$areasFuncionales ?? \App\Models\Enums\AreaFuncional::opciones()" :value="$alumno->area_funcional->value ?? ''" />
+                <x-formulario.entrada :name="$n('horas_en_jornada')" label="Horas dentro de la jornada" type="number" step="0.5" min="0"
+                    :max="$horasCurso ?? null" :placeholder="isset($horasCurso) ? 'Vacío: según la jornada (' . (float) $horasCurso . ' h si es Sí)' : ''"
+                    :value="$alumno->horas_en_jornada ?? ''" />
                 <x-formulario.seleccion :name="$n('grupo_cotizacion')" label="Grupo de cotización" placeholder="-- Sin indicar --"
                 :options="\App\Models\CursoAlumno::GRUPOS_COTIZACION" :value="$alumno->grupo_cotizacion ?? ''" />
             </div>
+            <p class="mt-2 text-xs text-slate-500">Desde 2026 FUNDAE ya no pide el grupo de cotización (lo toma de la Seguridad Social). La cuenta de cotización se asigna sola si la empresa tiene una; si tiene varias, se elige en la pestaña FUNDAE del curso.</p>
         </fieldset>
 
         <fieldset class="mb-8">

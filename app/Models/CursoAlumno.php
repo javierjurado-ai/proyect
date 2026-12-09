@@ -20,7 +20,9 @@ class CursoAlumno extends Model
         'curso_id',
         'persona_id',
         'empresa_id',
+        'empresa_ccc_id',     // cuenta de cotización del trabajador (FUNDAE 2026)
         'jornada_laboral',
+        'horas_en_jornada',   // horas del curso dentro de la jornada (coste salarial / cofinanciación)
         'certificado_afectado_terrorismo',
         'certificado_afectado_violencia_genero',
         'certificado_discapacidad',
@@ -28,6 +30,8 @@ class CursoAlumno extends Model
         'categoria_profesional',
         'erte',
         'fijo_discontinuo',
+        'excedencia',
+        'area_funcional',
         'diploma',
         'grupo_cotizacion',
         'porcentaje_teleformacion', // antiguo: se sustituye por porcentaje_actividades y horas_conexion
@@ -57,6 +61,8 @@ class CursoAlumno extends Model
 
     protected $casts = [
         'grupo_cotizacion'         => 'integer',
+        'horas_en_jornada'         => 'decimal:2',
+        'area_funcional'           => \App\Models\Enums\AreaFuncional::class,
         'porcentaje_teleformacion' => 'decimal:2',
         'porcentaje_actividades'   => 'decimal:2',
         'horas_conexion'           => 'decimal:2',
@@ -91,23 +97,43 @@ class CursoAlumno extends Model
         return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
     }
 
+    public function empresaCcc(): BelongsTo
+    {
+        return $this->belongsTo(EmpresaCcc::class, 'empresa_ccc_id', 'id');
+    }
+
     public function asistencias(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(CursoAsistencia::class, 'curso_alumno_id', 'id');
     }
 
-    // Datos que FUNDAE pide del participante y que faltan
+    // Textos de datosQueFaltan() que se completan en la pestaña FUNDAE del curso
+    public const FALTA_CCC = 'cuenta de cotización';
+    public const FALTA_CCC_ALTA = 'cuenta de cotización sin alta en FUNDAE';
+    public const FALTA_HORAS = 'horas en jornada';
+    public const FALTA_AREA = 'área funcional'; // ya no se pide (XSD 2026); se mantiene por compatibilidad
+
+    /**
+     * Datos que FUNDAE pide del participante en 2026 y que faltan.
+     * Nombre, NISS, fecha de nacimiento, sexo y grupo de cotización ya no se comunican: FUNDAE los toma
+     * de la Seguridad Social. A cambio, la cuenta de cotización del trabajador tiene que ser de su
+     * empresa y estar dada de alta en la aplicación de FUNDAE.
+     */
     public function datosQueFaltan(): array
     {
         $p = $this->persona;
         $faltan = [];
         if (! $p?->DNI && ! $p?->NIE) $faltan[] = 'DNI/NIE';
-        if (! $p?->numero_seguridad_social) $faltan[] = 'nº de la Seguridad Social';
-        if (! $p?->fecha_nacimiento) $faltan[] = 'fecha de nacimiento';
-        if (! $p?->genero) $faltan[] = 'sexo';
+        if (! $this->empresa_ccc_id) {
+            $faltan[] = self::FALTA_CCC;
+        } elseif ($this->empresaCcc && ! $this->empresaCcc->dadaDeAlta()) {
+            $faltan[] = self::FALTA_CCC_ALTA;
+        }
         if (! $this->categoria_profesional) $faltan[] = 'categoría profesional';
         if (! $this->nivel_estudio) $faltan[] = 'nivel de estudios';
-        if (! $this->grupo_cotizacion) $faltan[] = 'grupo de cotización';
+        if ($this->horas_en_jornada === null) $faltan[] = self::FALTA_HORAS;
+        // El área funcional ya no es obligatoria: el esquema XML de FUNDAE de 2026 no la pide.
+        // Se puede seguir anotando en la matrícula, pero no cuenta como dato pendiente.
 
         return $faltan;
     }

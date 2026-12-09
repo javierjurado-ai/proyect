@@ -11,6 +11,7 @@ use App\Models\CursoDocente;
 use App\Models\CursoDocumento;
 use App\Models\DocenteTutoria;
 use App\Models\Empresa;
+use App\Models\EmpresaCcc;
 use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\Tipo;
 use DomainException;
@@ -59,7 +60,7 @@ class CursoCoordinacionService
 
         $aviso = '';
         if ($comunicacion->tipo === Tipo::Inicio) {
-            $incompletos = CursoAlumno::with('persona')->where('curso_id', $curso->id)->get()->filter(fn ($a) => $a->datosQueFaltan())->count();
+            $incompletos = CursoAlumno::with(['persona', 'empresaCcc'])->where('curso_id', $curso->id)->get()->filter(fn ($a) => $a->datosQueFaltan())->count();
             $aviso = $incompletos ? " Ojo: $incompletos alumnos tienen datos sin rellenar." : '';
         }
         if ($comunicacion->fecha_limite && $comunicacion->fecha_envio->gt($comunicacion->fecha_limite)) {
@@ -84,14 +85,55 @@ class CursoCoordinacionService
         $comunicacion->delete();
     }
 
-    // Grupo de cotización de los alumnos ya matriculados: [id curso_alumno => grupo]
-    public function guardarDatosAlumnos(Curso $curso, array $grupos): void
+    /**
+     * Datos FUNDAE de los alumnos ya matriculados. Cada clave es [id curso_alumno => valor]:
+     *  ccc (id de empresa_ccc), horas (horas en jornada), area (área funcional), grupo (grupo de cotización, opcional).
+     * Solo se guarda lo que llega con valor. Lanza DomainException si la cuenta no es de la empresa
+     * del alumno o si las horas pasan de las del curso.
+     */
+    public function guardarDatosAlumnos(Curso $curso, array $datos): int
     {
-        DB::transaction(function () use ($curso, $grupos) {
-            foreach ($grupos as $id => $grupo) {
-                CursoAlumno::where('curso_id', $curso->id)->where('id', $id)->update(['grupo_cotizacion' => $grupo ?: null]);
+        $horasCurso = app(LimitesImparticionService::class)->horasTotales($curso);
+        $alumnos = CursoAlumno::where('curso_id', $curso->id)->get()->keyBy('id');
+        $ids = collect($datos)->flatMap(fn ($v) => array_keys((array) $v))->unique();
+        $guardados = 0;
+
+        DB::transaction(function () use ($datos, $alumnos, $ids, $horasCurso, &$guardados) {
+            foreach ($ids as $id) {
+                $a = $alumnos->get((int) $id);
+                if (! $a) {
+                    continue;
+                }
+                $cambios = [];
+
+                if (($ccc = $datos['ccc'][$id] ?? '') !== '') {
+                    if (! EmpresaCcc::where('id', $ccc)->where('empresa_id', $a->empresa_id)->exists()) {
+                        throw new DomainException('La cuenta de cotización elegida no es de la empresa del alumno.');
+                    }
+                    $cambios['empresa_ccc_id'] = (int) $ccc;
+                }
+                if (($horas = $datos['horas'][$id] ?? '') !== '') {
+                    if ((float) $horas > $horasCurso + 0.001) {
+                        throw new DomainException('Las horas en jornada no pueden pasar de las del curso (' . $horasCurso . ' h).');
+                    }
+                    $cambios['horas_en_jornada'] = round((float) $horas, 2);
+                    $cambios['jornada_laboral'] = (float) $horas > 0 ? 'SI' : 'NO';
+                }
+                if (($area = $datos['area'][$id] ?? '') !== '') {
+                    $cambios['area_funcional'] = $area;
+                }
+                if (($grupo = $datos['grupo'][$id] ?? '') !== '') {
+                    $cambios['grupo_cotizacion'] = (int) $grupo;
+                }
+
+                if ($cambios) {
+                    $a->update($cambios);
+                    $guardados++;
+                }
             }
         });
+
+        return $guardados;
     }
 
     /* ------------------------------------------------------------------ */

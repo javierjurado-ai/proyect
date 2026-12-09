@@ -36,7 +36,7 @@ class CursoEmpresaService
     {
         $presupuesto = Presupuesto::with('empresa')->findOrFail($presupuestoId);
 
-        if (! in_array($presupuesto->estado_presupuesto, [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado], true)) {
+        if (! in_array($presupuesto->estado_presupuesto, [EstadoPresupuesto::Aceptado], true)) {
             throw new DomainException('Solo se añaden presupuestos aceptados.');
         }
 

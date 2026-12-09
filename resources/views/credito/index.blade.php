@@ -11,7 +11,7 @@
 
     $puedePresupuestar = in_array(
         $rol,
-        [\App\Models\Enums\TipoRol::Coordinador->value, \App\Models\Enums\TipoRol::Administrador->value],
+        [\App\Models\Enums\TipoRol::Comercial->value, \App\Models\Enums\TipoRol::Administrador->value],
         true,
     );
 @endphp

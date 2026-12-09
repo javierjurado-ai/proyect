@@ -45,7 +45,7 @@
         pendiente: null, // persona cuyo formulario está abierto
         error: '',
         requeridos: [
-            'empresa_id', 'jornada_laboral', 'categoria_profesional', 'erte', 'fijo_discontinuo',
+            'empresa_id', 'jornada_laboral', 'categoria_profesional', 'erte', 'fijo_discontinuo', 'excedencia',
             'nivel_estudio', 'diploma', 'certificado_discapacidad',
             'certificado_afectado_terrorismo', 'certificado_afectado_violencia_genero'
         ],
