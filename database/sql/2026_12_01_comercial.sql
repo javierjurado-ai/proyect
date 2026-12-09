@@ -43,8 +43,7 @@ CALL com_fk('presupuesto', 'fk_presupuesto_empresa', 'empresa_id', 'empresa');
 
 -- ===== Empresa: datos comerciales y contrato de encomienda =====
 CALL com_columna('empresa', 'sector', 'VARCHAR(80) NULL AFTER total_trabajadores');
-CALL com_columna('empresa', 'estado_comercial', "ENUM('POTENCIAL','CLIENTE','PERDIDO') NOT NULL DEFAULT 'CLIENTE' AFTER sector");
-CALL com_columna('empresa', 'comercial_id', 'INT NULL AFTER estado_comercial');
+CALL com_columna('empresa', 'comercial_id', 'INT NULL AFTER sector');
 CALL com_columna('empresa', 'encomienda_fecha', 'DATE NULL AFTER comercial_id');
 CALL com_columna('empresa', 'encomienda_documento', 'VARCHAR(255) NULL AFTER encomienda_fecha');
 CALL com_columna('empresa', 'encomienda_baja', 'DATE NULL AFTER encomienda_documento');
@@ -118,6 +117,6 @@ SELECT
         AND COLUMN_NAME IN ('empresa_id','contacto_id','modalidad','nivel','horas_teleformacion','fecha_inicio_prevista','fecha_fin_prevista',
             'validez_hasta','coste_directos','coste_indirectos','coste_organizacion','fecha_envio','fecha_respuesta','motivo_rechazo','observaciones')) AS columnas_presupuesto,
     (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'empresa'
-        AND COLUMN_NAME IN ('sector','estado_comercial','comercial_id','encomienda_fecha','encomienda_documento','encomienda_baja')) AS columnas_empresa,
+        AND COLUMN_NAME IN ('sector','comercial_id','encomienda_fecha','encomienda_documento','encomienda_baja')) AS columnas_empresa,
     (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
         AND TABLE_NAME IN ('empresa_contacto','accion_comercial','objetivo_comercial')) AS tablas_nuevas;
