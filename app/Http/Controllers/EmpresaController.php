@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Empresa;
 use App\Models\EmpresaCcc;
-use App\Models\Enums\EstadoComercial;
 use App\Models\Rol;
 use App\Services\EmpresaService;
 use Illuminate\Database\QueryException;
@@ -172,8 +171,7 @@ class EmpresaController extends Controller
             'dias_vencimiento'   => 'sometimes|integer|min:0|max:365',
             'telefono'           => 'nullable|string|max:20',
             'total_trabajadores' => 'nullable|integer|min:0',
-            'sector'             => 'nullable|string|max:80',
-            'estado_comercial'   => ['nullable', Rule::enum(EstadoComercial::class)],
+            'sector'             => 'nullable|string|max:80',            
             'comercial_id'       => ['nullable', 'integer', Rule::in($this->empresaService->comerciales()->keys()->all())],
             'activo'             => 'sometimes|boolean',
             'fecha_creacion'     => 'nullable|date|before_or_equal:today',

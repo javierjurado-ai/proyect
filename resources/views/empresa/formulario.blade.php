@@ -68,9 +68,7 @@
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Datos comerciales (clientes)</legend>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
                     <x-formulario.entrada name="sector" label="Sector" maxlength="80" :value="$empresa->sector ?? ''" />
-                    <x-formulario.seleccion name="estado_comercial" label="Estado comercial" placeholder="-- Sin indicar --"
-                        :options="collect(\App\Models\Enums\EstadoComercial::cases())->mapWithKeys(fn ($e) => [$e->value => $e->texto()])"
-                        :value="$editando ? ($empresa->estado_comercial?->value ?? '') : 'POTENCIAL'" />
+                    
                     <x-formulario.seleccion name="comercial_id" label="Comercial asignado" placeholder="-- Sin asignar --"
                         :options="$comerciales ?? []" :value="$empresa->comercial_id ?? ($editando ? '' : auth()->user()->persona_id)" />
                 </div>

@@ -8,11 +8,15 @@
 @endphp
 
 <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-    <x-interfaz.panel.metrica titulo="Estado" :valor="$empresa->estado_comercial?->texto() ?? 'Sin indicar'"
-        :detalle="$empresa->comercial ? 'Lleva: ' . trim($empresa->comercial->nombre . ' ' . $empresa->comercial->primer_apellido) : 'Sin comercial asignado'" />
+    <x-interfaz.panel.metrica titulo="Comercial"
+        :valor="$empresa->comercial
+            ? trim($empresa->comercial->nombre . ' ' . $empresa->comercial->primer_apellido)
+            : 'Sin asignar'"
+        :detalle="$empresa->comercial ? 'Comercial asignado a esta empresa' : 'Puedes asignarlo en Datos comerciales'" />
+
     <x-interfaz.panel.metrica titulo="Crédito disponible {{ today()->year }}"
         :valor="$cred['registrado'] ? $euros(max(0, $cred['disponible'])) : 'Sin registrar'"
-:detalle="! $cred['registrado'] ? 'Pídele el dato de FUNDAE'
+            :detalle="! $cred['registrado'] ? 'Pídele el dato de FUNDAE'
             : ($cred['grupo']
                 ? 'Compartido con ' . $cred['grupo']['nombre'] . ' (' . $euros($cred['grupo']['total']) . ')' . ($cred['grupo']['limitado_por'] === 'cotizacion' ? ' · tope por su cotización de FP' : '')
                 : 'de ' . $euros($cred['total']) . ' · ' . $euros($cred['comprometido']) . ' comprometido')"

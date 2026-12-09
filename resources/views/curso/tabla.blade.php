@@ -1,4 +1,24 @@
 @php
+    $puedeGestionar = in_array($rol, [
+        \App\Models\Enums\TipoRol::Administrador->value,
+        \App\Models\Enums\TipoRol::Coordinador->value,
+    ], true);
+
+    $columnas = array_merge(
+        $puedeGestionar ? [['Acciones', 'center']] : [],
+        [
+            'Acción / Grupo',
+            'Formación',
+            'Estado',                       
+            'Empresa formadora',
+            'Empresa cliente',
+            'Inicio',
+            'Fin',
+            'Turno',
+            'Horario',
+            'Aula',
+            'Modalidad',
+        ]
     $puedeGestionar = in_array(
         $rol,
         [\App\Models\Enums\TipoRol::Administrador->value, \App\Models\Enums\TipoRol::Coordinador->value],
@@ -100,19 +120,25 @@
                 {{ $curso->formacion?->nombre ?? '—' }}
             </td>
 
-            {{-- MODALIDAD --}}
+              {{-- ESTADO --}}
             <td class="px-4 py-3">
-                @if ($modalidad)
-                    <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $colorModalidad }}">
-                        {{ $modalidad === 'TELEFORMACION'
-                            ? 'Teleformación'
-                            : \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::lower($modalidad)) }}
-                    </span>
-                @else
-                    —
-                @endif
-            </td>
 
+                <x-interfaz.panel.etiqueta :color="$estadoCurso->color()">
+                    {{ $estadoCurso->texto() }}
+                </x-interfaz.panel.etiqueta>
+
+                @if ($pendientesFundae->isNotEmpty())
+                    <a
+                        href="{{ route('curso.visualizar', [$curso, 'pestana' => 'fundae']) }}"
+                        onclick="event.stopPropagation()"
+                        class="mt-1 block text-xs font-semibold {{ $vencidaFundae ? 'text-red-700' : 'text-amber-700' }} hover:underline"
+                    >
+                        FUNDAE: {{ $pendientesFundae->count() }} sin comunicar
+                    </a>
+                @endif
+
+            </td>
+            
             {{-- EMPRESA FORMADORA --}}
             <td class="px-4 py-3 text-slate-700">
                 {{ $curso->empresa?->nombre ?? '—' }}
@@ -165,24 +191,23 @@
             <td class="px-4 py-3 text-slate-700">
                 {{ $curso->aula ?? '—' }}
             </td>
-
-            {{-- ESTADO --}}
+        
+            {{-- MODALIDAD --}}
             <td class="px-4 py-3">
-
-                <x-interfaz.panel.etiqueta :color="$estadoCurso->color()">
-                    {{ $estadoCurso->texto() }}
-                </x-interfaz.panel.etiqueta>
-
-                @if ($pendientesFundae->isNotEmpty())
-                    <a href="{{ route('curso.visualizar', [$curso, 'pestana' => 'fundae']) }}"
-                        onclick="event.stopPropagation()"
-                        class="mt-1 block text-xs font-semibold {{ $vencidaFundae ? 'text-red-700' : 'text-amber-700' }} hover:underline">
-                        FUNDAE: {{ $pendientesFundae->count() }} sin comunicar
-                    </a>
+                @if ($modalidad)
+                    <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $colorModalidad }}">
+                        {{ $modalidad === 'TELEFORMACION'
+                            ? 'Teleformación'
+                            : \Illuminate\Support\Str::ucfirst(
+                                \Illuminate\Support\Str::lower($modalidad)
+                            )
+                        }}
+                    </span>
+                @else
+                    —
                 @endif
-
             </td>
-
+          
         </tr>
     @endforeach
 
