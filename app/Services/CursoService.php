@@ -53,6 +53,7 @@ class CursoService
         private BonificacionService $bonificacion,
         private LimitesImparticionService $limites,
         private DisponibilidadDocenteService $disponibilidadDocente,
+        private ContratoDocenteService $contratosDocente,
     ) {}
 
     /* ------------------------------------------------------------------ */
@@ -219,7 +220,7 @@ class CursoService
 
         $presupuestosLibres = $puedeEditarEmpresas
             ? Presupuesto::with('empresa:id,nombre')
-                ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Aceptado])
+                ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
                 ->whereNotNull('empresa_id')
                 ->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
                 ->where('formacion_id', $curso->formacion_id)
@@ -492,7 +493,12 @@ class CursoService
         $datos = array_filter($datos, fn ($v) => $v !== null);
         $datos['persona_id'] = $persona->id;
 
-        return CursoDocente::create($datos);
+        $asignacion = CursoDocente::create($datos);
+
+        // Al contrato en vigor que tenga con esa empresa o, si no tiene, a uno nuevo
+        $this->contratosDocente->asegurarContrato($asignacion);
+
+        return $asignacion;
     }
 
     // Matricula alumnos (ya validados). Ignora a los que ya estaban. Devuelve cuántos se han añadido.
@@ -587,6 +593,9 @@ class CursoService
                 DB::table('docente_calendario')->insert(
                     $this->disponibilidadDocente->filasCalendario($cursoDocente->id, $dias, $ini, $fin)
                 );
+
+                // Al contrato en vigor que tenga con esa empresa o, si no tiene, a uno nuevo
+                $this->contratosDocente->asignarContrato($cursoDocente);
 
                 $guardados++;
             }
@@ -946,7 +955,7 @@ class CursoService
         $turnos = $this->opcionesEnum(Turno::cases());
 
         $presupuestosFormacion = $libres()
-            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Aceptado])
+            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
                 ->when($curso?->presupuesto_id, fn ($w) => $w->orWhere('id', $curso->presupuesto_id)))
             ->with('empresa:id,nombre')
             ->orderByDesc('fecha_bonificado')

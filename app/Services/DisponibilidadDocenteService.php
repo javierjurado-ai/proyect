@@ -9,12 +9,30 @@ use App\Models\Enums\Turno;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
-
+/**
+ * Disponibilidad de los docentes al asignarlos a un curso.
+ *
+ * Compara las sesiones del curso (curso_calendario) con las sesiones de los otros cursos que la persona
+ * ya imparte en esas fechas. Si una asignación tiene horario semanal (docente_calendario), solo cuentan
+ * los días de ese horario y dentro de sus horas; si no lo tiene, cuentan todas las sesiones del curso.
+ *
+ * Las horas van siempre como texto "HH:MM" (se comparan bien como cadenas).
+ * Los días de la semana van como número ISO: 1 = lunes … 7 = domingo.
+ */
 class DisponibilidadDocenteService
 {
     public const DIAS = [1 => 'LUNES', 2 => 'MARTES', 3 => 'MIERCOLES', 4 => 'JUEVES', 5 => 'VIERNES', 6 => 'SABADO', 7 => 'DOMINGO'];
 
-   
+    /* ------------------------------------------------------------------ */
+    /*  Datos para la vista de "Agregar docentes"                          */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * - sesionesCurso: [{fecha, dow, tramos: [[ini, fin], …]}]
+     * - horarioCurso:  {dias: [dow…], ini, fin} → horario que se propone al docente
+     * - ocupadas:      [persona_id => [{fecha, dow, ini, fin, curso}]] (solo quien tiene algo en esas fechas)
+     * - estados:       [persona_id => {estado: libre|choca, texto, detalle}]
+     */
     public function datosVista(Curso $curso, iterable $personaIds): array
     {
         $sesionesCurso = $this->sesionesCurso($curso);
@@ -41,23 +59,42 @@ class DisponibilidadDocenteService
      * @param  int[]  $dias  días ISO elegidos
      * @return array [{fecha, dow, ini, fin, curso}]
      */
-    public function choquesDe(Curso $curso, int $personaId, array $dias, string $ini, string $fin): array
+    public function choquesDe(Curso $curso, int $personaId, array $dias, string $ini, string $fin, ?string $desde = null, ?string $hasta = null): array
     {
-        $sesionesCurso = $this->sesionesCurso($curso);
+        $sesionesCurso = $this->entreFechas($this->sesionesCurso($curso), $desde, $hasta);
         $ocupadas      = $this->ocupadas($curso, [$personaId], $sesionesCurso)[$personaId] ?? [];
 
         return $this->choques($this->sesionesDocente($sesionesCurso, $dias, $ini, $fin), $ocupadas);
     }
 
-    /** Horas que suma ese horario en el curso. */
-    public function horasDe(Curso $curso, array $dias, string $ini, string $fin): float
+    /** Solo las sesiones entre dos fechas "Y-m-d" (incluidas). Sin fecha, sin límite por ese lado. */
+    public function entreFechas(array $sesiones, ?string $desde, ?string $hasta): array
+    {
+        return array_values(array_filter($sesiones, fn ($s) =>
+            ($desde === null || $s['fecha'] >= $desde) && ($hasta === null || $s['fecha'] <= $hasta)));
+    }
+
+    /** Horas que suman unas sesiones [{ini, fin}]. */
+    public function horasDeSesiones(array $sesiones): float
     {
         $minutos = 0;
-        foreach ($this->sesionesDocente($this->sesionesCurso($curso), $dias, $ini, $fin) as $s) {
+        foreach ($sesiones as $s) {
             $minutos += $this->minutos($s['fin']) - $this->minutos($s['ini']);
         }
 
         return round($minutos / 60, 2);
+    }
+
+    /** "L, X, V · 09:00–14:00" */
+    public function textoHorario(array $dias, string $ini, string $fin): string
+    {
+        return $dias === [] ? 'Sin días' : implode(', ', array_map(fn ($d) => $this->inicial($d), $dias)) . " · {$ini}–{$fin}";
+    }
+
+    /** Horas que suma ese horario en el curso. */
+    public function horasDe(Curso $curso, array $dias, string $ini, string $fin): float
+    {
+        return $this->horasDeSesiones($this->sesionesDocente($this->sesionesCurso($curso), $dias, $ini, $fin));
     }
 
     /** "LUNES,MIERCOLES" → [1, 3]. Ignora lo que no sea un día válido. */

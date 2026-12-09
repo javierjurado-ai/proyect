@@ -84,7 +84,7 @@
                 </p>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
                     <x-formulario.entrada name="fecha_creacion" label="Fecha de creación" type="date" max="{{ today()->toDateString() }}"
-                        :value="$empresa?->fecha_creacion?->toDateString() ?? ''" />
+                        :value="$editando ? ($empresa->fecha_creacion?->toDateString() ?? '') : ''" />
                     <x-formulario.seleccion name="grupo_mercantil_id" label="Grupo de empresas" placeholder="-- No pertenece a un grupo --"
                         :options="($gruposMercantiles ?? collect())->all() + ['nuevo' => '+ Nuevo grupo…']"
                         :value="$empresa->grupo_mercantil_id ?? ''" />

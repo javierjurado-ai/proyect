@@ -34,6 +34,7 @@ class DatabaseSeeder extends Seeder
 
             // Actividad
             CursoSeeder::class,
+            ContratosDocentesSeeder::class,   // necesita database/sql/2026_12_04_contratos_docentes.sql (si no, se salta)
             CreditoFormativoSeeder::class,
             LogisticaSeeder::class,
             FacturacionSeeder::class,

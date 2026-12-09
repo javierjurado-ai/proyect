@@ -617,7 +617,7 @@ class CursoController extends Controller
         $hora = 'required|date_format:H:i,H:i:s';
 
         return [
-            'presupuesto_id'          => 'required|integer|exists:presupuesto,id',
+            'presupuesto_id'          => 'nullable|integer|exists:presupuesto,id',
             // La acción formativa es obligatoria: el grupo hereda de ella código, objetivos, contenidos,
             // modalidad, nivel y horas (CursoService::conDatosDeAccion). Esos campos solo se usan si la acción aún no los tiene.
             'formacion_id'            => 'required|integer|exists:formacion,id',
