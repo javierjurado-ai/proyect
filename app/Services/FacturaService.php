@@ -43,14 +43,14 @@ class FacturaService
     {
         return Factura::with(['serie', 'empresa', 'curso.formacion'])
             ->withSum('cobros as cobrado', 'importe')
-            ->when(filled($filtros['estado'] ?? null), fn ($q) => $q->where('estado', $filtros['estado']))
-            ->when(filled($filtros['empresa_id'] ?? null), fn ($q) => $q->where('empresa_id', $filtros['empresa_id']))
-            ->when(filled($filtros['curso_id'] ?? null), fn ($q) => $q->where('curso_id', $filtros['curso_id']))
-            ->when(filled($filtros['anio'] ?? null), fn ($q) => $q->whereYear('fecha_emision', $filtros['anio']))
+            ->when(filled($filtros['estado'] ?? null), fn($q) => $q->where('estado', $filtros['estado']))
+            ->when(filled($filtros['empresa_id'] ?? null), fn($q) => $q->where('empresa_id', $filtros['empresa_id']))
+            ->when(filled($filtros['curso_id'] ?? null), fn($q) => $q->where('curso_id', $filtros['curso_id']))
+            ->when(filled($filtros['anio'] ?? null), fn($q) => $q->whereYear('fecha_emision', $filtros['anio']))
             ->orderByDesc('fecha_emision')
             ->orderByDesc('id')
             ->get()
-            ->each(fn ($f) => $f->append('numero_completo'));
+            ->each(fn($f) => $f->append('numero_completo'));
     }
 
     // Factura con líneas y cobros
@@ -244,8 +244,17 @@ class FacturaService
 
             foreach ($original->lineas as $linea) {
                 $rect->lineas()->create(array_merge(
-                    $linea->only(['concepto', 'tipo_coste', 'curso_id', 'articulo_id', 'precio_unitario',
-                                  'descuento_pct', 'tipo_iva', 'exento', 'motivo_exencion']),
+                    $linea->only([
+                        'concepto',
+                        'tipo_coste',
+                        'curso_id',
+                        'articulo_id',
+                        'precio_unitario',
+                        'descuento_pct',
+                        'tipo_iva',
+                        'exento',
+                        'motivo_exencion'
+                    ]),
                     ['cantidad' => -1 * (float) $linea->cantidad]
                 ));
             }
@@ -308,16 +317,17 @@ class FacturaService
     /* ------------------------------------------------------------------ */
 
     // Cursos con alquiler de material pendiente de facturar, con lo que pagaría cada empresa
-    public function alquileresPendientes(): Collection
+    public function alquileresPendientes(?int $coordinadorId = null): Collection
     {
         $cursoIds = PeticionesLogistica::whereNotNull('curso_id')
             ->whereNull('almacen_destino_id')
-            ->whereHas('peticionProductos', fn ($q) => $q->where('cantidad_servida', '>', 0))
+            ->whereHas('peticionProductos', fn($q) => $q->where('cantidad_servida', '>', 0))
             ->distinct()
             ->pluck('curso_id');
 
         return Curso::with('formacion')
             ->whereIn('id', $cursoIds)
+            ->when($coordinadorId !== null, fn($q) => $q->whereHas('contactos', fn($c) => $c->where('persona_id', $coordinadorId)))
             ->orderBy('fecha_fin')
             ->get()
             ->map(function (Curso $curso) {
@@ -330,10 +340,10 @@ class FacturaService
                         'alumnos'    => $r['alumnos'],
                         'parte_pct'  => round($r['parte'] * 100, 2),
                         'peticiones' => array_values(array_unique(array_column($lineas, 'peticiones_logistica_id'))),
-                        'base'       => round(collect($lineas)->sum(fn ($l) => $l['cantidad'] * $l['precio_unitario']), 2),
+                        'base'       => round(collect($lineas)->sum(fn($l) => $l['cantidad'] * $l['precio_unitario']), 2),
                         'lineas'     => $lineas,
                     ];
-                })->filter(fn ($e) => ! empty($e['lineas']))->values();
+                })->filter(fn($e) => ! empty($e['lineas']))->values();
 
                 return [
                     'curso_id'      => $curso->id,
@@ -346,7 +356,7 @@ class FacturaService
                     'empresas'      => $empresas->all(),
                 ];
             })
-            ->filter(fn ($c) => ! empty($c['empresas']))
+            ->filter(fn($c) => ! empty($c['empresas']))
             ->values();
     }
 
@@ -367,7 +377,7 @@ class FacturaService
             throw new DomainException('El curso no tiene empresas cliente a las que facturar', 422);
         }
 
-        $sinRol = collect($reparto)->filter(fn ($r) => ! $r['empresa']->tieneRol(RolEmpresa::Cliente));
+        $sinRol = collect($reparto)->filter(fn($r) => ! $r['empresa']->tieneRol(RolEmpresa::Cliente));
         if ($sinRol->isNotEmpty()) {
             throw new DomainException('Sin el rol CLIENTE: ' . $sinRol->pluck('empresa.nombre')->implode(', '), 422);
         }
@@ -386,7 +396,7 @@ class FacturaService
                 }
 
                 // Fija precio e importe antes de facturar (pedidos servidos antes de existir el alquiler)
-                $peticiones->each(fn ($p) => $this->alquiler->guardar($p));
+                $peticiones->each(fn($p) => $this->alquiler->guardar($p));
                 $lineas = $this->alquiler->lineasFactura($curso, $empresaId, $peticiones);
                 if (empty($lineas)) {
                     continue;
@@ -417,7 +427,7 @@ class FacturaService
     {
         return $this->consultaCargosPendientes()
             ->get()
-            ->groupBy(fn ($i) => $i->peticionLogistica->curso_id . '-' . $i->empresa_id)
+            ->groupBy(fn($i) => $i->peticionLogistica->curso_id . '-' . $i->empresa_id)
             ->map(function ($grupo) {
                 $curso = $grupo->first()->peticionLogistica->curso;
 
@@ -428,8 +438,8 @@ class FacturaService
                     'formacion'     => $curso?->formacion?->nombre,
                     'empresa_id'    => $grupo->first()->empresa_id,
                     'empresa'       => $grupo->first()->empresa?->nombre,
-                    'base'          => round($grupo->sum(fn ($i) => (float) $i->importe_cargo), 2),
-                    'incidencias'   => $grupo->map(fn ($i) => [
+                    'base'          => round($grupo->sum(fn($i) => (float) $i->importe_cargo), 2),
+                    'incidencias'   => $grupo->map(fn($i) => [
                         'id'           => $i->id,
                         'tipo'         => $i->tipo->value,
                         'articulo'     => $i->articulo?->nombre,
@@ -453,13 +463,13 @@ class FacturaService
 
         $facturas = DB::transaction(function () use ($curso, $datos, $cabecera) {
             $porEmpresa = $this->consultaCargosPendientes()
-                ->whereHas('peticionLogistica', fn ($q) => $q->where('curso_id', $curso->id))
-                ->when(! empty($datos['empresa_id']), fn ($q) => $q->where('empresa_id', $datos['empresa_id']))
+                ->whereHas('peticionLogistica', fn($q) => $q->where('curso_id', $curso->id))
+                ->when(! empty($datos['empresa_id']), fn($q) => $q->where('empresa_id', $datos['empresa_id']))
                 ->lockForUpdate()
                 ->get()
                 ->groupBy('empresa_id');
 
-            $sinRol = $porEmpresa->map(fn ($g) => $g->first()->empresa)->filter(fn ($e) => ! $e->tieneRol(RolEmpresa::Cliente));
+            $sinRol = $porEmpresa->map(fn($g) => $g->first()->empresa)->filter(fn($e) => ! $e->tieneRol(RolEmpresa::Cliente));
             if ($sinRol->isNotEmpty()) {
                 throw new DomainException('Sin el rol CLIENTE: ' . $sinRol->pluck('nombre')->implode(', '), 422);
             }
@@ -467,13 +477,14 @@ class FacturaService
             return $porEmpresa->map(function ($incidencias, $empresaId) use ($curso, $cabecera) {
                 $factura = Factura::create($cabecera + ['empresa_id' => $empresaId, 'curso_id' => $curso->id] + $this->cabeceraBorrador());
 
-                $this->guardarLineas($factura, $incidencias->map(fn ($i) => [
+                $this->guardarLineas($factura, $incidencias->map(fn($i) => [
                     'concepto'        => mb_substr(
                         'Cargo por material ' . mb_strtolower($i->tipo->texto()) . ': ' . $i->cantidad . ' x ' . mb_strtolower($i->articulo->nombre)
-                        . ($i->unidad ? ' (nº serie ' . $i->unidad->numero_serie . ')' : '')
-                        . ' · curso ' . $curso->codigo_accion . '/' . $curso->codigo_grupo . ' · pedido nº ' . $i->peticiones_logistica_id
-                        . ($i->descripcion ? ' · ' . $i->descripcion : ''),
-                        0, 200
+                            . ($i->unidad ? ' (nº serie ' . $i->unidad->numero_serie . ')' : '')
+                            . ' · curso ' . $curso->codigo_accion . '/' . $curso->codigo_grupo . ' · pedido nº ' . $i->peticiones_logistica_id
+                            . ($i->descripcion ? ' · ' . $i->descripcion : ''),
+                        0,
+                        200
                     ),
                     'tipo_coste'      => TipoCoste::Otro->value,
                     'curso_id'        => $curso->id,
@@ -501,29 +512,52 @@ class FacturaService
 
     // Cursos y empresas (grupo_empresa) sin factura ordinaria emitida,
     // con el importe facturable (directos + indirectos + organización; sin salariales)
-    public function pendientesFacturar(): Collection
+    public function pendientesFacturar(bool $soloFinalizados = false, ?int $coordinadorId = null): Collection
     {
+        $hoy = today()->toDateString();
+
         return DB::table('grupo_empresa as ge')
             ->join('curso as c', 'c.id', '=', 'ge.curso_id')
             ->join('empresa as e', 'e.id', '=', 'ge.empresa_id')
             ->leftJoin('formacion as f', 'f.id', '=', 'c.formacion_id')
-            ->leftJoin('coste as co', fn ($j) => $j->on('co.curso_id', '=', 'ge.curso_id')->on('co.empresa_id', '=', 'ge.empresa_id'))
-            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('factura as fa')
+            ->leftJoin('presupuesto as p', 'p.id', '=', 'c.presupuesto_id')
+            ->leftJoin('coste as co', fn($j) => $j->on('co.curso_id', '=', 'ge.curso_id')->on('co.empresa_id', '=', 'ge.empresa_id'))
+            ->whereNotExists(fn($q) => $q->select(DB::raw(1))->from('factura as fa')
                 ->whereColumn('fa.curso_id', 'ge.curso_id')
                 ->whereColumn('fa.empresa_id', 'ge.empresa_id')
                 ->where('fa.tipo', TipoFactura::Ordinaria->value)
                 ->whereNotIn('fa.estado', [EstadoFactura::Borrador->value, EstadoFactura::Rectificada->value])
-                // Las facturas de alquiler de material y de cargos por incidencias no cuentan como factura del curso
-                ->whereNotExists(fn ($q2) => $q2->select(DB::raw(1))->from('factura_linea as fl')
+                ->whereNotExists(fn($q2) => $q2->select(DB::raw(1))->from('factura_linea as fl')
                     ->whereColumn('fl.factura_id', 'fa.id')
-                    ->where(fn ($w) => $w->whereNotNull('fl.peticiones_logistica_id')->orWhereNotNull('fl.incidencia_id'))))
+                    ->where(fn($w) => $w->whereNotNull('fl.peticiones_logistica_id')->orWhereNotNull('fl.incidencia_id'))))
+            ->when($soloFinalizados, fn($q) => $q
+                ->whereNull('c.cancelado_at')
+                ->where(fn($w) => $w
+                    ->whereNotNull('c.cerrado_at')
+                    ->orWhere(fn($x) => $x
+                        ->whereDate('c.fecha_inicio', '<=', $hoy)
+                        ->whereNotNull('c.fecha_fin')
+                        ->whereDate('c.fecha_fin', '<', $hoy))))
             ->select([
-                'ge.curso_id', 'c.codigo_accion', 'c.codigo_grupo', 'f.nombre as formacion', 'c.fecha_fin',
-                'ge.empresa_id', 'e.nombre as empresa',
-                'co.directos', 'co.indirectos', 'co.organizacion',
+                'ge.curso_id',
+                'c.codigo_accion',
+                'c.codigo_grupo',
+                'f.nombre as formacion',
+                'c.fecha_fin',
+                'ge.empresa_id',
+                'e.nombre as empresa',
+                'p.estado_presupuesto as presupuesto_estado',
+                DB::raw('CONCAT("P-", p.id) as presupuesto_numero'),
+                'co.directos',
+                'co.indirectos',
+                'co.organizacion',
                 DB::raw('COALESCE(co.directos,0) + COALESCE(co.indirectos,0) + COALESCE(co.organizacion,0) AS importe_facturable'),
                 'co.salariales as salariales_no_facturables',
             ])
+            ->when($coordinadorId !== null, fn($q) => $q->whereExists(fn($x) => $x->select(DB::raw(1))
+                ->from('curso_contacto as cc')
+                ->whereColumn('cc.curso_id', 'ge.curso_id')
+                ->where('cc.persona_id', $coordinadorId)))
             ->orderBy('c.fecha_fin')
             ->get();
     }
@@ -598,7 +632,7 @@ class FacturaService
     public static function reglasSerie($anio): array
     {
         return [
-            'codigo'      => ['required', 'string', 'max:10', Rule::unique('serie_factura', 'codigo')->where(fn ($q) => $q->where('anio', $anio))],
+            'codigo'      => ['required', 'string', 'max:10', Rule::unique('serie_factura', 'codigo')->where(fn($q) => $q->where('anio', $anio))],
             'descripcion' => 'required|string|max:60',
             'anio'        => 'required|integer|min:2000|max:2100',
         ];
@@ -658,7 +692,7 @@ class FacturaService
     private function guardarLineas(Factura $factura, array $lineas): void
     {
         foreach ($lineas as $linea) {
-            $factura->lineas()->create(array_filter($linea, fn ($v) => $v !== null));
+            $factura->lineas()->create(array_filter($linea, fn($v) => $v !== null));
         }
         $factura->recalcularTotales();
     }
