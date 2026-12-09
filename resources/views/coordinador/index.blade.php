@@ -86,6 +86,7 @@
                 </div>
             @endforeach
         </div>
+        
     </x-interfaz.panel.tarjeta>
 
 </x-interfaz.layout.app>
