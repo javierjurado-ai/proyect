@@ -261,10 +261,6 @@
                             @if ($puedeGestionar)
                                 <x-tabla.boton-editar :href="route('credito.edit', $f->credito->id)" />
 
-                                <x-tabla.boton-eliminar
-                                    :action="route('credito.destroy', $f->credito->id)"
-                                    mensaje="¿Eliminar el crédito {{ $anio }} de esta empresa?"
-                                />
                             @endif
                         </div>
                     </td>

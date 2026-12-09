@@ -220,7 +220,7 @@ class CursoService
 
         $presupuestosLibres = $puedeEditarEmpresas
             ? Presupuesto::with('empresa:id,nombre')
-                ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
+                ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Aceptado])
                 ->whereNotNull('empresa_id')
                 ->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
                 ->where('formacion_id', $curso->formacion_id)
@@ -955,7 +955,7 @@ class CursoService
         $turnos = $this->opcionesEnum(Turno::cases());
 
         $presupuestosFormacion = $libres()
-            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
+            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Aceptado])
                 ->when($curso?->presupuesto_id, fn ($w) => $w->orWhere('id', $curso->presupuesto_id)))
             ->with('empresa:id,nombre')
             ->orderByDesc('fecha_bonificado')

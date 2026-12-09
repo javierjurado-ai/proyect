@@ -38,6 +38,32 @@
             --color-marca-950: #082A2F;
         }
     </style>
+
+    <style>
+        {{-- Scrollbar estilizada para el menú lateral --}}
+        .menu-scroll {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(207, 227, 228, 0.28) transparent;
+        }
+
+        .menu-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        .menu-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .menu-scroll::-webkit-scrollbar-thumb {
+            background-color: rgba(207, 227, 228, 0.28);
+            border-radius: 9999px;
+        }
+
+        .menu-scroll::-webkit-scrollbar-thumb:hover {
+            background-color: rgba(207, 227, 228, 0.48);
+        }
+    </style>
 </head>
 
 <body class="bg-stone-100 font-sans text-slate-800 antialiased">
