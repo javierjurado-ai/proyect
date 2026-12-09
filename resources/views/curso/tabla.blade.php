@@ -19,25 +19,8 @@
             'Aula',
             'Modalidad',
         ]
-    $puedeGestionar = in_array(
-        $rol,
-        [\App\Models\Enums\TipoRol::Administrador->value, \App\Models\Enums\TipoRol::Coordinador->value],
-        true,
-    );
+        );
 
-    $columnas = array_merge($puedeGestionar ? [['Acciones', 'center']] : [], [
-        'Acción / Grupo',
-        'Formación',
-        'Modalidad',
-        'Empresa formadora',
-        'Empresa cliente',
-        'Inicio',
-        'Fin',
-        'Turno',
-        'Horario',
-        'Aula',
-        'Estado',
-    ]);
 @endphp
 
 <x-tabla.tabla vacio="Todavía no hay cursos guardados." :columnas="$columnas">
