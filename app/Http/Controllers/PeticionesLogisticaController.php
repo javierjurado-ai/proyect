@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\DatosUsuario;
+use App\Models\Enums\TipoRol;
 use App\Services\IncidenciaService;
 use App\Services\PeticionesLogisticaService;
 use DomainException;
@@ -26,20 +27,25 @@ class PeticionesLogisticaController extends Controller
     {
         try {
             $usuario = $this->logistica->usuario(Auth::user()->persona_id);
-            $datos   = $usuario ? $this->logistica->datosIndex() : [];
+
+            if (! $usuario) {
+                return $this->sinAcceso($request);
+            }
+
+            $coordinadorId = ($usuario['rol'] ?? null) === TipoRol::Coordinador->value
+                ? (int) Auth::user()->persona_id
+                : null;
+
+            $datos = $this->logistica->datosIndex($coordinadorId);
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el inicio de logística.');
-        }
-
-        if (! $usuario) {
-            return $this->sinAcceso($request);
         }
 
         return view('logistica.index', $usuario + $datos);
     }
 
 
-  
+
     public function servirPeticion(Request $request, $id)
     {
         if ($error = $this->quitarLineasVacias($request)) {
@@ -70,14 +76,14 @@ class PeticionesLogisticaController extends Controller
         if (is_array($request->input('incidencias'))) {
             $request->merge(['incidencias' => array_values(array_filter(
                 $request->input('incidencias'),
-                fn ($inc) => ! empty($inc['peticion_producto_id']) && ! empty($inc['tipo'])
+                fn($inc) => ! empty($inc['peticion_producto_id']) && ! empty($inc['tipo'])
             ))]);
         }
         $hayIncidencias = ! empty($request->input('incidencias'));
 
         $sinDevolucion = false;
         if (is_array($request->input('lineas'))) {
-            $conCantidad = array_values(array_filter($request->input('lineas'), fn ($l) => (int) ($l['cantidad'] ?? 0) > 0));
+            $conCantidad = array_values(array_filter($request->input('lineas'), fn($l) => (int) ($l['cantidad'] ?? 0) > 0));
             if (empty($conCantidad) && $hayIncidencias) {
                 $request->request->remove('lineas');
                 $sinDevolucion = true;
@@ -137,8 +143,10 @@ class PeticionesLogisticaController extends Controller
 
     public function asignarArticulo(Request $request, $id, $lineaId)
     {
-        $datos = $request->validate(['articulo_id' => ['required', 'integer', Rule::exists('articulo', 'id')->where('activo', true)]],
-            ['articulo_id.required' => 'Elige el artículo.']);
+        $datos = $request->validate(
+            ['articulo_id' => ['required', 'integer', Rule::exists('articulo', 'id')->where('activo', true)]],
+            ['articulo_id.required' => 'Elige el artículo.']
+        );
 
         try {
             [$texto, $articulo] = $this->logistica->asignarArticulo($id, $lineaId, (int) $datos['articulo_id']);
@@ -182,7 +190,7 @@ class PeticionesLogisticaController extends Controller
         return view('traspasos.index', compact('rol', 'nombre') + $datos);
     }
 
-  
+
     public function formularioTraspaso(Request $request)
     {
         try {
@@ -204,7 +212,7 @@ class PeticionesLogisticaController extends Controller
     {
         $request->merge(['productos' => array_values(array_filter(
             $request->input('productos', []),
-            fn ($p) => ! empty($p['articulo_id']) && (int) ($p['cantidad'] ?? 0) > 0
+            fn($p) => ! empty($p['articulo_id']) && (int) ($p['cantidad'] ?? 0) > 0
         ))]);
 
         $datos = $request->validate([
@@ -233,13 +241,13 @@ class PeticionesLogisticaController extends Controller
             ->with('exito', 'Petición enviada. El otro almacén la verá en «Me piden».');
     }
 
-   
+
     private function quitarLineasVacias(Request $request)
     {
         if (! is_array($request->input('lineas'))) {
             return null;
         }
-        $lineas = array_values(array_filter($request->input('lineas'), fn ($l) => (int) ($l['cantidad'] ?? 0) > 0));
+        $lineas = array_values(array_filter($request->input('lineas'), fn($l) => (int) ($l['cantidad'] ?? 0) > 0));
         if (empty($lineas)) {
             return $this->error($request, 'Indica la cantidad de al menos un artículo', 422);
         }
@@ -262,7 +270,7 @@ class PeticionesLogisticaController extends Controller
             : back()->withInput()->withErrors(['peticion' => $mensaje]);
     }
 
-   
+
     private function errorAccion(Request $request, Throwable $e, string $mensaje)
     {
         if ($e instanceof ValidationException || $e instanceof ModelNotFoundException || $e instanceof HttpExceptionInterface) {
