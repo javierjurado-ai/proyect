@@ -44,6 +44,13 @@
             // Estado general
             $estadoCurso = $curso->estado();
 
+            // Finalizado o cancelado: ya no se edita, solo se consulta
+            $soloConsulta = in_array(
+                $estadoCurso,
+                [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
+                true,
+            );
+
             // Comunicaciones FUNDAE pendientes
             $pendientesFundae = $curso->relationLoaded('comunicacionesFundae')
                 ? $curso->comunicacionesFundae
@@ -60,18 +67,26 @@
 
         <tr class="cursor-pointer hover:bg-stone-50" onclick="window.location='{{ route('curso.visualizar', $curso) }}'">
 
-
+            {{-- ACCIONES --}}
             @if ($puedeGestionar)
                 <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
-                    @if (
-                        !in_array(
-                            $curso->estado(),
-                            [App\Models\Enums\EstadoCurso::Finalizado, App\Models\Enums\EstadoCurso::Cancelado],
-                            true))
-                        <div class="inline-flex items-center gap-2">
+                    <div class="inline-flex items-center gap-2">
+                        @if ($soloConsulta)
+                            <a href="{{ route('curso.visualizar', $curso) }}"
+                                title="Curso {{ mb_strtolower($estadoCurso->texto()) }}: no se puede editar"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-stone-50 focus:outline-none focus:ring-4 focus:ring-stone-200">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
+                                    class="h-3.5 w-3.5" aria-hidden="true">
+                                    <path fill-rule="evenodd"
+                                        d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z"
+                                        clip-rule="evenodd" />
+                                </svg>
+                                Ver
+                            </a>
+                        @else
                             <x-tabla.boton-editar :href="route('curso.edit', $curso->id)" />
-                        </div>
-                    @endif
+                        @endif
+                    </div>
                 </td>
             @endif
 
