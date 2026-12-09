@@ -80,12 +80,11 @@
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Datos del curso
                 </legend>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
-                    <x-formulario.entrada name="codigo_accion" label="Código de acción *" maxlength="45"
-                        :value="$curso->codigo_accion ?? ''" />
+                     <x-formulario.selector name="formacion_id" label="Formación *" placeholder="Busca una formación..."
+                        :options="$formaciones" :value="$curso->formacion_id ?? ''" />
 
-                    <x-formulario.entrada name="codigo_grupo" label="Código de grupo *" maxlength="45"
-                        :value="$curso->codigo_grupo ?? ''" />
-
+                    <x-formulario.seleccion name="presupuesto_id" id="presupuesto_id" label="Presupuesto *"
+                        placeholder="-- Primero selecciona una formación --" :options="[]" :value="$curso->presupuesto_id ?? ''" required/>       
 
                     <x-formulario.selector name="empresa_id" label="Empresa Formadora *"
                         placeholder="Busca una empresa..." :options="$empresas" :value="$curso->empresa_id ?? ''" />
@@ -96,11 +95,12 @@
                     <x-formulario.seleccion name="aula" id="aula-select" label="Aula *"
                         placeholder="-- Elige un aula --" :options="[]" :value="$curso->aula ?? ''" />
 
-                    <x-formulario.selector name="formacion_id" label="Formación *" placeholder="Busca una formación..."
-                        :options="$formaciones" :value="$curso->formacion_id ?? ''" />
+                     <x-formulario.entrada name="codigo_accion" label="Código de acción *" maxlength="45"
+                        :value="$curso->codigo_accion ?? ''" />
 
-                    <x-formulario.seleccion name="presupuesto_id" id="presupuesto_id" label="Presupuesto *"
-                        placeholder="-- Primero selecciona una formación --" :options="[]" :value="$curso->presupuesto_id ?? ''" required/>
+                    <x-formulario.entrada name="codigo_grupo" label="Código de grupo *" maxlength="45"
+                        :value="$curso->codigo_grupo ?? ''" />
+                   
                 </div>
             </fieldset>
 
