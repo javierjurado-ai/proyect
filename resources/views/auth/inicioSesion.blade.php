@@ -8,7 +8,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Iniciar sesión · {{ config('app.name') }}</title>
+    <title>Iniciar sesión · Savia</title>
+    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,52 +20,111 @@
     <style type="text/tailwindcss">
         @theme {
             --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-            --color-marca-50: #EEF6F6;
-            --color-marca-100: #CFE3E4;
-            --color-marca-700: #1D5C63;
-            --color-marca-800: #144950;
-            --color-marca-900: #0E3B41;
-            --color-marca-950: #082A2F;
-            --color-acento: #F2A541;
+            --color-marca-50: #F1F5EF;
+            --color-marca-100: #CFE0D1;
+            --color-marca-700: #557A69;
+            --color-marca-800: #3E5A4F;
+            --color-marca-900: #314A40;
+            --color-marca-950: #24382F;
+            --color-acento: #A8C5AE;
         }
     </style>
 </head>
-<body class="min-h-screen bg-white font-sans text-marca-950">
+<body class="min-h-screen bg-[#F6F4EE] font-sans text-marca-950">
 <div class="flex min-h-screen flex-col lg:flex-row">
 
     {{-- ========== Izquierda: panel de marca ========== --}}
-    <section class="flex flex-col justify-between gap-12 bg-marca-800 px-8 py-10 text-white lg:w-1/2 lg:px-14 lg:py-12">
+    <section class="relative flex flex-col justify-between gap-12 overflow-hidden bg-marca-800 px-8 py-10 text-white lg:w-1/2 lg:px-14 lg:py-12">
         <div class="flex items-center gap-3 text-xl font-extrabold">
-            <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-marca-800">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>
-            </span>
-            {{ config('app.name') }}
+            <x-interfaz.logo class="h-10 w-10" claro />
+            <span class="flex flex-col leading-none">Savia<span class="mt-1 text-xs font-medium text-marca-100">Formación que hace crecer</span></span>
         </div>
 
-        <div class="flex max-w-md flex-col gap-5">
-            <h1 class="text-4xl font-extrabold leading-tight tracking-tight lg:text-5xl">Un único acceso. Cada uno, a su panel.</h1>
-            <p class="text-lg leading-relaxed text-marca-100">Acceso para el equipo de gestión. Al entrar, la plataforma te lleva directamente a lo que necesitas según tu perfil.</p>
+        {{-- Hojas decorativas de fondo --}}
+        <svg class="pointer-events-none absolute -bottom-40 -right-40 w-[34rem] text-white/[0.06]" viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M18 46c0-17 12-28 30-28 0 18-11 30-30 28z" fill="currentColor" />
+        </svg>
+        <svg class="pointer-events-none absolute -top-10 right-24 w-48 rotate-[150deg] text-white/[0.05]" viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M18 46c0-17 12-28 30-28 0 18-11 30-30 28z" fill="currentColor" />
+        </svg>
 
-            <ul class="mt-2 flex flex-col gap-2.5">
-                <li class="flex items-center gap-4 rounded-xl bg-white/10 px-4 py-3">
-                    <span class="h-3 w-3 shrink-0 rounded-full bg-acento"></span>
-                    <span class="w-32 font-bold">Coordinador</span>
-                    <span class="text-sm text-marca-100">Cursos, aulas, alumnos y FUNDAE</span>
-                </li>
-                <li class="flex items-center gap-4 rounded-xl bg-white/10 px-4 py-3">
-                    <span class="h-3 w-3 shrink-0 rounded-full bg-[#8EC5FF]"></span>
-                    <span class="w-32 font-bold">Comercial</span>
-                    <span class="text-sm text-marca-100">Empresas, crédito y presupuestos</span>
-                </li>
-                <li class="flex items-center gap-4 rounded-xl bg-white/10 px-4 py-3">
-                    <span class="h-3 w-3 shrink-0 rounded-full bg-[#C9B6F2]"></span>
-                    <span class="w-32 font-bold">Administrador</span>
-                    <span class="text-sm text-marca-100">Usuarios, roles y configuración</span>
-                </li>
+        {{-- Frases sobre formación: van cambiando solas cada pocos segundos --}}
+        @php
+            $frases = [
+                'Un equipo que aprende es un equipo que crece.',
+                'Cada curso bien organizado es tiempo que ganan las personas.',
+                'Aprender no es un gasto: es la mejor inversión de una empresa.',
+                'Las empresas crecen cuando crecen las personas que las forman.',
+                'Formar hoy es tener mejores equipos mañana.',
+            ];
+            $numeroFrase = array_rand($frases);
+        @endphp
+        <figure id="frases" class="relative flex max-w-lg flex-col gap-6">
+            <span class="text-8xl font-extrabold leading-none text-marca-100" aria-hidden="true">&ldquo;</span>
+            <div class="-mt-10 grid">
+                @foreach ($frases as $i => $frase)
+                    <blockquote data-frase
+                        class="col-start-1 row-start-1 text-3xl font-bold leading-snug tracking-tight transition-all duration-700 lg:text-4xl {{ $i === $numeroFrase ? 'opacity-100 translate-y-0' : 'pointer-events-none opacity-0 translate-y-3' }}">
+                        {{ $frase }}
+                    </blockquote>
+                @endforeach
+            </div>
+            <div class="flex gap-1.5">
+                @foreach ($frases as $i => $frase)
+                    <button type="button" data-punto aria-label="Ver frase {{ $i + 1 }}"
+                        class="h-1.5 rounded-full transition-all duration-500 {{ $i === $numeroFrase ? 'w-6 bg-white' : 'w-2 bg-white/30 hover:bg-white/60' }}"></button>
+                @endforeach
+            </div>
+        </figure>
+
+        {{-- Lo que se gestiona en Savia --}}
+        <div class="relative flex flex-col gap-3">
+            <p class="text-xs font-semibold uppercase tracking-wider text-marca-100/70">Todo en un mismo sitio</p>
+            <ul class="flex flex-wrap gap-2 text-sm font-medium">
+                <li class="flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5"><span class="h-2 w-2 rounded-full bg-marca-100"></span>Cursos</li>
+                <li class="flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5"><span class="h-2 w-2 rounded-full bg-[#E6C27A]"></span>FUNDAE</li>
+                <li class="flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5"><span class="h-2 w-2 rounded-full bg-[#8EC5FF]"></span>Crédito formativo</li>
+                <li class="flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5"><span class="h-2 w-2 rounded-full bg-[#C9B6F2]"></span>Presupuestos y facturas</li>
+                <li class="flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5"><span class="h-2 w-2 rounded-full bg-[#F2A7A0]"></span>Material e inventario</li>
             </ul>
         </div>
 
-        <small class="text-marca-100/80">© {{ date('Y') }} {{ config('app.name') }} · Formación bonificada FUNDAE</small>
+        <script>
+            (() => {
+                const frases = document.querySelectorAll('#frases [data-frase]');
+                const puntos = document.querySelectorAll('#frases [data-punto]');
+                let actual = {{ $numeroFrase }};
+                let temporizador;
+
+                function mostrar(n) {
+                    frases.forEach((f, i) => {
+                        const visible = i === n;
+                        f.classList.toggle('opacity-100', visible);
+                        f.classList.toggle('translate-y-0', visible);
+                        f.classList.toggle('opacity-0', !visible);
+                        f.classList.toggle('translate-y-3', !visible);
+                        f.classList.toggle('pointer-events-none', !visible);
+                    });
+                    puntos.forEach((p, i) => {
+                        p.classList.toggle('w-6', i === n);
+                        p.classList.toggle('bg-white', i === n);
+                        p.classList.toggle('w-2', i !== n);
+                        p.classList.toggle('bg-white/30', i !== n);
+                    });
+                    actual = n;
+                }
+
+                function arrancar() {
+                    clearInterval(temporizador);
+                    temporizador = setInterval(() => mostrar((actual + 1) % frases.length), 6000);
+                }
+
+                puntos.forEach((p, i) => p.addEventListener('click', () => { mostrar(i); arrancar(); }));
+                arrancar();
+            })();
+        </script>
+
+        <small class="relative text-marca-100/80">© {{ date('Y') }} Savia · Formación bonificada FUNDAE</small>
     </section>
 
     {{-- ========== Derecha: formulario ========== --}}

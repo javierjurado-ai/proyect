@@ -18,7 +18,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <title>{{ $titulo }} · {{ config('app.name') }}</title>
+    <title>{{ $titulo }} · Savia</title>
+    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,12 +31,12 @@
     <style type="text/tailwindcss">
         @theme {
             --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-            --color-marca-50: #EEF6F6;
-            --color-marca-100: #CFE3E4;
-            --color-marca-700: #1D5C63;
-            --color-marca-800: #144950;
-            --color-marca-900: #0E3B41;
-            --color-marca-950: #082A2F;
+            --color-marca-50: #F1F5EF;
+            --color-marca-100: #CFE0D1;
+            --color-marca-700: #557A69;
+            --color-marca-800: #3E5A4F;
+            --color-marca-900: #314A40;
+            --color-marca-950: #24382F;
         }
     </style>
 
@@ -66,7 +67,7 @@
     </style>
 </head>
 
-<body class="bg-stone-100 font-sans text-slate-800 antialiased">
+<body class="bg-[#F6F4EE] font-sans text-slate-800 antialiased">
     <div class="flex min-h-screen">
         <x-interfaz.layout.menu :rol="$rol" :contadores="$contadores" />
 
