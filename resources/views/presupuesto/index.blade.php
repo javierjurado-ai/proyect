@@ -32,17 +32,6 @@
 
         <input type="hidden" name="estado" value="{{ $filtro }}" data-fijo>
 
-        <div class="w-32 shrink-0">
-            <label for="validez_desde" class="mb-1 block text-xs font-medium text-slate-700">Validez desde</label>
-            <input id="validez_desde" name="validez_desde" type="date" value="{{ $fDesde ?? '' }}"
-                class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-        </div>
-
-        <div class="w-32 shrink-0">
-            <label for="validez_hasta" class="mb-1 block text-xs font-medium text-slate-700">Hasta</label>
-            <input id="validez_hasta" name="validez_hasta" type="date" value="{{ $fHasta ?? '' }}"
-                class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-        </div>
 
         <div class="w-32 shrink-0">
             <label for="numero" class="mb-1 block text-xs font-medium text-slate-700">Número</label>
@@ -80,6 +69,18 @@
                     <option value="{{ $val }}" @selected(($modalidad ?? '') === $val)>{{ $text }}</option>
                 @endforeach
             </select>
+        </div>
+        
+        <div class="w-32 shrink-0">
+            <label for="validez_desde" class="mb-1 block text-xs font-medium text-slate-700">Validez desde</label>
+            <input id="validez_desde" name="validez_desde" type="date" value="{{ $fDesde ?? '' }}"
+                class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
+        <div class="w-32 shrink-0">
+            <label for="validez_hasta" class="mb-1 block text-xs font-medium text-slate-700">Hasta</label>
+            <input id="validez_hasta" name="validez_hasta" type="date" value="{{ $fHasta ?? '' }}"
+                class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
         </div>
 
         @unless ($esCoordinador)
