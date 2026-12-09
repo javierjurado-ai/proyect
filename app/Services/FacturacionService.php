@@ -53,8 +53,8 @@ class FacturacionService
             fn($q) => $q->where('persona_id', $coordinadorId)
         );
 
-        $cursos   = $coordinadorId === null ? $this->comoArrays($this->facturas->pendientesFacturar()) : collect();
-        $alquiler = $coordinadorId === null ? $this->comoArrays($this->facturas->alquileresPendientes()) : collect();
+        $cursos = $this->comoArrays($this->facturas->pendientesFacturar(soloFinalizados: true, coordinadorId: $coordinadorId));
+        $alquiler = $coordinadorId === null ? $this->comoArrays($this->facturas->alquileresPendientes($coordinadorId)) : collect();
         $cargos   = $coordinadorId === null ? $this->comoArrays($this->facturas->cargosPendientes()) : collect();
 
         // Opciones de los desplegables (antes de filtrar)
