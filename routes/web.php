@@ -30,6 +30,7 @@ use App\Http\Controllers\CursoEmpresaController;
 use App\Http\Controllers\MovimientoAlmacenController;
 use App\Http\Controllers\FacturaController;
 use App\Http\Controllers\FacturaEmpresaProveedoraController;
+use App\Http\Controllers\FundaeExportacionController;
 use App\Http\Controllers\MensajeController;
 use App\Models\PeticionMensajes;
 use App\Models\PeticionTicket;
@@ -320,15 +321,9 @@ Route::middleware('auth')->group(function () {
     // Facturas emitidas a clientes (LOGISTA no las ve)
     Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
         // Pantallas de facturación
-        Route::get('/view/facturas', [FacturacionController::class, 'index'])->name('facturacion.index');
-        Route::get('/view/facturas/{id}', [FacturacionController::class, 'ver'])->name('facturacion.ver')->whereNumber('id');
-        Route::get('/view/facturas/{id}/imprimir', [FacturacionController::class, 'imprimir'])->name('facturacion.imprimir')->whereNumber('id');
-        Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
+
         Route::post('/view/facturas/alquiler/{curso}', [FacturacionController::class, 'crearAlquiler'])->name('facturacion.crearAlquiler')->whereNumber('curso');
         Route::post('/view/facturas/cargos/{curso}', [FacturacionController::class, 'crearCargos'])->name('facturacion.crearCargos')->whereNumber('curso');
-        Route::post('/view/facturas/{id}/emitir', [FacturacionController::class, 'emitir'])->name('facturacion.emitir')->whereNumber('id');
-        Route::delete('/view/facturas/{id}', [FacturacionController::class, 'eliminar'])->name('facturacion.eliminar')->whereNumber('id');
-        Route::post('/view/facturas/{id}/cobros', [FacturacionController::class, 'cobrar'])->name('facturacion.cobrar')->whereNumber('id');
         Route::delete('/view/facturas/{id}/cobros/{cobro}', [FacturacionController::class, 'eliminarCobro'])->name('facturacion.cobro.eliminar')->whereNumber(['id', 'cobro']);
         Route::post('/view/facturas/{id}/rectificar', [FacturacionController::class, 'rectificar'])->name('facturacion.rectificar')->whereNumber('id');
 
@@ -369,8 +364,17 @@ Route::middleware('auth')->group(function () {
 
     // XML de FUNDAE de cada curso (pestaña FUNDAE del curso)
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
-        Route::post('/curso/{curso}/fundae/xml/{tipo}', [\App\Http\Controllers\FundaeExportacionController::class, 'descargarCurso'])->name('curso.fundae.xml')->whereIn('tipo', ['acciones', 'inicio', 'fin']);
-        Route::get('/curso/{curso}/fundae/xml/archivo/{nombre}', [\App\Http\Controllers\FundaeExportacionController::class, 'archivoCurso'])->name('curso.fundae.xml.archivo');
+        Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
+        Route::get('/view/fundae/exportar', [FundaeExportacionController::class, 'index'])->name('fundae.exportar');
+        Route::post('/view/fundae/exportar', [FundaeExportacionController::class, 'descargar'])->name('fundae.exportar.descargar');
+        Route::post('/curso/{curso}/fundae/xml/{tipo}', [FundaeExportacionController::class, 'descargarCurso'])->name('curso.fundae.xml')->whereIn('tipo', ['acciones', 'inicio', 'fin']);
+        Route::get('/curso/{curso}/fundae/xml/archivo/{nombre}', [FundaeExportacionController::class, 'archivoCurso'])->name('curso.fundae.xml.archivo');
+        Route::get('/view/facturas/{id}', [FacturacionController::class, 'ver'])->name('facturacion.ver')->whereNumber('id');
+        Route::post('/view/facturas/{id}/emitir', [FacturacionController::class, 'emitir'])->name('facturacion.emitir')->whereNumber('id');
+        Route::post('/view/facturas/{id}/cobros', [FacturacionController::class, 'cobrar'])->name('facturacion.cobrar')->whereNumber('id');
+        Route::get('/view/facturas/{id}/imprimir', [FacturacionController::class, 'imprimir'])->name('facturacion.imprimir')->whereNumber('id');
+        Route::delete('/view/facturas/{id}', [FacturacionController::class, 'eliminar'])->name('facturacion.eliminar')->whereNumber('id');
+        Route::get('/view/facturas', [FacturacionController::class, 'index'])->name('facturacion.index');
     });
 
     // Créditos formativos FUNDAE (pantalla web): también el coordinador.
@@ -445,8 +449,10 @@ Route::middleware('auth')->group(function () {
         // Listados de alumnos y docentes
         Route::get('/view/alumnos', [AlumnoController::class, 'index'])->name('alumno.index');
         Route::get('/view/alumnos/{persona}', [AlumnoController::class, 'visualizar'])->name('alumno.visualizar')->whereNumber('persona');
+        Route::patch('/view/alumnos/{persona}/estado', [AlumnoController::class, 'cambiarEstado'])->name('alumno.estado')->whereNumber('persona');
         Route::get('/view/docentes', [DocenteController::class, 'index'])->name('docente.index');
         Route::get('/view/docentes/{persona}', [DocenteController::class, 'visualizar'])->name('docente.visualizar')->whereNumber('persona');
+        Route::patch('/view/docentes/{persona}/estado', [DocenteController::class, 'cambiarEstado'])->name('docente.estado')->whereNumber('persona');
 
         // Contratos de los docentes: un contrato por docente y empresa; se modifican las horas de cada curso
         Route::get('/view/docentes/{persona}/contratos/{contrato}/imprimir', [DocenteController::class, 'imprimirContrato'])

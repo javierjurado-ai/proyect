@@ -12,6 +12,7 @@ use App\Models\Persona;
 use App\Models\TipoRetribucion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Listado y ficha de los docentes: personas asignadas a algún curso (tabla curso_docente).
@@ -45,6 +46,7 @@ class DocenteService
         $docentes = Persona::query()
             // Solo las personas que están en curso_docente (que cumplan los filtros, si hay)
             ->whereIn('id', $asignaciones)
+            ->with(['roles' => fn ($q) => $q->where('rol.rol', 'DOCENTE')])
             ->when($buscar !== '', fn ($q) => $this->filtroBusqueda($q, $buscar))
             ->withCount(['cursoDocentes as cursos_count'])
             ->withCount(['cursoDocentes as en_marcha_count' => fn ($q) => $q->whereDate('fecha_inicio', '<=', $hoy)->whereDate('fecha_fin', '>=', $hoy)])

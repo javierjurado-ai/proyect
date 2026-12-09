@@ -107,6 +107,10 @@ class CursoController extends Controller
 
     public function agregarAlumnos(Curso $curso)
     {
+        if (in_array($curso->estado(), [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado], true)) {
+            return redirect()->route('curso.visualizar', $curso)->with('error', 'No se pueden añadir alumnos a un curso terminado o cancelado.');
+        }
+
         try {
             return view('curso.tablaAlumno', $this->cursoService->datosAgregarAlumnos($curso, Auth::user()->persona_id));
         } catch (Throwable $e) {
@@ -116,6 +120,10 @@ class CursoController extends Controller
 
     public function agregarDocentes(Curso $curso)
     {
+        if (in_array($curso->estado(), [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado], true)) {
+            return redirect()->route('curso.visualizar', $curso)->with('error', 'No se pueden añadir docentes a un curso terminado o cancelado.');
+        }
+
         try {
             return view('curso.tablaDocente', $this->cursoService->datosAgregarDocentes($curso, Auth::user()->persona_id));
         } catch (Throwable $e) {

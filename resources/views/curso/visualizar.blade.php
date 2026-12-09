@@ -327,10 +327,12 @@
                             {{ $curso->alumnos->count() }} registrados · {{ $curso->alumnos->count() }}/{{ $plazas['maximo'] }} plazas
                             <span class="text-xs">(FUNDAE: {{ $plazas['texto'] }})</span>
                         </p>
-                        <a href="{{ route('curso.alumno.create', $curso) }}"
-                            class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
-                            + Nuevo alumno
-                        </a>
+                        @if (!in_array($curso->estado(), [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado], true))
+                            <a href="{{ route('curso.alumno.create', $curso) }}"
+                                class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
+                                + Nuevo alumno
+                            </a>
+                        @endif
                     </div>
 
                     <x-tabla.tabla vacio="Todavía no hay alumnos matriculados en este curso." :columnas="[
@@ -389,10 +391,12 @@
                 <x-interfaz.panel.tarjeta titulo="Docentes trabajando">
                     <div class="mb-4 flex items-center justify-between">
                         <p class="text-sm text-slate-500">{{ $curso->docentes->count() }} registrados</p>
-                        <a href="{{ route('curso.docente.create', $curso) }}"
-                            class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
-                            + Nuevo docente
-                        </a>
+                        @if (!in_array($curso->estado(), [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado], true))
+                            <a href="{{ route('curso.docente.create', $curso) }}"
+                                class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
+                                + Nuevo docente
+                            </a>
+                        @endif
                     </div>
 
                     <x-tabla.tabla vacio="Todavía no hay docentes en este curso." :columnas="[

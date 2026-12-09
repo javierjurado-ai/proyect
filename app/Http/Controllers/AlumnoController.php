@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Persona;
 use App\Models\Rol;
+use App\Models\Enums\TipoRol;
+use Illuminate\Support\Facades\DB;
 use App\Services\AlumnoGestionService;
 use App\Services\AlumnoService;
 use Illuminate\Http\Request;
@@ -47,6 +49,21 @@ class AlumnoController extends Controller
         return view('alumno.visualizar', compact('persona', 'inscripciones'));
     }
 
+
+
+    public function cambiarEstado(Request $request, Persona $persona)
+    {
+        $this->soloAdministradorYCoordinador();
+        $datos = $request->validate(['estado' => ['required', 'in:ALTA,BAJA']]);
+        $rolId = Rol::idDePersona(TipoRol::Alumno);
+
+        DB::table('rol_persona')->updateOrInsert(
+            ['persona_id' => $persona->id, 'rol_id' => $rolId],
+            ['estado' => $datos['estado']]
+        );
+
+        return back()->with('ok', 'Estado de alumno actualizado a ' . $datos['estado'] . '.');
+    }
 
     private function soloAdministradorYCoordinador(): void
     {

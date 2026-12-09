@@ -222,7 +222,7 @@ class CursoService
 
         $presupuestosLibres = $puedeEditarEmpresas
             ? Presupuesto::with('empresa:id,nombre')
-                ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado])
+                ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Aceptado])
                 ->whereNotNull('empresa_id')
                 ->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
                 ->where('formacion_id', $curso->formacion_id)
@@ -434,6 +434,27 @@ class CursoService
         });
     }
 
+    /** Impide añadir participantes a cursos finalizados o cancelados. */
+    private function comprobarCursoAdmiteParticipantes(Curso $curso): void
+    {
+        if (in_array($curso->estado(), [EstadoCurso::Finalizado, EstadoCurso::Cancelado], true)) {
+            throw new \DomainException('No se pueden añadir alumnos ni docentes a un curso terminado o cancelado.');
+        }
+    }
+
+    /** Comprueba que el rol concreto de la persona está de alta. */
+    private function comprobarRolActivo(Persona $persona, TipoRol $rol): void
+    {
+        $estado = DB::table('rol_persona')
+            ->where('persona_id', $persona->id)
+            ->where('rol_id', Rol::idDePersona($rol))
+            ->value('estado');
+
+        if ($estado === 'BAJA') {
+            throw new \DomainException('La persona seleccionada está de baja en el rol de ' . strtolower($rol->value) . '.');
+        }
+    }
+
     /* ------------------------------------------------------------------ */
     /*  Alumnos y docentes                                                 */
     /* ------------------------------------------------------------------ */
@@ -453,11 +474,15 @@ class CursoService
     // Datos de la vista para añadir alumnos
     public function datosAgregarAlumnos(Curso $curso, int $personaId): array
     {
+        $this->comprobarCursoAdmiteParticipantes($curso);
+
         return [
             'curso'                 => $curso,
             'plazas'                => $this->limites->plazas($curso),
             'matriculados'          => CursoAlumno::where('curso_id', $curso->id)->count(),
-            'personasDisponibles'   => Persona::whereNotIn('id', $curso->alumnos()->select('persona_id'))->get(),
+            'personasDisponibles'   => Persona::whereNotIn('id', $curso->alumnos()->select('persona_id'))
+                ->whereNotIn('id', DB::table('rol_persona')->join('rol', 'rol.id', '=', 'rol_persona.rol_id')->where('rol.rol', 'ALUMNO')->where('rol_persona.estado', 'BAJA')->select('rol_persona.persona_id'))
+                ->get(),
             'empresas'              => $this->empresasVisibles($personaId),
             'lopd'                  => $this->opcionesEnum(LOPD::cases()),
             'categoriasProfesional' => $this->opcionesEnum(CategoriaProfesional::cases()),
@@ -470,7 +495,11 @@ class CursoService
     // Datos de la vista para añadir docentes (un alumno sí puede ser docente)
     public function datosAgregarDocentes(Curso $curso, int $personaId): array
     {
-        $personas = Persona::whereNotIn('id', $curso->docentes()->select('persona_id'))->get();
+        $this->comprobarCursoAdmiteParticipantes($curso);
+
+        $personas = Persona::whereNotIn('id', $curso->docentes()->select('persona_id'))
+            ->whereNotIn('id', DB::table('rol_persona')->join('rol', 'rol.id', '=', 'rol_persona.rol_id')->where('rol.rol', 'DOCENTE')->where('rol_persona.estado', 'BAJA')->select('rol_persona.persona_id'))
+            ->get();
 
         return [
             'curso'               => $curso,
@@ -494,6 +523,11 @@ class CursoService
 
     public function crearCursoDocente(Persona $persona, array $datos): CursoDocente
     {
+        $curso = Curso::findOrFail((int) $datos['curso_id']);
+        $this->comprobarCursoAdmiteParticipantes($curso);
+        $this->comprobarRolActivo($persona, TipoRol::Docente);
+        $this->agregarRolDocente($persona);
+
         // Si vienen vacíos, que la BD ponga sus valores por defecto
         $datos = array_filter($datos, fn ($v) => $v !== null);
         $datos['persona_id'] = $persona->id;
@@ -509,6 +543,12 @@ class CursoService
     // Matricula alumnos (ya validados). Ignora a los que ya estaban. Devuelve cuántos se han añadido.
     public function matricularAlumnos(Curso $curso, array $alumnos): int
     {
+        $this->comprobarCursoAdmiteParticipantes($curso);
+        foreach ($alumnos as $datosAlumno) {
+            $persona = Persona::findOrFail((int) $datosAlumno['persona_id']);
+            $this->comprobarRolActivo($persona, TipoRol::Alumno);
+        }
+
         $yaMatriculadas = CursoAlumno::where('curso_id', $curso->id)->pluck('persona_id')->all();
         $guardados = 0;
 
@@ -586,6 +626,12 @@ class CursoService
     // Asigna docentes (ya validados). Ignora a los que ya estaban. Devuelve cuántos se han añadido.
     public function asignarDocentes(Curso $curso, array $docentes): int
     {
+        $this->comprobarCursoAdmiteParticipantes($curso);
+        foreach ($docentes as $datosDocente) {
+            $persona = Persona::findOrFail((int) $datosDocente['persona_id']);
+            $this->comprobarRolActivo($persona, TipoRol::Docente);
+        }
+
         $yaAsignados = CursoDocente::where('curso_id', $curso->id)->pluck('persona_id')->all();
         $guardados = 0;
 
@@ -994,7 +1040,7 @@ class CursoService
         $turnos = $this->opcionesEnum(Turno::cases());
 
         $presupuestosFormacion = $libres()
-            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado])
+            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Aceptado])
                 ->when($curso?->presupuesto_id, fn ($w) => $w->orWhere('id', $curso->presupuesto_id)))
             ->with('empresa:id,nombre')
             ->orderByDesc('fecha_bonificado')
