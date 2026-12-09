@@ -53,7 +53,7 @@
         </x-interfaz.layout.menu-seccion>
 
         {{-- Sistema: fijo abajo del todo --}}
-        <x-interfaz.layout.menu-seccion titulo="Sistema" desplegable class="mt-auto border-t border-white/10 pt-3">
+        <x-interfaz.layout.menu-seccion titulo="Sistema" desplegable >
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="persona.index" :contador="$contadores['usuarios'] ?? null">Usuarios</x-interfaz.layout.menu-enlace>
         </x-interfaz.layout.menu-seccion>
     </nav>
