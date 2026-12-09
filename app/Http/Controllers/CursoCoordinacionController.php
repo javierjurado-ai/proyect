@@ -89,18 +89,27 @@ class CursoCoordinacionController extends Controller
         }
     }
 
-    // Grupo de cotización de los alumnos ya matriculados
+    // Datos FUNDAE de los alumnos ya matriculados: cuenta de cotización, horas en jornada, área funcional y grupo
     public function guardarDatosAlumnos(Request $request, Curso $curso)
     {
-        $request->validate(['grupo' => 'array', 'grupo.*' => 'nullable|integer|between:1,11']);
+        $datos = $request->validate([
+            'ccc'     => 'array',
+            'ccc.*'   => 'nullable|integer|exists:empresa_ccc,id',
+            'horas'   => 'array',
+            'horas.*' => 'nullable|numeric|min:0|max:9999.99',
+            'area'    => 'array',
+            'area.*'  => ['nullable', \Illuminate\Validation\Rule::enum(\App\Models\Enums\AreaFuncional::class)],
+            'grupo'   => 'array',
+            'grupo.*' => 'nullable|integer|between:1,11',
+        ]);
 
         try {
-            $this->coordinacion->guardarDatosAlumnos($curso, $request->input('grupo', []));
+            $n = $this->coordinacion->guardarDatosAlumnos($curso, $datos);
         } catch (Throwable $e) {
             return $this->errorAccion($e, $curso, 'fundae', 'No se han podido guardar los datos de los alumnos.');
         }
 
-        return $this->volver($curso, 'fundae', 'Datos de los alumnos guardados.');
+        return $this->volver($curso, 'fundae', $n === 1 ? 'Datos de 1 alumno guardados.' : "Datos de $n alumnos guardados.");
     }
 
     ///////////////////Asistencia////////////////////////

@@ -8,12 +8,14 @@ use App\Models\Centro;
 use App\Models\Coste;
 use App\Models\Curso;
 use App\Models\CursoAlumno;
+use App\Models\EmpresaCcc;
 use App\Models\CursoCalendario;
 use App\Models\CursoContacto;
 use App\Models\CursoDocente;
 use App\Models\Empresa;
 use App\Models\EmpresaRLT;
 use App\Models\Enums\Categoria;
+use App\Models\Enums\AreaFuncional;
 use App\Models\Enums\CategoriaProfesional;
 use App\Models\Enums\EstadoAula;
 use App\Models\Enums\EstadoCurso;
@@ -220,7 +222,7 @@ class CursoService
 
         $presupuestosLibres = $puedeEditarEmpresas
             ? Presupuesto::with('empresa:id,nombre')
-                ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
+                ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado])
                 ->whereNotNull('empresa_id')
                 ->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
                 ->where('formacion_id', $curso->formacion_id)
@@ -281,7 +283,8 @@ class CursoService
             'estado'         => $curso->estado(),
             'comunicaciones' => $curso->comunicacionesFundae()->with('persona')
                 ->orderByRaw('CASE WHEN fecha_envio IS NULL THEN 0 ELSE 1 END')->orderBy('fecha_limite')->get(),
-            'incompletos'    => $curso->alumnos->filter(fn ($a) => $a->datosQueFaltan()),
+            'incompletos'    => $curso->alumnos()->with(['persona', 'empresa.ccc', 'empresaCcc'])->get()->filter(fn ($a) => $a->datosQueFaltan()),
+            'horasCurso'     => $this->limites->horasTotales($curso),
             'asistencia'     => $asistencia,
             'sesion'         => $sesion,
             'expediente'     => $expediente,
@@ -459,6 +462,8 @@ class CursoService
             'lopd'                  => $this->opcionesEnum(LOPD::cases()),
             'categoriasProfesional' => $this->opcionesEnum(CategoriaProfesional::cases()),
             'nivelesEstudio'        => $this->opcionesEnum(NivelEstudio::cases()),
+            'areasFuncionales'      => AreaFuncional::opciones(),
+            'horasCurso'            => $this->limites->horasTotales($curso),
         ];
     }
 
@@ -511,12 +516,14 @@ class CursoService
         $nuevos = collect($alumnos)->pluck('persona_id')->map(fn ($id) => (int) $id)->unique()
             ->reject(fn ($id) => in_array($id, $yaMatriculadas, true))->count();
         $this->limites->comprobarPlazas($curso, $nuevos);
+        $horasCurso = $this->limites->horasTotales($curso);
 
-        DB::transaction(function () use ($alumnos, $curso, $yaMatriculadas, &$guardados) {
+        DB::transaction(function () use ($alumnos, $curso, $yaMatriculadas, $horasCurso, &$guardados) {
             foreach ($alumnos as $datos) {
                 if (in_array((int) $datos['persona_id'], $yaMatriculadas, true)) {
                     continue;
                 }
+                [$jornada, $horasJornada] = $this->horasEnJornada($datos, $horasCurso);
 
                 // Quien se matricula pasa a tener el rol ALUMNO (si no lo tenía ya)
                 Persona::find($datos['persona_id'])?->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Alumno)]);
@@ -525,7 +532,11 @@ class CursoService
                     'curso_id'                              => $curso->id,
                     'persona_id'                            => $datos['persona_id'],
                     'empresa_id'                            => $datos['empresa_id'],
-                    'jornada_laboral'                       => $datos['jornada_laboral'],
+                    'empresa_ccc_id'                        => $this->cccPorDefecto((int) $datos['empresa_id']),
+                    'jornada_laboral'                       => $jornada,
+                    'horas_en_jornada'                      => $horasJornada,
+                    'excedencia'                            => ($datos['excedencia'] ?? 'NO') === 'SI' ? 'SI' : 'NO',
+                    'area_funcional'                        => ($datos['area_funcional'] ?? '') !== '' ? $datos['area_funcional'] : null,
                     'categoria_profesional'                 => $datos['categoria_profesional'],
                     'erte'                                  => $datos['erte'],
                     'fijo_discontinuo'                      => $datos['fijo_discontinuo'],
@@ -542,6 +553,34 @@ class CursoService
         });
 
         return $guardados;
+    }
+
+    /**
+     * Jornada laboral y horas del curso dentro de ella.
+     * Si se indican las horas, mandan (0 = fuera de jornada). Si no: todo el curso si la jornada es SI, 0 si es NO.
+     * Lanza DomainException si las horas pasan de las del curso.
+     */
+    private function horasEnJornada(array $datos, float $horasCurso): array
+    {
+        $horas = $datos['horas_en_jornada'] ?? '';
+        if ($horas === '' || $horas === null) {
+            $horas = ($datos['jornada_laboral'] ?? 'NO') === 'SI' ? $horasCurso : 0.0;
+        }
+        $horas = round((float) $horas, 2);
+
+        if ($horas > $horasCurso + 0.001) {
+            throw new \DomainException('Las horas en jornada (' . $horas . ' h) no pueden pasar de las del curso (' . $horasCurso . ' h).');
+        }
+
+        return [$horas > 0 ? 'SI' : 'NO', $horas];
+    }
+
+    // Si la empresa tiene una sola cuenta de cotización activa, es la del trabajador; si tiene varias, se elige en la pestaña FUNDAE
+    private function cccPorDefecto(int $empresaId): ?int
+    {
+        $cuentas = EmpresaCcc::where('empresa_id', $empresaId)->where('activo', true)->pluck('id');
+
+        return $cuentas->count() === 1 ? (int) $cuentas->first() : null;
     }
 
     // Asigna docentes (ya validados). Ignora a los que ya estaban. Devuelve cuántos se han añadido.
@@ -955,7 +994,7 @@ class CursoService
         $turnos = $this->opcionesEnum(Turno::cases());
 
         $presupuestosFormacion = $libres()
-            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
+            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado])
                 ->when($curso?->presupuesto_id, fn ($w) => $w->orWhere('id', $curso->presupuesto_id)))
             ->with('empresa:id,nombre')
             ->orderByDesc('fecha_bonificado')

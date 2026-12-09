@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Empresa;
+use App\Models\EmpresaCcc;
 use App\Models\Enums\EstadoComercial;
 use App\Models\Rol;
 use App\Services\EmpresaService;
@@ -203,6 +204,72 @@ class EmpresaController extends Controller
     /* =========================================================
      *  AUXILIARES
      * ========================================================= */
+
+    ///////////////////Cuentas de cotización////////////////////////
+
+    public function guardarCcc(Request $request, Empresa $empresa)
+    {
+        $this->comprobarCcc($empresa);
+        $datos = $request->validate([
+            'ccc'         => 'required|string|max:20',
+            'provincia'   => 'nullable|string|max:45',
+            'alta_fundae' => ['nullable', Rule::in(['SI', 'NO'])],
+        ], ['ccc.required' => 'Escribe el código de cuenta de cotización.']);
+
+        try {
+            $cuenta = $this->empresaService->guardarCcc($empresa, $datos);
+        } catch (Throwable $e) {
+            return $this->volverCcc($empresa, $e, 'No se ha podido guardar la cuenta de cotización.');
+        }
+
+        return redirect()->route('empresa.visualizar', $empresa)->with('ok_ccc', 'Cuenta ' . $cuenta->formateada() . ' añadida.');
+    }
+
+    public function altaFundaeCcc(Request $request, Empresa $empresa, EmpresaCcc $ccc)
+    {
+        $this->comprobarCcc($empresa, $ccc);
+        $request->validate(['alta_fundae' => ['required', Rule::in(['SI', 'NO'])]]);
+
+        try {
+            $this->empresaService->altaFundaeCcc($ccc, $request->input('alta_fundae') === 'SI');
+        } catch (Throwable $e) {
+            return $this->volverCcc($empresa, $e, 'No se ha podido cambiar la cuenta de cotización.');
+        }
+
+        return redirect()->route('empresa.visualizar', $empresa)->with('ok_ccc', 'Cuenta ' . $ccc->formateada()
+            . ($request->input('alta_fundae') === 'SI' ? ' marcada como dada de alta en FUNDAE.' : ' marcada como pendiente de alta.'));
+    }
+
+    public function borrarCcc(Empresa $empresa, EmpresaCcc $ccc)
+    {
+        $this->comprobarCcc($empresa, $ccc);
+
+        try {
+            $this->empresaService->borrarCcc($ccc);
+        } catch (Throwable $e) {
+            return $this->volverCcc($empresa, $e, 'No se ha podido borrar la cuenta de cotización.');
+        }
+
+        return redirect()->route('empresa.visualizar', $empresa)->with('ok_ccc', 'Cuenta ' . $ccc->formateada() . ' borrada.');
+    }
+
+    // Solo quien puede editarlas, y la cuenta tiene que ser de la empresa
+    private function comprobarCcc(Empresa $empresa, ?EmpresaCcc $ccc = null): void
+    {
+        $this->comprobarVisible($empresa);
+        abort_unless(in_array($this->rolActual(), ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL'], true), 403);
+        abort_if($ccc && (int) $ccc->empresa_id !== (int) $empresa->id, 404);
+    }
+
+    private function volverCcc(Empresa $empresa, Throwable $e, string $mensaje): RedirectResponse
+    {
+        if (! $e instanceof \DomainException) {
+            report($e);
+        }
+
+        return redirect()->route('empresa.visualizar', $empresa)->withInput()
+            ->with('error_ccc', $e instanceof \DomainException ? $e->getMessage() : $mensaje);
+    }
 
     private function rolActual(): ?string
     {

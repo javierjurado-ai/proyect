@@ -152,6 +152,8 @@
                     </div>
                 </dl>
             </x-interfaz.panel.tarjeta>
+
+            @include('empresa.partials.ccc')
         </x-slot:informacion>
 
         {{-- Cursos en los que participa (grupo_empresa) --}}
