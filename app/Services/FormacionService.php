@@ -10,6 +10,7 @@ use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelFormacion;
 use App\Models\Formacion;
 use App\Models\Persona;
+use App\Models\Presupuesto;
 use App\Models\Rol;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
@@ -88,6 +89,30 @@ class FormacionService
     public function buscar($id): ?Formacion
     {
         return Formacion::find($id);
+    }
+
+    /**
+     * Ficha de la formación: la acción con su área, sus cursos (grupos) y sus presupuestos.
+     * null si no existe.
+     */
+    public function datosFicha($id): ?array
+    {
+        $formacion = Formacion::with('areaProfesional')->find($id);
+        if (! $formacion) {
+            return null;
+        }
+
+        $cursos = $formacion->cursos()
+            ->with(['empresa:id,nombre', 'empresas:id,nombre'])
+            ->orderByDesc('fecha_inicio')
+            ->get();
+
+        $presupuestos = Presupuesto::with('empresa:id,nombre')
+            ->where('formacion_id', $formacion->id)
+            ->orderByDesc('id')
+            ->get();
+
+        return compact('formacion', 'cursos', 'presupuestos');
     }
 
     // [rol, nombre completo] de quien entra; null si no tiene rol o no existe su persona

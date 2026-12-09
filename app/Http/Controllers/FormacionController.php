@@ -41,6 +41,25 @@ class FormacionController extends Controller
         return view('formacion.index', array_merge(compact('formaciones', 'rol', 'nombre'), $filtros, $opciones));
     }
 
+    // Ficha de solo lectura: datos de la acción, sus cursos y sus presupuestos
+    public function visualizar(Request $request, $id)
+    {
+        try {
+            $usuario = $this->formacionService->rolYNombre(Auth::user()->persona_id);
+            $datos   = $this->formacionService->datosFicha($id);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar la formación.');
+        }
+
+        if (! $usuario) {
+            return $this->sinAcceso($request);
+        }
+        abort_if($datos === null, 404);
+        [$rol, $nombre] = $usuario;
+
+        return view('formacion.visualizar', $datos + compact('rol', 'nombre'));
+    }
+
     // Formulario de alta
     public function crearFormulario(Request $request)
     {

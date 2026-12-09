@@ -1,7 +1,9 @@
 <x-tabla.tabla vacio="Todavía no hay formaciones guardadas."
     :columnas="[['Acciones', 'center'],'Código acción', 'Nombre', 'Horas', 'Cursos', 'Activo']">
     @foreach ($formaciones as $formacion)
-        <tr class="hover:bg-stone-50">
+        {{-- Al pulsar la fila se abre la ficha (salvo si se pulsa un enlace o botón, como «Editar») --}}
+        <tr class="cursor-pointer hover:bg-stone-50"
+            onclick="if (!event.target.closest('a, button, form')) location.href = '{{ route('formacion.visualizar', $formacion->id) }}'">
             {{-- ACCIONES --}}
             <td class="px-4 py-3 text-center whitespace-nowrap">
                 <div class="inline-flex items-center gap-2">
@@ -10,7 +12,9 @@
                 </div>
             </td>
             <td class="px-4 py-3 font-mono text-slate-700">{{ $formacion->codigo_accion ?? '—' }}</td>
-            <td class="px-4 py-3 font-semibold text-slate-900">{{ $formacion->nombre }}</td>
+            <td class="px-4 py-3 font-semibold text-slate-900">
+                <a href="{{ route('formacion.visualizar', $formacion->id) }}" class="hover:text-marca-800 hover:underline">{{ $formacion->nombre }}</a>
+            </td>
             <td class="px-4 py-3 whitespace-nowrap text-slate-700">
                 {{ $formacion->horas_totales ? (float) $formacion->horas_totales . ' h' : '—' }}
                 @if ($formacion->modalidad)
