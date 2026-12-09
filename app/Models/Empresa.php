@@ -108,6 +108,12 @@ class Empresa extends Model
     }
 
     // Informes de la representación legal de los trabajadores (tabla empresa_rlt)
+    // Cuentas de cotización a la Seguridad Social
+    public function ccc(): HasMany
+    {
+        return $this->hasMany(EmpresaCcc::class, 'empresa_id', 'id')->orderBy('ccc');
+    }
+
     public function informesRlt(): HasMany
     {
         return $this->hasMany(EmpresaRLT::class, 'empresa_id', 'id');

@@ -37,7 +37,7 @@ class ExpedienteService
 
         $empezado = $estado !== EstadoCurso::NoIniciado;
         $cerrado = $curso->estaCerrado();
-        $alumnos = CursoAlumno::with('persona')->where('curso_id', $curso->id)->get();
+        $alumnos = CursoAlumno::with(['persona', 'empresaCcc'])->where('curso_id', $curso->id)->get();
         $empresas = Empresa::whereIn('id', GrupoEmpresa::where('curso_id', $curso->id)->select('empresa_id'))->orderBy('nombre')->get();
         $coms = $curso->comunicacionesFundae()->get();
         $puntos = [];
