@@ -68,21 +68,33 @@ class PeticionesLogisticaService
     }
 
     // Datos del panel logistica.index (peticiones pendientes, las 5 primeras con detalle)
-    public function datosIndex(): array
+    public function datosIndex(?int $coordinadorId = null): array
     {
-        $pendientes = PeticionesLogistica::where('estado', Estado::Pendiente)->orderBy('fecha')->get();
+        $esCoordinador = $coordinadorId !== null;
+        $suyo = fn($c) => $c->where('persona_id', $coordinadorId);
 
-        $esUrgente = fn ($p) => $p->fecha && $p->fecha->lte(now()->addDays(2));
+        $todas = PeticionesLogistica::with('curso.formacion')
+            ->when(
+                $esCoordinador,
+                fn($q) => $q->whereHas('curso.contactos', $suyo)->orderByDesc('fecha'),
+                fn($q) => $q->where('estado', Estado::Pendiente)->orderBy('fecha'),
+            )
+            ->get();
 
-        $peticiones = $pendientes->take(5)->map(fn ($p) => [
+        $esUrgente  = fn($p) => $p->estado === Estado::Pendiente && $p->fecha && $p->fecha->lte(now()->addDays(2));
+        $pendientes = $todas->where('estado', Estado::Pendiente);
+
+        $peticiones = $todas->take($esCoordinador ? 20 : 5)->map(fn($p) => [
             'id'       => $p->id,
-            'etiqueta' => $esUrgente($p) ? 'Urgente' : 'Pendiente',
+            'curso_id' => $p->curso_id,
+            'etiqueta' => $esUrgente($p) ? 'Urgente' : ucfirst(strtolower($p->estado->value)),
             'color'    => $esUrgente($p) ? 'rojo' : 'gris',
             'titulo'   => 'Petición #' . $p->id,
-            'detalle'  => 'Para el ' . $p->fecha?->format('d/m/Y'),
+            'detalle'  => ($p->curso ? $p->curso->codigo_accion . '/' . $p->curso->codigo_grupo . ' · ' . ($p->curso->formacion?->nombre ?? '') . ' · ' : '')
+                . 'Para el ' . $p->fecha?->format('d/m/Y'),
         ])->all();
 
-        return [
+        $datos = [
             'porServir'             => $pendientes->count(),
             'urgentes'              => $pendientes->filter($esUrgente)->count(),
             'peticiones'            => $peticiones,
@@ -90,7 +102,30 @@ class PeticionesLogisticaService
             'devolucionesAtrasadas' => 0,
             'traspasosPorEnviar'    => 0,
             'bajoMinimo'            => collect(),
+            'totalPeticiones'       => $todas->count(),
+            'misCursos'             => collect(),
         ];
+
+        if ($esCoordinador) {
+            $cursos = Curso::whereHas('contactos', $suyo)
+                ->with('formacion')
+                ->withCount('peticionesLogistica')
+                ->orderByDesc('fecha_inicio')
+                ->get();
+
+            $datos['misCursos'] = $cursos->map(fn($c) => [
+                'id'          => $c->id,
+                'titulo'      => $c->codigo_accion . '/' . $c->codigo_grupo . ' · ' . ($c->formacion?->nombre ?? 'Curso'),
+                'estado'      => $c->estado()->texto(),
+                'color'       => $c->estado()->color(),
+                'peticiones'  => $c->peticiones_logistica_count,
+            ]);
+
+            // Equipos con nº de serie que sus cursos tienen prestados ahora
+            $datos['materialFuera'] = \App\Models\ArticuloSerie::whereIn('curso_id', $cursos->pluck('id'))->count();
+        }
+
+        return $datos;
     }
 
     /* ------------------------------------------------------------------ */
@@ -118,8 +153,8 @@ class PeticionesLogisticaService
             [$lineasMov, $porLinea] = $this->prepararLineas(
                 $peticion,
                 $datos['lineas'] ?? null,
-                fn ($p) => $p->cantidad - $p->cantidad_servida,
-                fn ($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
+                fn($p) => $p->cantidad - $p->cantidad_servida,
+                fn($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
                     ->where('almacen_id', $peticion->almacen_id)
                     ->where('estado', EstadoSerie::Disponible->value)
                     ->orderBy('id')->limit($cantidad)->pluck('id')->all(),
@@ -189,13 +224,13 @@ class PeticionesLogisticaService
         $seriesConDano  = $this->incidenciaService->unidades($incidencias, false);
 
         [$peticion, $creadas] = DB::transaction(function () use ($peticion, $datos, $almacenId, $incidencias, $perdidas, $seriesPerdidas, $seriesConDano, $sinDevolucion, $personaId) {
-            $pendienteDe = fn ($p) => $p->articulo?->retornable === LOPD::Si
+            $pendienteDe = fn($p) => $p->articulo?->retornable === LOPD::Si
                 ? $p->pendiente_devolucion - ($perdidas[$p->id] ?? 0)
                 : 0;
 
             $devolucion = null;
             $porLinea   = [];
-            $quedaAlgo  = $peticion->peticionProductos->contains(fn ($p) => $pendienteDe($p) > 0);
+            $quedaAlgo  = $peticion->peticionProductos->contains(fn($p) => $pendienteDe($p) > 0);
 
             // Si solo se declaran pérdidas (o se pierde todo lo que quedaba), no hay devolución
             if (! $sinDevolucion && (isset($datos['lineas']) || $quedaAlgo || $incidencias->isEmpty())) {
@@ -204,7 +239,7 @@ class PeticionesLogisticaService
                     $datos['lineas'] ?? null,
                     $pendienteDe,
                     // Primero las unidades con daño declarado; nunca las perdidas
-                    fn ($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
+                    fn($articulo, $cantidad) => ArticuloSerie::where('articulo_id', $articulo->id)
                         ->where('curso_id', $peticion->curso_id)
                         ->where('estado', EstadoSerie::Prestado->value)
                         ->whereNotIn('id', $seriesPerdidas ?: [0])
@@ -232,7 +267,7 @@ class PeticionesLogisticaService
             // DEVUELTA cuando ya no queda nada retornable fuera (lo perdido no cuenta)
             $quedaFuera = $peticion->peticionProductos()
                 ->whereRaw('cantidad_devuelta + cantidad_perdida < cantidad_servida')
-                ->whereHas('articulo', fn ($q) => $q->where('retornable', LOPD::Si->value))
+                ->whereHas('articulo', fn($q) => $q->where('retornable', LOPD::Si->value))
                 ->exists();
             if (! $quedaFuera) {
                 $peticion->estado = EstadoLogistica::Devuelta;
@@ -266,21 +301,21 @@ class PeticionesLogisticaService
 
         // Los carritos sin enviar (estado NULL) no son de logística todavía
         $base = PeticionesLogistica::whereNull('almacen_destino_id')->whereNotNull('estado')
-            ->when(filled($almacenId), fn ($q) => $q->where('almacen_id', $almacenId));
+            ->when(filled($almacenId), fn($q) => $q->where('almacen_id', $almacenId));
 
         // El contador del menú no depende de los filtros de búsqueda
         $contadores = ['pedidos' => (clone $base)->whereIn('estado', $grupos['servir'])->count() ?: null];
 
-        $base->when($f['fDesde'] !== '', fn ($q) => $q->whereDate('fecha_necesaria', '>=', $f['fDesde']))
-            ->when($f['fHasta'] !== '', fn ($q) => $q->whereDate('fecha_necesaria', '<=', $f['fHasta']))
-            ->when($f['formacionNombre'] !== '', fn ($q) => $q->whereHas('curso.formacion', fn ($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")))
-            ->when($f['centroNombre'] !== '', fn ($q) => $q->whereHas('centro', fn ($c) => $c->where('nombre', 'like', "%{$f['centroNombre']}%")))
+        $base->when($f['fDesde'] !== '', fn($q) => $q->whereDate('fecha_necesaria', '>=', $f['fDesde']))
+            ->when($f['fHasta'] !== '', fn($q) => $q->whereDate('fecha_necesaria', '<=', $f['fHasta']))
+            ->when($f['formacionNombre'] !== '', fn($q) => $q->whereHas('curso.formacion', fn($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")))
+            ->when($f['centroNombre'] !== '', fn($q) => $q->whereHas('centro', fn($c) => $c->where('nombre', 'like', "%{$f['centroNombre']}%")))
             // Material: nombre del artículo o texto libre de la línea
-            ->when($f['materialTexto'] !== '', fn ($q) => $q->whereHas('peticionProductos', fn ($l) => $l->where(fn ($w) => $w
+            ->when($f['materialTexto'] !== '', fn($q) => $q->whereHas('peticionProductos', fn($l) => $l->where(fn($w) => $w
                 ->where('producto', 'like', "%{$f['materialTexto']}%")
-                ->orWhereHas('articulo', fn ($a) => $a->where('nombre', 'like', "%{$f['materialTexto']}%")))));
+                ->orWhereHas('articulo', fn($a) => $a->where('nombre', 'like', "%{$f['materialTexto']}%")))));
 
-        $contar   = fn (array $estados) => (clone $base)->whereIn('estado', $estados)->count();
+        $contar   = fn(array $estados) => (clone $base)->whereIn('estado', $estados)->count();
         $pestanas = [
             'servir'   => ['Por servir', $contar($grupos['servir'])],
             'fuera'    => ['Material fuera', $contar($grupos['fuera'])],
@@ -290,7 +325,7 @@ class PeticionesLogisticaService
 
         $peticiones = (clone $base)
             ->with(['curso.formacion', 'centro', 'almacen', 'peticionProductos.articulo'])
-            ->when(isset($grupos[$filtro]), fn ($q) => $q->whereIn('estado', $grupos[$filtro]))
+            ->when(isset($grupos[$filtro]), fn($q) => $q->whereIn('estado', $grupos[$filtro]))
             ->orderByRaw('fecha_necesaria IS NULL, fecha_necesaria')
             ->get();
 
@@ -298,13 +333,13 @@ class PeticionesLogisticaService
 
         // Opciones de los desplegables: solo lo que aparece en pedidos de cursos
         $pedidos           = PeticionesLogistica::whereNull('almacen_destino_id')->whereNotNull('estado');
-        $formacionesFiltro = Formacion::whereHas('cursos', fn ($c) => $c->whereIn('id', (clone $pedidos)->select('curso_id')))
+        $formacionesFiltro = Formacion::whereHas('cursos', fn($c) => $c->whereIn('id', (clone $pedidos)->select('curso_id')))
             ->orderBy('nombre')->pluck('nombre');
         $centrosFiltro     = Centro::whereIn('id', (clone $pedidos)->select('centro_id'))->orderBy('nombre')->pluck('nombre');
 
         // Faltas por fechas de los pendientes (un cálculo por almacén)
         $faltas     = [];
-        $pendientes = $peticiones->filter(fn ($p) => in_array($p->estado->value, self::PENDIENTES, true) && $p->almacen_id);
+        $pendientes = $peticiones->filter(fn($p) => in_array($p->estado->value, self::PENDIENTES, true) && $p->almacen_id);
         foreach ($pendientes->groupBy('almacen_id') as $idAlmacen => $grupo) {
             $datos = $this->disponibilidad->cargar($idAlmacen, $this->disponibilidad->articulosDeAlmacen($idAlmacen));
             foreach ($grupo as $p) {
@@ -318,7 +353,7 @@ class PeticionesLogisticaService
     // Filtros de la barra de pedidos, ya limpios (las fechas solo se aceptan en formato AAAA-MM-DD)
     public function filtrosPedidosDe(Request $request): array
     {
-        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+        $fecha = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
 
         return [
             'fDesde'          => $fecha($request->query('fecha_desde')),
@@ -333,9 +368,19 @@ class PeticionesLogisticaService
     public function datosPeticion($id): ?array
     {
         $peticion = PeticionesLogistica::with([
-            'curso.formacion', 'centro', 'almacen', 'almacenDestino', 'solicitante', 'peticionProductos.articulo',
-            'incidencias.articulo', 'incidencias.unidad', 'incidencias.empresa', 'incidencias.lineasFactura',
-            'movimientos.persona', 'movimientos.lineas.articulo', 'movimientos.lineas.unidad',
+            'curso.formacion',
+            'centro',
+            'almacen',
+            'almacenDestino',
+            'solicitante',
+            'peticionProductos.articulo',
+            'incidencias.articulo',
+            'incidencias.unidad',
+            'incidencias.empresa',
+            'incidencias.lineasFactura',
+            'movimientos.persona',
+            'movimientos.lineas.articulo',
+            'movimientos.lineas.unidad',
         ])->findOrFail($id);
 
         // Un carrito sin enviar todavía es cosa del coordinador
@@ -351,7 +396,7 @@ class PeticionesLogisticaService
             $enAlmacen = (int) optional($stock->get($p->articulo_id)?->firstWhere('almacen_id', $peticion->almacen_id))->cantidad;
             $porServir = max(0, $p->cantidad - $p->cantidad_servida);
             $otros     = ($stock->get($p->articulo_id) ?? collect())
-                ->filter(fn ($s) => $s->almacen_id != $peticion->almacen_id && $s->cantidad > 0)
+                ->filter(fn($s) => $s->almacen_id != $peticion->almacen_id && $s->cantidad > 0)
                 ->values();
 
             return [
@@ -374,14 +419,14 @@ class PeticionesLogisticaService
         // Para declarar incidencias al devolver: unidades prestadas al curso y empresas a las que cobrar
         $unidadesFuera = $puedeDevolver && $peticion->curso_id
             ? ArticuloSerie::where('curso_id', $peticion->curso_id)->where('estado', EstadoSerie::Prestado->value)
-                ->whereIn('articulo_id', $articuloIds)->orderBy('numero_serie')->get(['id', 'articulo_id', 'numero_serie'])
-                ->groupBy('articulo_id')->map(fn ($g) => $g->pluck('numero_serie', 'id'))
+            ->whereIn('articulo_id', $articuloIds)->orderBy('numero_serie')->get(['id', 'articulo_id', 'numero_serie'])
+            ->groupBy('articulo_id')->map(fn($g) => $g->pluck('numero_serie', 'id'))
             : collect();
         $empresasCurso = $peticion->curso ? $peticion->curso->empresas()->orderBy('nombre')->pluck('nombre', 'empresa.id') : collect();
 
         // Líneas de texto libre: catálogo para asignarles un artículo. Almacén: se puede cambiar si no ha salido nada
         $pendiente = in_array($peticion->estado?->value, self::PENDIENTES, true);
-        $catalogo  = $pendiente && $peticion->peticionProductos->contains(fn ($l) => ! $l->articulo_id && $l->cantidad_servida === 0)
+        $catalogo  = $pendiente && $peticion->peticionProductos->contains(fn($l) => ! $l->articulo_id && $l->cantidad_servida === 0)
             ? Articulo::where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'codigo', 'retornable'])
             : collect();
         $almacenesCambio = $pendiente && ! $peticion->esTraspaso() && $peticion->peticionProductos->sum('cantidad_servida') === 0
@@ -421,8 +466,10 @@ class PeticionesLogisticaService
     {
         $peticion = PeticionesLogistica::with('peticionProductos')->findOrFail($id);
 
-        if ($peticion->esTraspaso() || ! in_array($peticion->estado?->value, self::PENDIENTES, true)
-            || $peticion->peticionProductos->sum('cantidad_servida') > 0) {
+        if (
+            $peticion->esTraspaso() || ! in_array($peticion->estado?->value, self::PENDIENTES, true)
+            || $peticion->peticionProductos->sum('cantidad_servida') > 0
+        ) {
             throw new DomainException('El almacén solo se cambia antes de servir nada.', 409);
         }
 
@@ -443,7 +490,7 @@ class PeticionesLogisticaService
 
         $almacen = $misAlmacenes->firstWhere('id', (int) $almacenId) ?? $misAlmacenes->first();
 
-        $consulta = fn () => PeticionesLogistica::whereNotNull('almacen_destino_id')
+        $consulta = fn() => PeticionesLogistica::whereNotNull('almacen_destino_id')
             ->with(['almacen', 'almacenDestino', 'curso.formacion', 'solicitante', 'peticionProductos.articulo']);
 
         $mePiden  = $almacen ? $consulta()->where('almacen_id', $almacen->id)->orderByRaw("estado = 'COMPLETADA', fecha_necesaria")->get() : collect();
@@ -455,13 +502,13 @@ class PeticionesLogisticaService
         $enCamino  = $hePedido->whereIn('estado', [EstadoLogistica::Pendiente, EstadoLogistica::EnProceso])->count();
 
         // Opciones de los desplegables, sacadas de los traspasos de esta dirección
-        $otro              = fn ($t) => $lado === 'pedido' ? $t->almacen?->nombre : $t->almacenDestino?->nombre;
+        $otro              = fn($t) => $lado === 'pedido' ? $t->almacen?->nombre : $t->almacenDestino?->nombre;
         $almacenesFiltro   = $traspasos->map($otro)->filter()->unique()->sort()->values();
-        $formacionesFiltro = $traspasos->map(fn ($t) => $t->curso?->formacion?->nombre)->filter()->unique()->sort()->values();
+        $formacionesFiltro = $traspasos->map(fn($t) => $t->curso?->formacion?->nombre)->filter()->unique()->sort()->values();
         $estadosFiltro     = self::ESTADOS_TRASPASO;
 
         // Se filtra sobre la lista ya cargada (no está paginada)
-        $contiene  = fn ($texto, $buscado) => mb_stripos((string) $texto, $buscado) !== false;
+        $contiene  = fn($texto, $buscado) => mb_stripos((string) $texto, $buscado) !== false;
         $traspasos = $traspasos->filter(function ($t) use ($otro, $contiene, $f) {
             $necesaria = $t->fecha_necesaria?->toDateString();
 
@@ -473,7 +520,7 @@ class PeticionesLogisticaService
 
             // Material: nombre del artículo o texto libre de alguna línea
             if ($f['materialTexto'] !== '' && ! $t->peticionProductos->contains(
-                fn ($l) => $contiene($l->articulo?->nombre, $f['materialTexto']) || $contiene($l->producto, $f['materialTexto'])
+                fn($l) => $contiene($l->articulo?->nombre, $f['materialTexto']) || $contiene($l->producto, $f['materialTexto'])
             )) return false;
 
             return true;
@@ -488,7 +535,7 @@ class PeticionesLogisticaService
     // Filtros de la barra de traspasos, ya limpios (las fechas solo se aceptan en formato AAAA-MM-DD)
     public function filtrosTraspasosDe(Request $request): array
     {
-        $fecha = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+        $fecha = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
 
         return [
             'fDesde'          => $fecha($request->query('fecha_desde')),
@@ -507,7 +554,7 @@ class PeticionesLogisticaService
         $destino   = (int) ($destino ?? $destinoPorDefecto);
         $origen    = (int) ($origen ?? $almacenes->firstWhere('id', '!=', $destino)?->id);
         $articulos = Articulo::where('activo', true)->orderBy('nombre')->get();
-        $stock     = Stock::all()->groupBy('articulo_id')->map(fn ($filas) => $filas->pluck('cantidad', 'almacen_id'));
+        $stock     = Stock::all()->groupBy('articulo_id')->map(fn($filas) => $filas->pluck('cantidad', 'almacen_id'));
         $cursos    = Curso::with('formacion')->whereDate('fecha_fin', '>=', today())->orderBy('fecha_inicio')->get();
 
         return compact('almacenes', 'origen', 'destino', 'articulos', 'stock', 'cursos', 'inicial');
@@ -574,8 +621,8 @@ class PeticionesLogisticaService
 
         // Sin líneas: todo lo pendiente
         if ($lineas === null) {
-            $lineas = $productos->map(fn ($p) => ['peticion_producto_id' => $p->id, 'cantidad' => $pendienteDe($p)])
-                ->filter(fn ($l) => $l['cantidad'] > 0)->values()->all();
+            $lineas = $productos->map(fn($p) => ['peticion_producto_id' => $p->id, 'cantidad' => $pendienteDe($p)])
+                ->filter(fn($l) => $l['cantidad'] > 0)->values()->all();
         }
 
         if (empty($lineas)) {
