@@ -8,6 +8,7 @@ use App\Models\Curso;
 use App\Models\CursoCalendario;
 use App\Models\Empresa;
 use App\Models\Enums\Categoria;
+use App\Models\Enums\AreaFuncional;
 use App\Models\Enums\CategoriaProfesional;
 use App\Models\Enums\EstadoAula;
 use App\Models\Enums\LOPD;
@@ -180,11 +181,16 @@ class CursoController extends Controller
             'alumnos.*.certificado_afectado_terrorismo'       => $siNo,
             'alumnos.*.certificado_afectado_violencia_genero' => $siNo,
             'alumnos.*.grupo_cotizacion'                      => ['nullable', 'integer', 'between:1,11'],
+            'alumnos.*.horas_en_jornada'                      => ['nullable', 'numeric', 'min:0', 'max:9999.99'],
+            'alumnos.*.excedencia'                            => ['nullable', Rule::enum(LOPD::class)],
+            'alumnos.*.area_funcional'                        => ['nullable', Rule::enum(AreaFuncional::class)],
         ], [
             'alumnos.required'                     => 'Añade al menos un alumno.',
             'alumnos.*.*.required'                 => 'Faltan datos de algún alumno.',
             'alumnos.*.categoria_profesional.enum' => 'La categoría profesional no es válida.',
             'alumnos.*.nivel_estudio.enum'         => 'El nivel de estudios no es válido.',
+            'alumnos.*.area_funcional.enum'        => 'El área funcional no es válida.',
+            'alumnos.*.horas_en_jornada.numeric'   => 'Las horas en jornada tienen que ser un número.',
             'alumnos.*.*.enum'                     => 'Algún campo Sí/No tiene un valor no válido.',
         ]);
 
@@ -617,7 +623,7 @@ class CursoController extends Controller
         $hora = 'required|date_format:H:i,H:i:s';
 
         return [
-            'presupuesto_id'          => 'required|integer|exists:presupuesto,id',
+            'presupuesto_id'          => 'nullable|integer|exists:presupuesto,id',
             // La acción formativa es obligatoria: el grupo hereda de ella código, objetivos, contenidos,
             // modalidad, nivel y horas (CursoService::conDatosDeAccion). Esos campos solo se usan si la acción aún no los tiene.
             'formacion_id'            => 'required|integer|exists:formacion,id',

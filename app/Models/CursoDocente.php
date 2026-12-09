@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CursoDocente extends Model
 {
@@ -30,6 +31,7 @@ class CursoDocente extends Model
         'fecha_fin',
         'horas_presenciales',
         'horas_virtuales',
+        'contrato_docente_id',
     ];
 
     // No devolver el IBAN en las respuestas JSON
@@ -56,5 +58,18 @@ class CursoDocente extends Model
     public function empresa(): BelongsTo
     {
         return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
+    }
+
+    // Contrato al que pertenece (uno por docente y empresa)
+    public function contrato(): BelongsTo
+    {
+        return $this->belongsTo(ContratoDocente::class, 'contrato_docente_id');
+    }
+
+    // Cambios de horas de este curso, del más reciente al más antiguo
+    public function modificaciones(): HasMany
+    {
+        return $this->hasMany(CursoDocenteModificacion::class, 'curso_docente_id', 'id')
+            ->orderByDesc('fecha_efecto')->orderByDesc('id');
     }
 }

@@ -1,6 +1,7 @@
 {{--
-    Horario del docente en el curso y su disponibilidad. Va dentro del formulario de la ventana
-    emergente de tablaDocente; el estado está en docentesCurso() (horarioDocenteScript).
+    Horario del docente en el curso y su disponibilidad. Va dentro de un formulario con x-ref="mform";
+    el estado está en horarioDocente() (horarioDocenteScript). Lo usan la ventana de tablaDocente y la
+    pantalla de modificar un contrato. Opcionales: $ayuda (texto de arriba) y $textoUsar (botón).
     Los campos horario_dias, horario_inicio y horario_fin se guardan en docente_calendario.
 --}}
 <section class="mb-5 mt-5 rounded-xl border border-marca-100 bg-marca-50 p-6 lg:p-8">
@@ -15,7 +16,7 @@
     {{-- Horario que da en este curso --}}
     <div class="mb-4 rounded-lg border border-stone-200 bg-white p-4">
         <p class="mb-3 text-sm text-slate-700">
-            Horario del curso: se propone el mismo para el docente. Cámbialo solo si da parte de las clases.
+            {{ $ayuda ?? 'Horario del curso: se propone el mismo para el docente. Cámbialo solo si da parte de las clases.' }}
         </p>
         <div class="flex flex-wrap items-end gap-5">
             <div>
@@ -47,13 +48,10 @@
         </div>
 
         <div class="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-700">
-            <span>
-                Con este horario: <strong x-text="sesionesCount"></strong> sesiones,
-                <strong x-text="horasCalculadas"></strong> h.
-            </span>
+            <span class="font-medium" x-text="resumenHoras"></span>
             <button type="button" @click="usarHoras()"
                 class="rounded-lg border border-marca-800 px-3 py-1 text-xs font-semibold text-marca-800 hover:bg-marca-50">
-                Usar como número de horas
+                {{ $textoUsar ?? 'Usar como número de horas' }}
             </button>
         </div>
     </div>

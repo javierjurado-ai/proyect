@@ -90,6 +90,11 @@
     </div>
 
     <x-interfaz.panel.tarjeta titulo="Datos de los participantes">
+        @php
+            $A = \App\Models\CursoAlumno::class;
+            $editable = fn ($faltan) => array_intersect([$A::FALTA_CCC, $A::FALTA_CCC_ALTA, $A::FALTA_HORAS, $A::FALTA_AREA], $faltan);
+            $sel = 'mt-1 w-full rounded-lg border border-stone-300 px-2 py-1.5 text-xs';
+        @endphp
         @if ($curso->alumnos->isEmpty())
             <p class="text-sm text-slate-500">No hay alumnos matriculados.</p>
         @elseif ($incompletos->isEmpty())
@@ -98,28 +103,59 @@
             <p class="mb-3 text-sm text-amber-800">Antes de comunicar, completa los datos de {{ $incompletos->count() }} {{ $incompletos->count() === 1 ? 'alumno' : 'alumnos' }}:</p>
             <form method="POST" action="{{ route('curso.alumnos.datos', $curso) }}">
                 @csrf
-                <ul class="space-y-3 text-sm">
+                <ul class="space-y-4 text-sm">
                     @foreach ($incompletos as $a)
-                        @php $faltan = $a->datosQueFaltan(); @endphp
-                        <li>
+                        @php
+                            $faltan = $a->datosQueFaltan();
+                            $cuentas = $a->empresa?->ccc?->where('activo', true) ?? collect();
+                        @endphp
+                        <li class="border-b border-stone-100 pb-3 last:border-0">
                             <a href="{{ route('alumno.visualizar', $a->persona_id) }}" class="font-semibold text-marca-800 hover:underline">
                                 {{ $a->persona?->nombre }} {{ $a->persona?->primer_apellido }}
                             </a>
+                            <span class="text-xs text-slate-500">· {{ $a->empresa?->nombre }}</span>
                             <span class="block text-xs text-slate-500">Falta: {{ implode(', ', $faltan) }}</span>
-                            @if (in_array('grupo de cotización', $faltan, true))
-                                <select name="grupo[{{ $a->id }}]" class="mt-1 w-full rounded-lg border border-stone-300 px-2 py-1.5 text-xs">
-                                    <option value="">Grupo de cotización…</option>
-                                    @foreach (\App\Models\CursoAlumno::GRUPOS_COTIZACION as $g => $t)<option value="{{ $g }}">{{ $t }}</option>@endforeach
+
+                            @if (in_array($A::FALTA_CCC, $faltan, true))
+                                @if ($cuentas->isEmpty())
+                                    <p class="mt-1 text-xs text-red-700">
+                                        La empresa no tiene cuentas de cotización:
+                                        <a href="{{ route('empresa.visualizar', $a->empresa_id) }}" class="font-semibold underline">añádelas en su ficha</a>.
+                                    </p>
+                                @else
+                                    <select name="ccc[{{ $a->id }}]" class="{{ $sel }}">
+                                        <option value="">Cuenta de cotización…</option>
+                                        @foreach ($cuentas as $cc)
+                                            <option value="{{ $cc->id }}">{{ $cc->formateada() }}{{ $cc->provincia ? ' · ' . $cc->provincia : '' }}{{ $cc->dadaDeAlta() ? '' : ' (sin alta en FUNDAE)' }}</option>
+                                        @endforeach
+                                    </select>
+                                @endif
+                            @elseif (in_array($A::FALTA_CCC_ALTA, $faltan, true))
+                                <p class="mt-1 text-xs text-amber-800">
+                                    La cuenta {{ $a->empresaCcc?->formateada() }} no está dada de alta en FUNDAE: dala de alta en la aplicación de FUNDAE y márcala en la
+                                    <a href="{{ route('empresa.visualizar', $a->empresa_id) }}" class="font-semibold underline">ficha de la empresa</a>.
+                                </p>
+                            @endif
+
+                            @if (in_array($A::FALTA_HORAS, $faltan, true))
+                                <input type="number" name="horas[{{ $a->id }}]" step="0.5" min="0" max="{{ $coordinacion['horasCurso'] }}"
+                                       placeholder="Horas dentro de la jornada (de {{ (float) $coordinacion['horasCurso'] }} h)" class="{{ $sel }}">
+                            @endif
+
+                            @if (in_array($A::FALTA_AREA, $faltan, true))
+                                <select name="area[{{ $a->id }}]" class="{{ $sel }}">
+                                    <option value="">Área funcional…</option>
+                                    @foreach (\App\Models\Enums\AreaFuncional::opciones() as $v => $t)<option value="{{ $v }}">{{ $t }}</option>@endforeach
                                 </select>
                             @endif
                         </li>
                     @endforeach
                 </ul>
-                @if ($incompletos->contains(fn ($a) => in_array('grupo de cotización', $a->datosQueFaltan(), true)))
-                    <button class="mt-3 rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">Guardar grupos de cotización</button>
+                @if ($incompletos->contains(fn ($a) => $editable($a->datosQueFaltan())))
+                    <button class="mt-3 rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">Guardar datos</button>
                 @endif
             </form>
-            <p class="mt-3 text-xs text-slate-500">DNI/NIE, nº de la Seguridad Social, fecha de nacimiento y sexo se completan en la ficha de la persona (pincha en su nombre).</p>
+            <p class="mt-3 text-xs text-slate-500">El DNI/NIE se completa en la ficha de la persona (pincha en su nombre). Desde 2026 FUNDAE toma de la Seguridad Social el nombre, el NISS, la fecha de nacimiento, el sexo y el grupo de cotización.</p>
         @endif
     </x-interfaz.panel.tarjeta>
 </div>

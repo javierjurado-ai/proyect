@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CursoAlumno;
 use App\Models\Empresa;
+use App\Models\EmpresaCcc;
 use App\Models\GrupoMercantil;
 use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoAccionComercial;
@@ -112,6 +113,7 @@ class EmpresaService
             'cursosGrupo'        => fn($q) => $q->with('formacion')->orderByDesc('fecha_inicio'),
             'costes.curso.formacion',
             'informesRlt',
+            'ccc' => fn ($q) => $q->withCount('alumnos'),
         ]);
 
         // Los datos personales de los alumnos solo los ven administrador y coordinador
@@ -127,7 +129,57 @@ class EmpresaService
         $puedeEditarComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL'], true);
         $comercial = $verComercial ? $this->datosComerciales($empresa) : [];
 
-        return compact('empresa', 'alumnos', 'puedeVerAlumnos', 'creditoActual', 'verComercial', 'puedeEditarComercial', 'comercial');
+        // Cuentas de cotización: las gestionan quienes preparan la formación bonificada de los clientes
+        $puedeEditarCcc = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL'], true);
+
+        return compact('empresa', 'alumnos', 'puedeVerAlumnos', 'creditoActual', 'verComercial', 'puedeEditarComercial', 'comercial', 'puedeEditarCcc');
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Cuentas de cotización                                              */
+    /* ------------------------------------------------------------------ */
+
+    // $datos: ccc, provincia, alta_fundae. Lanza DomainException si el CCC no es válido o ya existe
+    public function guardarCcc(Empresa $empresa, array $datos): EmpresaCcc
+    {
+        $ccc = EmpresaCcc::normalizar($datos['ccc']);
+        if ($ccc === null) {
+            throw new \DomainException('El código de cuenta de cotización no es válido: son 11 dígitos (provincia, número y 2 de control).');
+        }
+        if (EmpresaCcc::where('ccc', $ccc)->exists()) {
+            throw new \DomainException('Esa cuenta de cotización ya está dada de alta' . (EmpresaCcc::where('ccc', $ccc)->value('empresa_id') == $empresa->id ? ' en esta empresa.' : ' en otra empresa.'));
+        }
+
+        return DB::transaction(function () use ($empresa, $ccc, $datos) {
+            $cuenta = $empresa->ccc()->create([
+                'ccc'         => $ccc,
+                'provincia'   => $datos['provincia'] ?? null,
+                'alta_fundae' => ($datos['alta_fundae'] ?? 'NO') === 'SI' ? 'SI' : 'NO',
+                'activo'      => true,
+            ]);
+
+            // Si es la única cuenta, se asigna a los alumnos de la empresa que aún no tenían
+            if ($empresa->ccc()->where('activo', true)->count() === 1) {
+                CursoAlumno::where('empresa_id', $empresa->id)->whereNull('empresa_ccc_id')->update(['empresa_ccc_id' => $cuenta->id]);
+            }
+
+            return $cuenta;
+        });
+    }
+
+    // Marca la cuenta como dada (o no) de alta en la aplicación de FUNDAE
+    public function altaFundaeCcc(EmpresaCcc $cuenta, bool $alta): void
+    {
+        $cuenta->update(['alta_fundae' => $alta ? 'SI' : 'NO']);
+    }
+
+    // Lanza DomainException si algún alumno la usa
+    public function borrarCcc(EmpresaCcc $cuenta): void
+    {
+        if ($cuenta->alumnos()->exists()) {
+            throw new \DomainException('No se puede borrar: la usan ' . $cuenta->alumnos()->count() . ' alumnos.');
+        }
+        $cuenta->delete();
     }
 
     private function alumnosDeEmpresa(Empresa $empresa): Collection
