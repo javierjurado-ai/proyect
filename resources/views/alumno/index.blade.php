@@ -105,16 +105,22 @@
                     </td>
                     <td class="px-4 py-3 text-center font-semibold text-slate-900">{{ $a->cursos_count }}</td>
                     <td class="px-4 py-3 text-center text-slate-700">{{ $a->diplomas_count }}</td>
-                    @php $estadoAlumno = $a->roles->first()?->pivot?->estado ?? 'ALTA'; @endphp
+                    @php
+                        // De baja = ya no tiene el rol ALUMNO (sus cursos anteriores se conservan)
+                        $deBaja = ! $a->roles->contains(fn ($r) => $r->rol === \App\Models\Enums\TipoRol::Alumno);
+                    @endphp
                     <td class="px-4 py-3 text-center">
-                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $estadoAlumno === 'ALTA' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">{{ $estadoAlumno }}</span>
+                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $deBaja ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
+                            {{ $deBaja ? 'BAJA' : 'ALTA' }}
+                        </span>
                     </td>
                     <td class="px-4 py-3 text-center">
-                        <form method="POST" action="{{ route('alumno.estado', $a) }}">
-                            @csrf @method('PATCH')
-                            <input type="hidden" name="estado" value="{{ $estadoAlumno === 'ALTA' ? 'BAJA' : 'ALTA' }}">
-                            <button type="submit" class="rounded-lg border px-3 py-1.5 text-xs font-semibold {{ $estadoAlumno === 'ALTA' ? 'border-red-200 text-red-700 hover:bg-red-50' : 'border-green-200 text-green-700 hover:bg-green-50' }}">
-                                {{ $estadoAlumno === 'ALTA' ? 'Dar de baja' : 'Dar de alta' }}
+                        <form method="POST" action="{{ route($deBaja ? 'alumno.reactivar' : 'alumno.baja', $a) }}"
+                              @unless ($deBaja) onsubmit="return confirm('¿Dar de baja a este alumno? Sus cursos anteriores se conservan.')" @endunless>
+                            @csrf
+                            <button type="submit"
+                                class="rounded-lg border px-3 py-1.5 text-xs font-semibold {{ $deBaja ? 'border-green-200 text-green-700 hover:bg-green-50' : 'border-red-200 text-red-700 hover:bg-red-50' }}">
+                                {{ $deBaja ? 'Dar de alta' : 'Dar de baja' }}
                             </button>
                         </form>
                     </td>

@@ -7,7 +7,7 @@
 
 <x-interfaz.layout.app titulo="Docentes" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
      <x-interfaz.panel.cabecera titulo="Docentes"
-        subtitulo="{{ $total }} {{ $total === 1 ? 'docente' : 'docente' }}{{ $hayFiltro ? ' con este filtro' : ' inscritos en algún curso' }}">
+        subtitulo="{{ $total }} {{ $total === 1 ? 'docente' : 'docentes' }}{{ $hayFiltro ? ' con este filtro' : ' inscritos en algún curso' }}">
     </x-interfaz.panel.cabecera>
 
     <form id="filtros-docentes" method="GET" action="{{ route('docente.index') }}"
@@ -110,16 +110,22 @@
                         @endif
                     </td>
                     <td class="px-4 py-3 whitespace-nowrap text-right text-slate-700">{{ $horas($d->horas_total) }} h</td>
-                    @php $estadoDocente = $d->roles->first()?->pivot?->estado ?? 'ALTA'; @endphp
+                    @php
+                        // De baja = ya no tiene el rol DOCENTE (sus cursos anteriores se conservan)
+                        $deBaja = ! $d->roles->contains(fn ($r) => $r->rol === \App\Models\Enums\TipoRol::Docente);
+                    @endphp
                     <td class="px-4 py-3 text-center">
-                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $estadoDocente === 'ALTA' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">{{ $estadoDocente }}</span>
+                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $deBaja ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
+                            {{ $deBaja ? 'BAJA' : 'ALTA' }}
+                        </span>
                     </td>
                     <td class="px-4 py-3 text-center">
-                        <form method="POST" action="{{ route('docente.estado', $d) }}">
-                            @csrf @method('PATCH')
-                            <input type="hidden" name="estado" value="{{ $estadoDocente === 'ALTA' ? 'BAJA' : 'ALTA' }}">
-                            <button type="submit" class="rounded-lg border px-3 py-1.5 text-xs font-semibold {{ $estadoDocente === 'ALTA' ? 'border-red-200 text-red-700 hover:bg-red-50' : 'border-green-200 text-green-700 hover:bg-green-50' }}">
-                                {{ $estadoDocente === 'ALTA' ? 'Dar de baja' : 'Dar de alta' }}
+                        <form method="POST" action="{{ route($deBaja ? 'docente.reactivar' : 'docente.baja', $d) }}"
+                              @unless ($deBaja) onsubmit="return confirm('¿Dar de baja a este docente? Sus cursos anteriores se conservan.')" @endunless>
+                            @csrf
+                            <button type="submit"
+                                class="rounded-lg border px-3 py-1.5 text-xs font-semibold {{ $deBaja ? 'border-green-200 text-green-700 hover:bg-green-50' : 'border-red-200 text-red-700 hover:bg-red-50' }}">
+                                {{ $deBaja ? 'Dar de alta' : 'Dar de baja' }}
                             </button>
                         </form>
                     </td>
