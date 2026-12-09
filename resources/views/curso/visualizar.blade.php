@@ -11,11 +11,17 @@
     $horaFinal = $curso->hora_final ? substr($curso->hora_final, 0, 5) : null;
     $horario = $horaInicio ? $horaInicio . ($horaFinal ? ' – ' . $horaFinal : '') : 'Sin horario';
 
+    $bloqueado = in_array(
+        $curso->estado(),
+        [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
+        true,
+    );
+
     // Eventos del calendario: un evento por tramo horario de cada día guardado
     // (cualquier día de la semana, también sábados y domingos)
     $eventosCalendario = $curso->calendario
         ->sortBy('fecha')
-        ->flatMap(function ($dia) use ($curso, $horasDiaMaximas) {
+        ->flatMap(function ($dia) use ($curso, $horasDiaMaximas, $bloqueado) {
             $fecha = $dia->fecha->toDateString();
             $tramos = collect([[$dia->hora_inicio1, $dia->hora_fin1], [$dia->hora_inicio2, $dia->hora_fin2]])->filter(
                 fn($t) => $t[0] && $t[1],
@@ -33,8 +39,8 @@
                     ($horasDiaMaximas && $horasDia > $horasDiaMaximas
                         ? ' (más de ' . $horasDiaMaximas . ' h: FUNDAE no lo admite)'
                         : ''),
-                'editar' => route('curso.calendario.edit', [$curso, $dia]),
-                'cancelar' => route('curso.calendario.destroy', [$curso, $dia]),
+                'editar' => $bloqueado ? null : route('curso.calendario.edit', [$curso, $dia]),
+                'cancelar' => $bloqueado ? null : route('curso.calendario.destroy', [$curso, $dia]),
             ];
 
             return $tramos->map(
@@ -111,7 +117,7 @@
                 fn($c) => $c->fecha_limite && $c->fecha_limite->lte(today()->addDays(3)),
             );
         @endphp
-        @if ($pendFundae->isNotEmpty())
+        @if (!$bloqueado && $pendFundae->isNotEmpty())
             <a href="{{ route('curso.visualizar', [$curso, 'pestana' => 'fundae']) }}"
                 class="mb-4 block rounded-lg border px-4 py-3 text-sm {{ $vencidaFundae ? 'border-red-300 bg-red-50 text-red-800' : 'border-amber-300 bg-amber-50 text-amber-900' }}">
                 <strong>FUNDAE:</strong>
@@ -380,7 +386,11 @@
                             {{ $curso->alumnos->count() }}/{{ $plazas['maximo'] }} plazas
                             <span class="text-xs">(FUNDAE: {{ $plazas['texto'] }})</span>
                         </p>
-                        @if (!in_array($curso->estado(), [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado], true))
+                        @if (
+                            !in_array(
+                                $curso->estado(),
+                                [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
+                                true))
                             <a href="{{ route('curso.alumno.create', $curso) }}"
                                 class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
                                 + Nuevo alumno
@@ -431,9 +441,11 @@
                                 </td>
 
                                 <td class="px-4 py-3 text-center whitespace-nowrap">
-                                    <div class="inline-flex items-center gap-2">
-                                        <x-tabla.boton-eliminar :action="route('curso.alumno.destroy', [$curso->id, $cursoAlumno->id])" />
-                                    </div>
+                                    @unless ($bloqueado)
+                                        <div class="inline-flex items-center gap-2">
+                                            <x-tabla.boton-eliminar :action="route('curso.alumno.destroy', [$curso->id, $cursoAlumno->id])" />
+                                        </div>
+                                    @endunless
                                 </td>
                             </tr>
                         @endforeach
@@ -444,7 +456,11 @@
                 <x-interfaz.panel.tarjeta titulo="Docentes trabajando">
                     <div class="mb-4 flex items-center justify-between">
                         <p class="text-sm text-slate-500">{{ $curso->docentes->count() }} registrados</p>
-                        @if (!in_array($curso->estado(), [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado], true))
+                        @if (
+                            !in_array(
+                                $curso->estado(),
+                                [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
+                                true))
                             <a href="{{ route('curso.docente.create', $curso) }}"
                                 class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
                                 + Nuevo docente
@@ -514,14 +530,18 @@
             <p class="mb-3 text-sm text-slate-500">
                 {{ $diasConSesion }} {{ $diasConSesion === 1 ? 'sesión' : 'sesiones' }} ·
                 {{ rtrim(rtrim(number_format($horasCalendario, 2, ',', '.'), '0'), ',') }} h en el calendario
+
                 @if ($curso->horas_presenciales)
                     de {{ (float) $curso->horas_presenciales }} h presenciales
                 @endif
                 @if ($horasDiaMaximas)
                     · máximo {{ $horasDiaMaximas }} h al día
                 @endif
+                @if ($bloqueado)
+                    · curso {{ mb_strtolower($curso->estado()->texto()) }}: calendario solo de consulta
+                @endif
             </p>
-            <x-calendario.calendario :url="route('curso.dia.create', $curso)" :inicial="\Illuminate\Support\Carbon::parse($curso->fecha_inicio)->toDateString()" :eventos="$eventosCalendario" />
+            <x-calendario.calendario :url="$bloqueado ? null : route('curso.dia.create', $curso)" :seleccionable="!$bloqueado" :inicial="\Illuminate\Support\Carbon::parse($curso->fecha_inicio)->toDateString()" :eventos="$eventosCalendario" />
         </x-slot:calendario>
 
         {{-- Carrito y pedidos de material: solo administrador y coordinador --}}
@@ -537,10 +557,9 @@
                                 {{ $carrito['desde']->format('d/m') }} al {{ $carrito['hasta']->format('d/m/Y') }}
                             @endif
                         </p>
-                        <a href="{{ route('curso.logistica.store', $curso) }}"
-                            class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
-                            + Añadir material
-                        </a>
+                        @unless ($bloqueado)
+                            <a href="{{ route('curso.logistica.store', $curso) }}" class="...">+ Añadir material</a>
+                        @endunless
                     </div>
 
                     <x-tabla.tabla
@@ -576,18 +595,20 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-3 text-right">
-                                    <form method="POST"
-                                        action="{{ route('curso.logistica.quitar', [$curso, $linea->id]) }}">
-                                        @csrf @method('DELETE')
-                                        <button type="submit"
-                                            class="text-xs font-semibold text-red-700 hover:underline">Quitar</button>
-                                    </form>
+                                    @unless ($bloqueado)
+                                        <form method="POST"
+                                            action="{{ route('curso.logistica.quitar', [$curso, $linea->id]) }}">
+                                            @csrf @method('DELETE')
+                                            <button type="submit"
+                                                class="text-xs font-semibold text-red-700 hover:underline">Quitar</button>
+                                        </form>
+                                    @endunless
                                 </td>
                             </tr>
                         @endforeach
                     </x-tabla.tabla>
 
-                    @if ($productos->isNotEmpty())
+                    @if ($productos->isNotEmpty() && !$bloqueado)
                         <form method="POST" action="{{ route('curso.logistica.enviar', $curso) }}"
                             class="mt-5 grid gap-4 rounded-lg border border-stone-200 bg-stone-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
                             @csrf
@@ -653,12 +674,11 @@
                                 @endforeach
                             </x-tabla.tabla>
 
-                            <div class="mt-2 flex justify-end">
-                                <a href="{{ route('ticket.index', $curso) }}"
-                                    class="inline-flex items-center rounded-md bg-teal-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-teal-900">
-                                    Abrir Ticket
-                                </a>
-                            </div>
+                            @unless ($bloqueado)
+                                <div class="mt-2 flex justify-end">
+                                    <a href="{{ route('ticket.index', $curso) }}" class="...">Abrir Ticket</a>
+                                </div>
+                            @endunless
                         </div>
                     @empty
                         <p class="text-sm text-slate-500">Todavía no hay pedidos.</p>
