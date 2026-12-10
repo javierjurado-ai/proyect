@@ -70,7 +70,7 @@
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
         <form id="persona-form" method="POST"
-            action="{{ $editando ? route('persona.update', $persona->id) : route('persona.crearPersona') }}">
+            action="{{ $editando ? route('persona.update', $persona->id) : route('persona.store') }}">
             @csrf
             <input type="hidden" name="volver" value="{{ $volver ?? '' }}">
             @if ($editando)
@@ -118,7 +118,7 @@
                     <x-formulario.entrada name="NIE" label="NIE" maxlength="15" :value="$persona->NIE ?? ''" />
 
                     <x-formulario.entrada name="numero_seguridad_social" label="Seguridad Social *" maxlength="20"
-                        :value="$persona->numero_seguridad_social ?? ''" />
+                       placeholder="28 12345678 90" :value="$persona->numero_seguridad_social ?? ''" />
 
                     <x-formulario.seleccion name="LOPD" label="LOPD *" placeholder="-- Selecciona --"
                         :options="$lopd" :value="$persona->LOPD->value ?? ($persona->LOPD ?? '')" />

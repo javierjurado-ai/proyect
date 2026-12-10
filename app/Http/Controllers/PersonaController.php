@@ -292,7 +292,31 @@ class PersonaController extends Controller
                 'regex:/^[XYZ]\d{7}[A-Z]$/',
                 Rule::unique('persona', 'NIE')->ignore($ignorarId),
             ],
-            'numero_seguridad_social' => 'required|string|max:20',
+                'numero_seguridad_social' => [
+                'required',
+                'string',
+                'max:20',
+                function (string $atributo, mixed $valor, \Closure $fail) use ($ignorarId) {
+                    // Se compara solo con los dígitos, así "28 1234..." y "28/1234..." cuentan igual
+                    $limpio = preg_replace('/\D/', '', $valor);
+                    if ($limpio === '') {
+                        return;
+                    }
+
+                    $existente = Persona::query()
+                        ->whereRaw("REPLACE(REPLACE(REPLACE(numero_seguridad_social, ' ', ''), '/', ''), '-', '') = ?", [$limpio])
+                        ->when($ignorarId, fn ($q) => $q->where('id', '!=', $ignorarId))
+                        ->first();
+
+                    if ($existente) {
+                        $nombre = trim($existente->nombre . ' ' . $existente->primer_apellido . ' ' . $existente->segundo_apellido);
+                        $documento = $existente->NIE ? 'NIE ' . $existente->NIE : ($existente->DNI ? 'DNI ' . $existente->DNI : 'sin documento');
+                        $consejo = $existente->NIE ? 'Verifica si ha cambiado de NIE a DNI.' : 'Verifica si es la misma persona.';
+
+                        $fail("Esta persona ya está en la base de datos: {$nombre} ({$documento}). {$consejo}");
+                    }
+                },
+            ],
             'LOPD'                    => ['required', Rule::enum(LOPD::class)],
             'persona_id'              => 'nullable|integer|exists:persona,id',
         ];
@@ -304,7 +328,7 @@ class PersonaController extends Controller
             'es_usuario'  => ['nullable', 'boolean'],
             'usuario'     => ['exclude_unless:es_usuario,1', 'required', 'string', 'max:45', Rule::unique('usuario', 'usuario')],
             'contrasena'  => ['exclude_unless:es_usuario,1', 'required', 'string', 'min:8', 'confirmed'],
-            'rol_usuario' => ['exclude_unless:es_usuario,1', 'required', Rule::in(Usuario::rolesAsignables())],
+            'rol_usuario' => ['exclude_unless:es_usuario,1', 'required', Rule::in($this->personaService->rolesAsignables())],
         ];
     }
 
