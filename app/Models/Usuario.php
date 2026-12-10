@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Enums\EstadoUsuario;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Facades\DB;
@@ -23,12 +24,14 @@ class Usuario extends Authenticatable
         'usuario',
         'contrasena',
         'persona_id',
+        'estado_usuario'
     ];
 
     protected $hidden = ['contrasena'];
 
     protected $casts = [
         'contrasena' => 'hashed',
+        'estado_usuario' => EstadoUsuario::class,
     ];
 
     // La columna de la contraseña se llama 'contrasena', no 'password'
@@ -51,12 +54,16 @@ class Usuario extends Authenticatable
     {
         return DB::transaction(function () use ($persona, $usuario, $contrasena, $rol) {
             $nuevo = static::create([
-                'usuario'    => $usuario,
-                'contrasena' => $contrasena, // el cast 'hashed' la cifra
-                'persona_id' => $persona->id,
+                'usuario'        => $usuario,
+                'contrasena'     => $contrasena, // el cast 'hashed' la cifra
+                'persona_id'     => $persona->id,
+                'estado_usuario' => EstadoUsuario::Alta,
             ]);
 
-            $persona->roles()->syncWithoutDetaching([Rol::idDePersona($rol)]);
+            // El rol entra de alta
+            $persona->roles()->syncWithoutDetaching([
+                Rol::idDePersona($rol) => ['estado' => \App\Models\Enums\EstadoRol::Alta->value],
+            ]);
 
             return $nuevo;
         });

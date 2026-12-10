@@ -42,7 +42,19 @@ class Persona extends Model
         'genero'           => Genero::class,
         'LOPD'             => LOPD::class,
     ];
+    public function estaDeBaja(): bool
+    {
+        $roles = $this->relationLoaded('roles') ? $this->roles : $this->roles()->get();
+        $baja  = \App\Models\Enums\EstadoRol::Baja->value;
 
+        return $roles->isNotEmpty() && $roles->every(fn($r) => $r->pivot->estado === $baja);
+    }
+
+    // Personas que siguen de alta (tienen algún rol que no está de baja)
+    public function scopeDeAlta(Builder $query): Builder
+    {
+        return $query->whereHas('roles', fn($q) => $q->where('rol_persona.estado', '!=', \App\Models\Enums\EstadoRol::Baja->value));
+    }
     public function usuario(): HasOne
     {
         return $this->hasOne(Usuario::class, 'persona_id', 'id');
@@ -85,7 +97,7 @@ class Persona extends Model
     {
         $roles = $this->relationLoaded('roles') ? $this->roles : $this->roles()->get();
 
-        return $roles->first(fn ($r) => $r->rol === $rol)?->pivot?->estado === \App\Models\Enums\EstadoRol::Baja->value;
+        return $roles->first(fn($r) => $r->rol === $rol)?->pivot?->estado === \App\Models\Enums\EstadoRol::Baja->value;
     }
 
     public function cursoAlumno(): HasMany

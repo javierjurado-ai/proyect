@@ -422,6 +422,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/view/formularioPersona', [PersonaController::class, 'store'])->name('persona.store'); // actualmente guarda la persona y la redirige a la vista de la persona creada
         Route::get('/view/formularioPersona/{id}/editar', [PersonaController::class, 'editarFormulario'])->name('persona.edit')->whereNumber('id');
         Route::post('/persona', [PersonaController::class, 'agregarPersona'])->name('persona.crearPersona'); //posiblemente no apunta a nada
+        Route::get('/view/formularioPersona/{id}/baja', [PersonaController::class, 'bajaUsuario'])->name('persona.baja')->whereNumber('id');
+        Route::get('/view/formularioPersona/{id}/alta', [PersonaController::class, 'altaUsuario'])->name('persona.alta')->whereNumber('id');
+        Route::post('/persona', [PersonaController::class, 'agregarPersona'])->name('persona.crearPersona');
         Route::put('/persona/{id}', [PersonaController::class, 'update'])->name('persona.update');
         Route::get('/persona/listar', [PersonaController::class, 'listarPersona']);
         Route::get('/persona/{id}', [PersonaController::class, 'obtenerUsuarioPorID']);
