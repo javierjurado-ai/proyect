@@ -187,7 +187,7 @@ class CursoService
         // El material (carrito y pedidos) tampoco lo ve el comercial
         $puedePedirMaterial = $puedeVerPersonas;
 
-        $curso->load(['formacion', 'presupuesto.empresa', 'peticionLogistica', 'centro']);
+        $curso->load(['formacion', 'presupuesto.empresa', 'centro']);
 
         if ($puedeVerPersonas) {
             $curso->load(['alumnos.persona', 'alumnos.empresa', 'docentes.persona']);

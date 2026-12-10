@@ -43,6 +43,7 @@ class Curso extends Model
         'cerrado_at',
         'cancelado_at',
         'motivo_cancelacion',
+    
     ];
 
     protected $casts = [

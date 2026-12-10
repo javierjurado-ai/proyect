@@ -2,10 +2,9 @@
 @php
     $formacion = $curso->formacion;
     $presupuesto = $curso->presupuesto;
-    $peticionLogistica = $curso->peticionLogistica;
+    $peticionLogistica = $peticiones->first();
     $modalidad = $curso->modalidad->value ?? $curso->modalidad;
 
-    $peticion = $curso->peticionLogistica;
     $fecha = fn($f) => $f ? \Illuminate\Support\Carbon::parse($f)->format('Y-m-d') : '';
     $horaInicio = $curso->hora_inicio ? substr($curso->hora_inicio, 0, 5) : null;
     $horaFinal = $curso->hora_final ? substr($curso->hora_final, 0, 5) : null;
