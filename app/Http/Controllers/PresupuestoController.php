@@ -341,7 +341,12 @@ class PresupuestoController extends Controller
     {
         [$rol, $nombre] = $this->rolYNombre();
 
-        return view('presupuesto.formulario', compact('rol', 'nombre') + $this->presupuestoService->datosFormulario($rol, $presupuesto, $empresaId));
+        return view('presupuesto.formulario', compact('rol', 'nombre') + $this->presupuestoService->datosFormulario(
+            $rol,
+            $presupuesto,
+            $empresaId,
+            Auth::user()->persona_id
+        ));
     }
 
     private function cambiarEstado(\Closure $accion, string $ok, string $fallo): RedirectResponse

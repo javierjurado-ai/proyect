@@ -132,10 +132,16 @@ class PersonaService
     // Desplegables del formulario de alta
     public function datosAlta(string $rol): array
     {
-        return $this->opcionesFormulario() + [
-            // [id => nombre] de las empresas que ve su rol
+        return $this->opcionesFormulario() + $this->listasVinculo() + [
             'empresas' => Empresa::visiblesPara($rol)->orderBy('nombre')->pluck('nombre', 'id'),
         ];
+    }
+
+    private function listaNombres($query)
+    {
+        return $query->orderBy('nombre')->orderBy('primer_apellido')
+            ->get(['id', 'nombre', 'primer_apellido', 'segundo_apellido'])
+            ->mapWithKeys(fn(Persona $p) => [$p->id => $p->nombre_completo]);
     }
 
     // Datos del formulario de edición de una persona
@@ -144,18 +150,33 @@ class PersonaService
         $rol = $this->rol($conectadoId);
         $rolUsuario = Rol::principal($persona->id);
 
-        return $this->opcionesFormulario() + [
+        return $this->opcionesFormulario() + $this->listasVinculo($persona) + [
             'persona'       => $persona,
             'rol'           => $rol,
             'nombre'        => $this->nombreCompleto($conectadoId),
             'esAdmin'       => $rol === TipoRol::Administrador->value,
             'usuarioActual' => $persona->usuario,
             'rolUsuario'    => $rolUsuario,
-            // Si la persona editada es administradora, su acceso no se toca desde aquí
             'editandoAdmin' => $rolUsuario === TipoRol::Administrador->value,
         ];
     }
+    private function listasVinculo(?Persona $persona = null): array
+    {
+        $actual = $persona?->persona_id;
 
+        return [
+            'coordinadoresLibres' => $this->listaNombres(
+                Persona::conRol('Coordinador')
+                    ->where(fn($q) => $q->doesntHave('comerciales')
+                        ->when($actual, fn($q) => $q->orWhere('id', $actual)))
+            ),
+            'comercialesLibres' => $this->listaNombres(
+                Persona::conRol('Comercial')
+                    ->where(fn($q) => $q->whereNull('persona_id')
+                        ->when($actual, fn($q) => $q->orWhere('id', $actual)))
+            ),
+        ];
+    }
     private function opcionesFormulario(): array
     {
         $opciones = fn(array $casos) => collect($casos)->mapWithKeys(fn($c) => [$c->value => ucfirst(strtolower($c->value))]);
@@ -217,6 +238,10 @@ class PersonaService
     {
         DB::transaction(function () use ($persona, $datosPersona, $gestionaAcceso, $acceso) {
             $usuarioActual = $persona->usuario;
+
+            // Primero el vínculo comercial ↔ coordinador, con el persona_id anterior aún en $persona
+            $this->actualizarVinculo($persona, $datosPersona['persona_id'] ?? null);
+
             $this->actualizar($persona, $datosPersona);
 
             if (! $gestionaAcceso) {
@@ -243,6 +268,34 @@ class PersonaService
                 $this->quitarRolesDeAcceso($persona);
             }
         });
+    }
+    private function actualizarVinculo(Persona $persona, ?int $nuevoId): void
+    {
+        $anteriorId = $persona->persona_id;
+
+        if ($anteriorId == $nuevoId) {
+            return; // no ha cambiado nada
+        }
+
+        // Soltar a la persona con la que estaba vinculada
+        if ($anteriorId) {
+            Persona::whereKey($anteriorId)
+                ->where('persona_id', $persona->id)
+                ->update(['persona_id' => null]);
+        }
+
+        // Guardar el nuevo valor (o null) en la persona editada
+        $persona->update(['persona_id' => $nuevoId]);
+
+        if ($nuevoId) {
+            // Si alguien más apuntaba a la nueva persona, se le suelta
+            Persona::where('persona_id', $nuevoId)
+                ->whereKeyNot($persona->id)
+                ->update(['persona_id' => null]);
+
+            // La nueva persona guarda la id de la editada
+            Persona::whereKey($nuevoId)->update(['persona_id' => $persona->id]);
+        }
     }
 
     // Lanza DomainException si no está permitido (y QueryException si tiene datos asociados)

@@ -33,7 +33,16 @@ class PresupuestoService
     // $filtros (opcional) sale de filtrosDe(): validez, número, empresa, formación y modalidad
     public function listado(?string $rol, int $personaId, string $filtro, bool $soloMios, string $buscar, array $filtros = []): array
     {
-        $esCoordinador = $rol === TipoRol::Coordinador->value;
+        // Coordinador cuyos presupuestos se ven: null = todos; 0 = ninguno (las ids empiezan en 1)
+        $coordinadorId = match ($rol) {
+            // El coordinador ve los suyos
+            TipoRol::Coordinador->value => $personaId,
+            // El comercial ve los de su coordinador (el que tiene la id del comercial en persona_id)
+            TipoRol::Comercial->value   => Persona::conRol('Coordinador')->where('persona_id', $personaId)->value('id') ?? 0,
+            // Administrador y demás: todos
+            default                     => null,
+        };
+
         $pendientes = [EstadoPresupuesto::Pendiente->value, EstadoPresupuesto::Pendiente->value];
         $fl = $filtros + ['fDesde' => '', 'fHasta' => '', 'numeroTexto' => '', 'empresaNombre' => '', 'formacionNombre' => '', 'modalidad' => ''];
 
@@ -42,8 +51,8 @@ class PresupuestoService
 
         // Lo que este usuario puede ver (sin filtros de búsqueda): también da la cabecera y las opciones de los desplegables
         $visibles = fn() => Presupuesto::query()
-            // El coordinador solo ve los presupuestos en los que está asignado
-            ->when($esCoordinador, fn($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')));
+            // Coordinador: los suyos. Comercial: los de su coordinador. Resto: todos
+            ->when($coordinadorId !== null, fn($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $coordinadorId)->select('presupuesto_id')));
 
         $base = fn() => $visibles()
             ->when($soloMios, fn($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
@@ -70,12 +79,13 @@ class PresupuestoService
 
         $contar = fn($q) => $q->count();
         $pestanas = [
-            'pendientes'  => ['Pendientes', $contar($base()->whereIn('estado_presupuesto', $pendientes))],
-            'ENVIADO' => ['Enviados Cliente', $contar($base()->where('estado_presupuesto', 'ENVIADO'))],
-            'ACEPTADO'  => ['Aceptados', $contar($base()->where('estado_presupuesto', 'ACEPTADO'))],
-            'RECHAZADO' => ['Rechazados', $contar($base()->where('estado_presupuesto', 'RECHAZADO'))],
-            'todos'     => ['Todos', $contar($base())],
+            'pendientes' => ['Pendientes', $contar($base()->whereIn('estado_presupuesto', $pendientes))],
+            'ENVIADO'    => ['Enviados Cliente', $contar($base()->where('estado_presupuesto', 'ENVIADO'))],
+            'ACEPTADO'   => ['Aceptados', $contar($base()->where('estado_presupuesto', 'ACEPTADO'))],
+            'RECHAZADO'  => ['Rechazados', $contar($base()->where('estado_presupuesto', 'RECHAZADO'))],
+            'todos'      => ['Todos', $contar($base())],
         ];
+
         // La cabecera (abiertos e importe) es la situación general: no depende de los filtros de búsqueda
         $abiertosTotal  = $visibles()->whereIn('estado_presupuesto', $pendientes)->count();
         $importeAbierto = (float) $visibles()->whereIn('estado_presupuesto', $pendientes)->sum('importe_bonificado');
@@ -274,8 +284,7 @@ class PresupuestoService
     /*  Formulario                                                         */
     /* ------------------------------------------------------------------ */
 
-    // Datos del formulario (menos rol y nombre del usuario)
-    public function datosFormulario(?string $rol, ?Presupuesto $presupuesto = null, ?int $empresaId = null): array
+    public function datosFormulario(?string $rol, ?Presupuesto $presupuesto = null, ?int $empresaId = null, ?int $personaId = null): array
     {
         $empresas = Empresa::visiblesPara($rol)->conRol(RolEmpresa::Cliente)->where('activo', true)->orderBy('nombre')->get();
         $anio = ($presupuesto?->fecha_inicio_prevista ?? today())->year;
@@ -296,33 +305,46 @@ class PresupuestoService
         $contactos = EmpresaContacto::whereIn('empresa_id', $empresas->pluck('id'))->orderByDesc('principal')->orderBy('nombre')->get()
             ->groupBy('empresa_id')->map(fn($g) => $g->map(fn($c) => ['id' => $c->id, 'nombre' => $c->nombre . ($c->cargo ? ' · ' . $c->cargo : '')])->values());
 
-        $coordinadorActual = $presupuesto?->personas()->whereIn('persona.id', $this->coordinadores()->keys())->value('persona.id');
-
         return [
-            'presupuesto'       => $presupuesto,
-            'empresaId'         => $presupuesto?->empresa_id ?? $empresaId,
-            'empresas'          => $empresas->pluck('nombre', 'id'),
-            'infoEmpresas'      => $infoEmpresas,
-            'contactos'         => $contactos,
-            'coordinadores'     => $this->coordinadores(),
-            'coordinadorActual' => $coordinadorActual,
-            'formaciones'       => Formacion::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
-            'horasFormaciones'  => Formacion::pluck('horas_totales', 'id'),
-            'modalidades'       => collect(Modalidad::cases())->mapWithKeys(fn($m) => [$m->value => ucfirst(strtolower($m->value))])->all(),
-            'niveles'           => collect(NivelFormacion::cases())->mapWithKeys(fn($n) => [$n->value => $n->texto()])->all(),
-            'modulos'           => config('fundae.modulos'),
-            'reparto'           => config('fundae.reparto_por_defecto'),
-            'validezDias'       => (int) config('fundae.validez_dias'),
+            'presupuesto'      => $presupuesto,
+            'empresaId'        => $presupuesto?->empresa_id ?? $empresaId,
+            'empresas'         => $empresas->pluck('nombre', 'id'),
+            'infoEmpresas'     => $infoEmpresas,
+            'contactos'        => $contactos,
+            'coordinador'      => $this->coordinadorDelPresupuesto($presupuesto, $personaId),
+            'formaciones'      => Formacion::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
+            'horasFormaciones' => Formacion::pluck('horas_totales', 'id'),
+            'modalidades'      => collect(Modalidad::cases())->mapWithKeys(fn($m) => [$m->value => ucfirst(strtolower($m->value))])->all(),
+            'niveles'          => collect(NivelFormacion::cases())->mapWithKeys(fn($n) => [$n->value => $n->texto()])->all(),
+            'modulos'          => config('fundae.modulos'),
+            'reparto'          => config('fundae.reparto_por_defecto'),
+            'validezDias'      => (int) config('fundae.validez_dias'),
         ];
     }
 
-    // [persona_id => nombre] de los coordinadores
+    private function coordinadorDelPresupuesto(?Presupuesto $presupuesto, ?int $personaId): ?Persona
+    {
+        $guardado = $presupuesto?->personas()
+            ->whereIn('persona.id', $this->coordinadores()->keys())
+            ->first();
+
+        if ($guardado) {
+            return $guardado;
+        }
+
+        return match (Rol::principal($personaId)) {
+            TipoRol::Coordinador->value => Persona::find($personaId),
+            TipoRol::Comercial->value   => Persona::conRol('Coordinador')->where('persona_id', $personaId)->first(),
+            default                     => null,
+        };
+    }
     public function coordinadores()
     {
-        return Persona::whereIn('id', Rol::where('rol', TipoRol::Coordinador->value)->join('rol_persona', 'rol_persona.rol_id', '=', 'rol.id')->select('rol_persona.persona_id'))
-            ->orderBy('nombre')->get()->mapWithKeys(fn($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]);
+        return Persona::conRol('Coordinador')
+            ->orderBy('nombre')->orderBy('primer_apellido')
+            ->get(['id', 'nombre', 'primer_apellido', 'segundo_apellido'])
+            ->mapWithKeys(fn(Persona $p) => [$p->id => $p->nombre_completo]);
     }
-
     /* ------------------------------------------------------------------ */
     /*  Auxiliares                                                         */
     /* ------------------------------------------------------------------ */

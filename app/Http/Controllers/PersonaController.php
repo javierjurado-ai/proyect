@@ -10,7 +10,6 @@ use App\Models\Persona;
 use App\Models\Rol;
 use App\Models\Usuario;
 use App\Services\PersonaService;
-use Dotenv\Exception\ValidationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +18,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PersonaController extends Controller
 {
@@ -37,7 +38,6 @@ class PersonaController extends Controller
                 return $this->expulsar($request);
             }
 
-            // Filtros de la barra (buscar, rol, acceso, genero, lopd)
             $filtros = $this->personaService->filtrosDe($request);
 
             return view('persona.index', ['personas' => $this->personaService->listado($filtros)] + $acceso + $filtros + $this->personaService->opcionesFiltro());
@@ -129,7 +129,11 @@ class PersonaController extends Controller
 
         try {
             $acceso = $gestionaAcceso && $request->boolean('es_usuario') ? $datos : null;
-            $this->personaService->actualizarConAcceso($persona, $this->personaService->soloPersona($datos), $gestionaAcceso, $acceso);
+
+            $datosPersona = $this->personaService->soloPersona($datos);
+            $datosPersona['persona_id'] = isset($datos['persona_id']) ? (int) $datos['persona_id'] : null;
+
+            $this->personaService->actualizarConAcceso($persona, $datosPersona, $gestionaAcceso, $acceso);
 
             return redirect($this->urlVolver($request, route('persona.index')))
                 ->with('ok', 'Persona actualizada correctamente.');
@@ -198,25 +202,30 @@ class PersonaController extends Controller
         return response()->json($persona);
     }
 
-    public function agregarPersona(Request $request)
+    public function crearConAcceso(array $datosPersona, ?array $acceso): Persona
     {
-        $this->normalizarDocumento($request);
-        $this->limitarAccesoAlAdmin($request);
+        return DB::transaction(function () use ($datosPersona, $acceso) {
+            $this->comprobarDocumentoUnico($datosPersona);
 
-        $datos = $request->validate(
-            array_merge($this->reglas(), $this->reglasAcceso(null)),
-            $this->mensajesConUsuario()
-        );
+            if ($acceso && Usuario::where('usuario', $acceso['usuario'])->exists()) {
+                throw ValidationException::withMessages(['usuario' => 'Ese nombre de usuario ya está en uso.']);
+            }
 
-        try {
-            $conUsuario = $request->boolean('es_usuario');
-            $this->personaService->crearConAcceso($this->personaService->soloPersona($datos), $conUsuario ? $datos : null);
+            // La nueva persona guarda la id del coordinador/comercial elegido
+            $persona = $this->crear($datosPersona);
 
-            return redirect($this->urlVolver($request, route('persona.index')))
-                ->with('ok', $conUsuario ? 'Persona y usuario guardados correctamente.' : 'Persona guardada correctamente.');
-        } catch (Throwable $e) {
-            return $this->errorAtras($e, 'No se ha podido guardar la persona.');
-        }
+            // Y el elegido guarda la id de la nueva persona
+            if (! empty($datosPersona['persona_id'])) {
+                Persona::whereKey($datosPersona['persona_id'])
+                    ->update(['persona_id' => $persona->id]);
+            }
+
+            if ($acceso) {
+                Usuario::crearParaPersona($persona, $acceso['usuario'], $acceso['contrasena'], $acceso['rol_usuario']);
+            }
+
+            return $persona;
+        });
     }
 
     public function agregarPersonaPorAlumno(Request $request, Curso $curso)
@@ -285,6 +294,7 @@ class PersonaController extends Controller
             ],
             'numero_seguridad_social' => 'required|string|max:20',
             'LOPD'                    => ['required', Rule::enum(LOPD::class)],
+            'persona_id'              => 'nullable|integer|exists:persona,id',
         ];
     }
 

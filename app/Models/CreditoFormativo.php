@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Crédito de formación de una empresa en un año.
  *
@@ -28,6 +28,7 @@ class CreditoFormativo extends Model
         'nuevas_incorporaciones', // trabajadores nuevos (empresa o centro de nueva creación)
         'importe_calculado',
         'credito_fundae',         // el que muestra la aplicación de FUNDAE
+        'persona_id',
     ];
 
     protected $casts = [
@@ -49,5 +50,9 @@ class CreditoFormativo extends Model
     public function confirmadoPorFundae(): bool
     {
         return $this->credito_fundae !== null;
+    }
+    public function coordinador(): BelongsTo
+    {
+        return $this->belongsTo(Persona::class, 'persona_id', 'id');
     }
 }
