@@ -91,7 +91,7 @@
     <x-interfaz.panel.tarjeta titulo="Equipos">
         <nav aria-label="Filtrar" class="mb-4 flex flex-wrap gap-1">
             @foreach ($pestanas as $clave => [$texto, $cuenta])
-                <a href="{{ route('mantenimiento.index', array_merge(array_filter(request()->except('filtro'), fn ($v) => $v !== null && $v !== ''), ['filtro' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
+                <a href="{{ route('mantenimiento.index', array_merge(array_filter(request()->except(['filtro', 'page']), fn ($v) => $v !== null && $v !== ''), ['filtro' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
                     class="rounded-lg px-3 py-2 text-sm font-semibold {{ $filtro === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-100' }}">
                     {{ $texto }} <span class="opacity-70">{{ $cuenta }}</span>
                 </a>
@@ -99,7 +99,7 @@
         </nav>
 
         @if ($filtro === 'curso')
-            <x-tabla.tabla :columnas="['Equipo', 'Qué se hace', 'Desde', 'Vuelve', ['', 'right']]" vacio="No hay ningún equipo en mantenimiento.">
+            <x-tabla.tabla :columnas="['Equipo', 'Qué se hace', 'Desde', 'Vuelve', ['', 'right']]" :paginacion="$enCurso" vacio="No hay ningún equipo en mantenimiento.">
                 @foreach ($enCurso as $u)
                     @php $p = $u->parte; @endphp
                     <tr class="align-top">
@@ -132,7 +132,7 @@
             </x-tabla.tabla>
         @elseif ($filtro === 'revision')
             <p class="mb-3 text-sm text-slate-600">Equipos disponibles cuya revisión periódica ha vencido o vence en los próximos 7 días. Se configura en cada artículo ("Revisar cada").</p>
-            <x-tabla.tabla :columnas="['Equipo', 'Última revisión', 'Toca', ['', 'right']]" vacio="No hay revisiones pendientes.">
+            <x-tabla.tabla :columnas="['Equipo', 'Última revisión', 'Toca', ['', 'right']]" :paginacion="$revisiones" vacio="No hay revisiones pendientes.">
                 @foreach ($revisiones as $u)
                     @php $vencida = $u->proxima_revision->lt(today()); @endphp
                     <tr class="align-top">
@@ -158,7 +158,7 @@
                 @endforeach
             </x-tabla.tabla>
         @else
-            <x-tabla.tabla :columnas="['Terminado', 'Equipo', 'Qué se hizo', 'Resultado', ['Coste', 'right']]" vacio="Todavía no se ha terminado ningún mantenimiento.">
+            <x-tabla.tabla :columnas="['Terminado', 'Equipo', 'Qué se hizo', 'Resultado', ['Coste', 'right']]" :paginacion="$historial" vacio="Todavía no se ha terminado ningún mantenimiento.">
                 @foreach ($historial as $m)
                     <tr class="align-top">
                         <td class="px-4 py-3 whitespace-nowrap">{{ $m->fecha_fin->format('d/m/Y') }}</td>

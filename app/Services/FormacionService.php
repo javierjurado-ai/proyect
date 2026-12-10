@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\AreaProfesional;
 use App\Models\ComunicacionFundae;
 use App\Models\Curso;
@@ -52,7 +53,7 @@ class FormacionService
                     ->when($f['modalidad'] !== '', fn ($s) => $s->where('modalidad', $f['modalidad']));
             }))
             ->orderBy('nombre')
-            ->paginate(15)
+            ->paginate(Paginacion::POR_PAGINA)
             ->withQueryString();
     }
 

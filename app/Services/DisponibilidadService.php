@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\Almacen;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
@@ -220,6 +221,10 @@ class DisponibilidadService
             }
         }
 
-        return ['almacenes' => $almacenes, 'almacen' => $almacen, 'desde' => $inicio, 'dias' => $fechas, 'filas' => $filas];
+        // Los artículos que se quedan cortos se cuentan con todos; la tabla va por páginas
+        $conFalta = $filas->filter(fn ($f) => $f['minimo'] < 0)->count();
+        $filas    = Paginacion::coleccion($filas);
+
+        return ['almacenes' => $almacenes, 'almacen' => $almacen, 'desde' => $inicio, 'dias' => $fechas, 'filas' => $filas, 'conFalta' => $conFalta];
     }
 }

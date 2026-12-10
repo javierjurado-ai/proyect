@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\CreditoFormativo;
 use App\Models\Empresa;
 use App\Models\EmpresaContacto;
@@ -65,7 +66,7 @@ class PresupuestoService
             ->when(EstadoPresupuesto::tryFrom($filtro), fn($q, $e) => $q->where('estado_presupuesto', $e->value))
             ->orderByRaw('CASE WHEN estado_presupuesto IN (?, ?) THEN 0 ELSE 1 END', $pendientes)
             ->orderByDesc('id')
-            ->paginate(20)
+            ->paginate(Paginacion::POR_PAGINA)
             ->withQueryString();
 
         $contar = fn($q) => $q->count();

@@ -100,7 +100,7 @@
 
     <div id="listado-articulos">
     <x-interfaz.panel.tarjeta titulo="Catálogo">
-        <x-tabla.tabla :columnas="[['Acciones', 'center'], 'Artículo', 'Tipo', ['Stock total', 'right'], ['Prestados', 'right'], ['Mínimo', 'right'], ['Estado', 'center']]"
+        <x-tabla.tabla :columnas="[['Acciones', 'center'], 'Artículo', 'Tipo', ['Stock total', 'right'], ['Prestados', 'right'], ['Mínimo', 'right'], ['Estado', 'center']]" :paginacion="$articulos"
             vacio="No hay artículos con esos filtros.">
             @foreach ($articulos as $fila)
                 @php $a = $fila['articulo']; @endphp

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\CursoAlumno;
 use App\Models\Empresa;
 use App\Models\EmpresaCcc;
@@ -52,7 +53,7 @@ class EmpresaService
 
     // Cada rol solo ve su tipo de empresa (ver Empresa::visiblesPara)
     // $filtros (opcional) sale de filtrosDe(): nombre, CIF, provincia, municipio y estado
-    public function listado(string $rol, string $tipo, int $porPagina = 15, array $filtros = []): LengthAwarePaginator
+    public function listado(string $rol, string $tipo, int $porPagina = Paginacion::POR_PAGINA, array $filtros = []): LengthAwarePaginator
     {
         $tipos = $this->tiposConTexto($rol);
         $f     = $filtros + ['empresaNombre' => '', 'cif' => '', 'provincia' => '', 'municipio' => '', 'activo' => ''];

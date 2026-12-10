@@ -81,14 +81,14 @@
     <x-interfaz.panel.tarjeta titulo="Listado">
         <nav aria-label="Filtrar incidencias" class="mb-4 flex flex-wrap gap-1">
             @foreach ($pestanas as $clave => [$texto, $cuenta])
-                <a href="{{ route('incidencia.index', array_merge(array_filter(request()->except('filtro'), fn ($v) => $v !== null && $v !== ''), ['filtro' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
+                <a href="{{ route('incidencia.index', array_merge(array_filter(request()->except(['filtro', 'page']), fn ($v) => $v !== null && $v !== ''), ['filtro' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
                     class="rounded-lg px-3 py-2 text-sm font-semibold {{ $filtro === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-100' }}">
                     {{ $texto }} <span class="opacity-70">{{ $cuenta }}</span>
                 </a>
             @endforeach
         </nav>
 
-        <x-tabla.tabla :columnas="['Fecha', 'Material', 'Incidencia', 'Pedido', ['Cargo', 'right'], '']"
+        <x-tabla.tabla :columnas="['Fecha', 'Material', 'Incidencia', 'Pedido', ['Cargo', 'right'], '']" :paginacion="$incidencias"
             :vacio="match ($filtro) { 'reparacion' => 'No hay nada en reparación.', 'cargos' => 'No hay cargos pendientes de facturar.', default => 'Todavía no hay incidencias.' }">
             @foreach ($incidencias as $i)
                 @php $facturas = $i->lineasFactura->pluck('factura')->filter()->unique('id'); @endphp
