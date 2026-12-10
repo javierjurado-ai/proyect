@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
 use App\Models\Empresa;
 use App\Models\Enums\Genero;
 use App\Models\Enums\LOPD;
@@ -85,7 +88,7 @@ class PersonaService
 
     // Listado de la vista persona.index con los filtros de la barra (sigue sin paginar, como antes).
     // listar() se queda igual porque también lo usa la API.
-    public function listado(array $filtros = []): Collection
+    public function listado(array $filtros = []): LengthAwarePaginator
     {
         $f = $filtros + ['buscar' => '', 'rolFiltro' => '', 'acceso' => '', 'genero' => '', 'lopd' => ''];
 
@@ -105,7 +108,9 @@ class PersonaService
             ->when($f['acceso'] === 'no', fn($q) => $q->whereDoesntHave('usuario'))
             ->when($f['genero'] !== '', fn($q) => $q->where('genero', $f['genero']))
             ->when($f['lopd'] !== '', fn($q) => $q->where('LOPD', $f['lopd']))
-            ->get();
+            ->orderBy('primer_apellido')->orderBy('segundo_apellido')->orderBy('nombre')
+            ->paginate(Paginacion::POR_PAGINA)
+            ->withQueryString();
     }
 
     // Filtros de la barra del listado, ya limpios (lo que no es válido se ignora)

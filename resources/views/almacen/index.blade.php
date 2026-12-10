@@ -44,7 +44,7 @@
 
         <div class="grid gap-6 lg:grid-cols-2">
             <x-interfaz.panel.tarjeta :titulo="'Stock en ' . $almacen->nombre">
-                <x-tabla.tabla :columnas="['Artículo', 'Tipo', ['Cantidad', 'right'], ['Equipos', 'right']]" vacio="Este almacén está vacío.">
+                <x-tabla.tabla :columnas="['Artículo', 'Tipo', ['Cantidad', 'right'], ['Equipos', 'right']]" :paginacion="$stock" vacio="Este almacén está vacío.">
                     @foreach ($stock as $s)
                         @php $a = $s->articulo; @endphp
                         <tr class="hover:bg-stone-50">
@@ -105,7 +105,7 @@
     @endif
 
     <x-interfaz.panel.tarjeta titulo="Todos los almacenes" class="mt-6">
-        <x-tabla.tabla :columnas="[['Acciones', 'center'], 'Almacén', 'Ubicación', 'Centro', 'Responsable', ['Unidades', 'right'], ['Estado', 'center']]" vacio="Todavía no hay almacenes. Crea el primero con «+ Nuevo almacén».">
+        <x-tabla.tabla :columnas="[['Acciones', 'center'], 'Almacén', 'Ubicación', 'Centro', 'Responsable', ['Unidades', 'right'], ['Estado', 'center']]" :paginacion="$todos" vacio="Todavía no hay almacenes. Crea el primero con «+ Nuevo almacén».">
             @foreach ($todos as $a)
                 <tr class="hover:bg-stone-50 {{ $a->activo ? '' : 'text-slate-400' }}">
                     <td class="whitespace-nowrap px-4 py-3 text-center">

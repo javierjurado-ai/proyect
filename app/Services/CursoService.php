@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\Almacen;
 use App\Models\Aula;
 use App\Models\Centro;
@@ -108,7 +109,7 @@ class CursoService
     }
 
     // Devuelve ['cursos' => paginador, 'totalCursos' => int]
-    public function listado(array $f, string $rol, int $personaId, int $porPagina = 15): array
+    public function listado(array $f, string $rol, int $personaId, int $porPagina = Paginacion::POR_PAGINA): array
     {
         // Una fila por combinación de curso y empresa cliente.
         $parejas = DB::table('curso_alumno')
@@ -837,9 +838,9 @@ class CursoService
     /*  Aulas                                                              */
     /* ------------------------------------------------------------------ */
 
-    public function listarAulas(): Collection
+    public function listarAulas(): LengthAwarePaginator
     {
-        return Aula::with('curso.formacion')->get();
+        return Aula::with('curso.formacion')->orderBy('nombre_aula')->paginate(Paginacion::POR_PAGINA)->withQueryString();
     }
 
     // Aulas para el formulario de curso

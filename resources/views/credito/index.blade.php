@@ -171,6 +171,7 @@
 
         <x-tabla.tabla
             vacio="No hay créditos registrados en {{ $anio }}."
+            :paginacion="$filas"
             :columnas="[
                 'Empresa',
                 ['Trab.', 'right'],

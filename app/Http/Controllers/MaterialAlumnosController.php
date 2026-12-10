@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Paginacion;
 use App\Http\Controllers\Concerns\DatosUsuario;
 use App\Models\Curso;
 use App\Models\EntregaMaterial;
@@ -41,6 +42,7 @@ class MaterialAlumnosController extends Controller
         if ($filtro === 'pendientes') {
             $cursos = $cursos->filter($pendiente)->values();
         }
+        $cursos = Paginacion::coleccion($cursos);
 
         return view('materialAlumnos.index', array_merge(
             compact('rol', 'nombre', 'cursos', 'situacion', 'filtro', 'pestanas', 'formacionesFiltro'),

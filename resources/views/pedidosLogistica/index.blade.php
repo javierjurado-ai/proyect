@@ -85,7 +85,7 @@
     <x-interfaz.panel.tarjeta titulo="Peticiones de cursos">
         <nav aria-label="Filtrar por estado" class="mb-4 flex flex-wrap gap-1">
             @foreach ($pestanas as $clave => [$texto, $cuenta])
-                <a href="{{ route('pedidosLogistica.index', array_merge(array_filter(request()->except('estado'), fn ($v) => $v !== null && $v !== ''), ['estado' => $clave])) }}"
+                <a href="{{ route('pedidosLogistica.index', array_merge(array_filter(request()->except(['estado', 'page']), fn ($v) => $v !== null && $v !== ''), ['estado' => $clave])) }}"
                     @if ($filtro === $clave) aria-current="page" @endif
                     class="rounded-lg px-3 py-2 text-sm font-semibold {{ $filtro === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-100' }}">
                     {{ $texto }} <span class="opacity-70">{{ $cuenta }}</span>
@@ -93,7 +93,7 @@
             @endforeach
         </nav>
 
-        <x-tabla.tabla :columnas="['Curso', 'Destino', 'Se necesita', 'Material', 'Estado', ['Acción', 'right']]" vacio="No hay peticiones en este estado.">
+        <x-tabla.tabla :columnas="['Curso', 'Destino', 'Se necesita', 'Material', 'Estado', ['Acción', 'right']]" :paginacion="$peticiones" vacio="No hay peticiones en este estado.">
             @foreach ($peticiones as $p)
                 @php
                     $dias = $p->fecha_necesaria ? $hoy->diffInDays($p->fecha_necesaria, false) : null;

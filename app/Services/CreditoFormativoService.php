@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\Coste;
 use App\Models\CreditoFormativo;
 use App\Models\Empresa;
@@ -93,6 +94,7 @@ class CreditoFormativoService
             && ($f['estado'] === '' || $x->estado[0] === self::ESTADOS_FILTRO[$f['estado']])
             && ($f['libre'] === '' || ($f['libre'] === 'si' ? $x->estimado > 0 : $x->estimado <= 0))
             && (! $f['conAvisos'] || $x->aviso !== null))->values();
+        $filas = Paginacion::coleccion($filas);
 
         return array_merge(
             compact('anio', 'anioActual', 'anios', 'filas', 'empresasSinCredito', 'diasParaCaducar', 'resumen', 'numEmpresas', 'empresasFiltro', 'estadosFiltro'),

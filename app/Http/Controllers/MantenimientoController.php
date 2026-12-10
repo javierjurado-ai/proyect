@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Paginacion;
 use App\Http\Controllers\Concerns\DatosUsuario;
 use App\Models\ArticuloSerie;
 use App\Models\Empresa;
@@ -45,7 +46,7 @@ class MantenimientoController extends Controller
 
         $historial = $filtro === 'historial'
             ? $this->mantenimiento->consultaHistorial($filtros)->with(['unidad.articulo', 'proveedor', 'cerradoPor'])
-                ->orderByDesc('fecha_fin')->orderByDesc('id')->limit(100)->get()
+                ->orderByDesc('fecha_fin')->orderByDesc('id')->paginate(Paginacion::POR_PAGINA)->withQueryString()
             : collect();
 
         $pestanas = [
@@ -53,6 +54,10 @@ class MantenimientoController extends Controller
             'revision'  => ['Revisión pendiente', $revisiones->count()],
             'historial' => ['Historial', $this->mantenimiento->consultaHistorial($filtros)->count()],
         ];
+
+        // Se pagina después de contar las pestañas (los contadores son del total)
+        $enCurso    = Paginacion::coleccion($enCurso);
+        $revisiones = Paginacion::coleccion($revisiones);
 
         $proveedores = $this->proveedores();
         $tipos = TipoMantenimiento::opciones();

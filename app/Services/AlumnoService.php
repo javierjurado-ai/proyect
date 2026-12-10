@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\Curso;
 use App\Models\CursoAlumno;
 use App\Models\Empresa;
@@ -45,7 +46,7 @@ class AlumnoService
             ->withCount(['cursoAlumno as diplomas_count' => fn ($q) => $q->where('diploma', 'SI')])
             ->with(['empresasComoAlumno:id,nombre', 'roles' => fn ($q) => $q->where('rol.rol', 'ALUMNO')])
             ->orderBy('primer_apellido')->orderBy('segundo_apellido')->orderBy('nombre')
-            ->paginate(15)
+            ->paginate(Paginacion::POR_PAGINA)
             ->withQueryString();
 
         $cursos = $this->cursosParaFiltro();

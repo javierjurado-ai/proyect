@@ -67,6 +67,9 @@
                     </tbody>
                 </table>
             </div>
+            @if ($aulas->hasPages())
+                <div class="mt-4">{{ $aulas->links() }}</div>
+            @endif
         @endif
     </section>
 

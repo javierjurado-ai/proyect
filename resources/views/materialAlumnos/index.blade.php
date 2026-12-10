@@ -89,14 +89,14 @@
     <x-interfaz.panel.tarjeta titulo="Cursos">
         <nav aria-label="Filtrar" class="mb-4 flex flex-wrap gap-1">
             @foreach ($pestanas as $clave => [$texto, $cuenta])
-                <a href="{{ route('materialAlumnos.index', array_merge(array_filter(request()->except('filtro'), fn ($v) => $v !== null && $v !== ''), ['filtro' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
+                <a href="{{ route('materialAlumnos.index', array_merge(array_filter(request()->except(['filtro', 'page']), fn ($v) => $v !== null && $v !== ''), ['filtro' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
                     class="rounded-lg px-3 py-2 text-sm font-semibold {{ $filtro === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-100' }}">
                     {{ $texto }} <span class="opacity-70">{{ $cuenta }}</span>
                 </a>
             @endforeach
         </nav>
 
-        <x-tabla.tabla :columnas="['Curso', 'Fechas', 'Alumnos con el material', 'Hoja firmada', ['', 'right']]"
+        <x-tabla.tabla :columnas="['Curso', 'Fechas', 'Alumnos con el material', 'Hoja firmada', ['', 'right']]" :paginacion="$cursos"
             :vacio="$filtro === 'pendientes' ? 'No hay nada pendiente: todos los cursos tienen sus entregas y la hoja firmada.' : 'Todavía no se ha servido material que se queden los alumnos.'">
             @foreach ($cursos as $c)
                 @php $s = $situacion[$c->id]; $completo = $s['alumnos'] && $s['entregados'] >= $s['alumnos']; @endphp

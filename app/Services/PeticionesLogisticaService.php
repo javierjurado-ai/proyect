@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\Almacen;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
@@ -347,6 +348,9 @@ class PeticionesLogisticaService
             }
         }
 
+        // Las faltas se calculan con todas las peticiones (van por orden de fecha); luego se pagina
+        $peticiones = Paginacion::coleccion($peticiones);
+
         return array_merge(compact('peticiones', 'pestanas', 'filtro', 'almacenes', 'contadores', 'faltas', 'formacionesFiltro', 'centrosFiltro'), $f);
     }
 
@@ -525,6 +529,7 @@ class PeticionesLogisticaService
 
             return true;
         })->values();
+        $traspasos = Paginacion::coleccion($traspasos);
 
         return array_merge(
             compact('misAlmacenes', 'almacen', 'lado', 'traspasos', 'porEnviar', 'enCamino', 'almacenesFiltro', 'formacionesFiltro', 'estadosFiltro'),

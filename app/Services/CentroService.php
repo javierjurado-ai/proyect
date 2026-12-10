@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\Centro;
 use App\Models\CentroContactos;
 use App\Models\Empresa;
@@ -36,7 +37,7 @@ class CentroService
             ->when($f['codigoPostal'] !== '', fn ($q) => $q->where('codigo_postal', 'like', "{$f['codigoPostal']}%"))
             ->when($f['tipoCentro'] !== '', fn ($q) => $q->where('tipo_centro', $f['tipoCentro']))
             ->orderBy('nombre')
-            ->paginate(15)
+            ->paginate(Paginacion::POR_PAGINA)
             ->withQueryString();
     }
 

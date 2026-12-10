@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\Almacen;
 use App\Models\ArticuloSerie;
 use App\Models\Centro;
@@ -66,7 +67,11 @@ class AlmacenGestionService
         // Todos los almacenes (también los inactivos) con lo que tienen guardado
         $todos = Almacen::with(['centro', 'responsable'])
             ->withSum('stock as unidades_total', 'cantidad')
-            ->orderByDesc('activo')->orderBy('nombre')->get();
+            ->orderByDesc('activo')->orderBy('nombre')
+            ->paginate(Paginacion::POR_PAGINA, ['*'], 'pagina_almacenes')->withQueryString();
+
+        // El resumen ya se ha calculado con todo el stock; la tabla va por páginas
+        $stock = Paginacion::coleccion($stock, Paginacion::POR_PAGINA, 'pagina_stock');
 
         return compact('almacenes', 'almacen', 'stock', 'disponibles', 'enReparacion', 'movimientos', 'resumen', 'todos');
     }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\Almacen;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
@@ -67,6 +68,7 @@ class ArticuloGestionService
                 default       => true,
             })
             ->values();
+        $articulos = Paginacion::coleccion($articulos);
 
         // Equipos prestados agrupados por curso
         $prestadosPorCurso = ArticuloSerie::with(['articulo', 'curso.formacion'])

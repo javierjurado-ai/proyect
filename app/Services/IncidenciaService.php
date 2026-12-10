@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\ArticuloSerie;
 use App\Models\Empresa;
 use App\Models\Enums\EstadoSerie;
@@ -299,9 +300,9 @@ class IncidenciaService
             ->with(['articulo', 'unidad', 'empresa', 'persona', 'peticionLogistica.curso.formacion', 'lineasFactura.factura.serie'])
             ->when($filtro === 'reparacion', fn ($q) => $q->whereNull('resuelta_at'))
             ->when($filtro === 'cargos', fn ($q) => $this->cargosSinFacturar($q))
-            ->orderByDesc('fecha')
-            ->limit(200)
-            ->get();
+            ->orderByDesc('fecha')->orderByDesc('id')
+            ->paginate(Paginacion::POR_PAGINA)
+            ->withQueryString();
 
         $pestanas = [
             'reparacion' => ['En reparación', $base()->whereNull('resuelta_at')->count()],

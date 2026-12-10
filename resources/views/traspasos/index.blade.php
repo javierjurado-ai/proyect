@@ -99,7 +99,7 @@
         <nav aria-label="Dirección" class="mb-6 grid gap-3 sm:grid-cols-2">
             @foreach (['mepiden' => ['Me piden', $porEnviar ? $porEnviar . ' por enviar desde ' . $almacen->nombre : 'Nada por enviar'],
                        'pedido'  => ['He pedido', $enCamino ? $enCamino . ' pendientes de llegar a ' . $almacen->nombre : 'Nada pendiente de llegar']] as $clave => [$titulo, $sub])
-                <a href="{{ route('traspaso.index', array_merge(array_filter(request()->except(['lado', 'almacen_id', 'otro_almacen']), fn ($v) => $v !== null && $v !== ''), ['almacen_id' => $almacen->id, 'lado' => $clave])) }}" @if ($lado === $clave) aria-current="page" @endif
+                <a href="{{ route('traspaso.index', array_merge(array_filter(request()->except(['lado', 'almacen_id', 'otro_almacen', 'page']), fn ($v) => $v !== null && $v !== ''), ['almacen_id' => $almacen->id, 'lado' => $clave])) }}" @if ($lado === $clave) aria-current="page" @endif
                     class="rounded-xl border-2 px-4 py-3 {{ $lado === $clave ? 'border-marca-950 bg-marca-950 text-white' : 'border-stone-200 bg-white text-slate-800 hover:border-stone-300' }}">
                     <span class="block font-bold">{{ $titulo }}</span>
                     <span class="mt-1 block text-sm opacity-85">{{ $sub }}</span>
@@ -108,7 +108,7 @@
         </nav>
 
         <x-interfaz.panel.tarjeta :titulo="$lado === 'pedido' ? 'Lo que has pedido a otros almacenes' : 'Lo que te piden otros almacenes'">
-            <x-tabla.tabla :columnas="['Traspaso', $lado === 'pedido' ? 'Se lo pides a' : 'Lo pide', 'Material', 'Se necesita', 'Estado', ['Acción', 'right']]"
+            <x-tabla.tabla :columnas="['Traspaso', $lado === 'pedido' ? 'Se lo pides a' : 'Lo pide', 'Material', 'Se necesita', 'Estado', ['Acción', 'right']]" :paginacion="$traspasos"
                 :vacio="$lado === 'pedido' ? 'No has pedido nada a otros almacenes.' : 'Ningún almacén te ha pedido material.'">
                 @foreach ($traspasos as $t)
                     @php

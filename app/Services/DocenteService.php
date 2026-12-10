@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
 use App\Models\Curso;
 use App\Models\CursoDocente;
 use App\Models\DocenteCalendario;
@@ -52,7 +53,7 @@ class DocenteService
             ->withCount(['cursoDocentes as en_marcha_count' => fn ($q) => $q->whereDate('fecha_inicio', '<=', $hoy)->whereDate('fecha_fin', '>=', $hoy)])
             ->withSum('cursoDocentes as horas_total', 'numero_horas')
             ->orderBy('primer_apellido')->orderBy('segundo_apellido')->orderBy('nombre')
-            ->paginate(15)
+            ->paginate(Paginacion::POR_PAGINA)
             ->withQueryString();
 
         $cursos = $this->cursosParaFiltro();
