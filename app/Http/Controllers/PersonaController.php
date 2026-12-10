@@ -304,7 +304,7 @@ class PersonaController extends Controller
             'es_usuario'  => ['nullable', 'boolean'],
             'usuario'     => ['exclude_unless:es_usuario,1', 'required', 'string', 'max:45', Rule::unique('usuario', 'usuario')],
             'contrasena'  => ['exclude_unless:es_usuario,1', 'required', 'string', 'min:8', 'confirmed'],
-            'rol_usuario' => ['exclude_unless:es_usuario,1', 'required', Rule::in(Usuario::rolesAsignables())],
+            'rol_usuario' => ['exclude_unless:es_usuario,1', 'required', Rule::in($this->personaService->rolesAsignables())],
         ];
     }
 
