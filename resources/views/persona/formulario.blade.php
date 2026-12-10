@@ -13,6 +13,7 @@
     $opcionesRol = collect(\App\Models\Rol::ROLES_DE_ACCESO)
         ->reject(fn($r) => $r === \App\Models\Enums\TipoRol::Administrador->value)
         ->mapWithKeys(fn($r) => [$r => ucfirst(strtolower($r))]);
+    $valorCoordinador = old('coordinador', $persona->persona_id->value ?? '');
 @endphp
 
 <x-interfaz.layout.app :titulo="$editando ? 'Editar persona' : 'Nueva persona'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
@@ -156,6 +157,16 @@
 
                         <x-formulario.seleccion name="rol_usuario" label="Rol *" placeholder="-- Elige rol --"
                             :options="$opcionesRol" :value="$rolUsuario" />
+
+                        <div id="bloque-coordinador" class="hidden">
+                            <x-formulario.seleccion name="persona_id" label="Coordinador"
+                                placeholder="— Sin coordinador —" :options="$coordinadoresLibres" :value="old('persona_id', $editando ? $persona->persona_id : '')" />
+                        </div>
+
+                        <div id="bloque-comercial" class="hidden">
+                            <x-formulario.seleccion name="persona_id" label="Comercial"
+                                placeholder="— Sin comercial —" :options="$comercialesLibres" :value="old('persona_id', $editando ? $persona->persona_id : '')" />
+                        </div>
                     </div>
 
                     @if ($usuarioActual)
@@ -197,6 +208,32 @@
                 datosUsuario.classList.toggle('hidden', !esUsuario);
                 datosUsuario.disabled = !esUsuario;
             });
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const rol = document.querySelector('select[name="rol_usuario"]');
+            if (!rol) return;
+
+            // Qué bloque se enseña según el rol elegido
+            const bloques = {
+                comercial: document.getElementById('bloque-coordinador'),
+                coordinador: document.getElementById('bloque-comercial'),
+            };
+
+            const actualizar = () => {
+                const opcion = rol.selectedOptions[0];
+                // Sirve tanto si $opcionesRol usa el nombre como clave o como texto visible
+                const elegido = `${rol.value} ${opcion?.text ?? ''}`.toLowerCase();
+
+                for (const [nombre, bloque] of Object.entries(bloques)) {
+                    const visible = elegido.includes(nombre);
+                    bloque.classList.toggle('hidden', !visible);
+                    bloque.querySelector('select').disabled = !visible; // deshabilitado = no se envía
+                }
+            };
+
+            rol.addEventListener('change', actualizar);
+            actualizar(); // al cargar (old() tras un error o al editar)
         });
     </script>
 

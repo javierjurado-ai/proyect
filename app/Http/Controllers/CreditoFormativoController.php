@@ -11,6 +11,8 @@ use Illuminate\Validation\Rule;
 use App\Services\CreditoFormativoService;
 use Throwable;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+
 /**
  * Vistas web de los créditos formativos (ADMINISTRADOR y COMERCIAL).
  * La lógica está en CreditoFormativoGestionService.
@@ -32,7 +34,11 @@ class CreditoFormativoController extends Controller
 
         try {
             // Filtros de la barra (empresa, cif, estado, libre, avisos); el año sigue como antes
-            return view('credito.index', $this->creditoService->datosIndex($anio, $this->creditoService->filtrosDe($request)));
+            return view('credito.index', $this->creditoService->datosIndex(
+                $anio,
+                $this->creditoService->filtrosDe($request),
+                Auth::user()->persona_id // para mostrar solo los créditos de su coordinador
+            ));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se han podido cargar los créditos formativos.');
         }
@@ -63,13 +69,12 @@ class CreditoFormativoController extends Controller
         }
     }
 
-    // Guarda el crédito desde el formulario web
     public function guardarCredito(Request $request)
     {
         $datos = $this->validarWeb($request);
 
         try {
-            $this->creditoService->crear($datos);
+            $this->creditoService->crear($datos, Auth::user()->persona_id);
 
             return redirect()
                 ->route('credito.index', ['anio' => $datos['año']])
@@ -201,7 +206,7 @@ class CreditoFormativoController extends Controller
     // Campos con los que se calcula el crédito
     private function datosCalculo(Request $request): array
     {
-        $vacio = fn ($v) => $v === null || $v === '' ? null : $v;
+        $vacio = fn($v) => $v === null || $v === '' ? null : $v;
 
         return [
             'empresa_id'             => $request->input('empresa_id'),

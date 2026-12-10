@@ -7,6 +7,9 @@ use App\Models\Coste;
 use App\Models\CreditoFormativo;
 use App\Models\Empresa;
 use App\Models\Enums\RolEmpresa;
+use App\Models\Enums\TipoRol;
+use App\Models\Persona;
+use App\Models\Rol;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -29,13 +32,17 @@ class CreditoFormativoService
 
     // Datos de la vista credito.index
     // $filtros (opcional) sale de filtrosDe(); solo afectan a la tabla "Crédito por empresa"
-    public function datosIndex(int $anio, array $filtros = []): array
+    public function datosIndex(int $anio, array $filtros = [], ?int $personaId = null): array
     {
         $f = $filtros + ['empresaNombre' => '', 'cif' => '', 'estado' => '', 'libre' => '', 'conAvisos' => false];
 
-        $anioActual = today()->year;
+        $anioActual    = today()->year;
+        $coordinadorId = $this->coordinadorParaFiltrar($personaId);
 
-        $creditos = CreditoFormativo::with('empresa')->where('año', $anio)->get();
+        $creditos = CreditoFormativo::with('empresa')
+            ->where('año', $anio)
+            ->when($coordinadorId !== null, fn($q) => $q->where('persona_id', $coordinadorId))
+            ->get();
         $imputado = $this->imputadoEnCursos($anio);
 
         // Una fila por crédito, ordenadas por lo que le queda a cada empresa (oportunidades arriba)
@@ -57,7 +64,7 @@ class CreditoFormativoService
         // Clientes activos que todavía no tienen crédito registrado ese año
         $empresasSinCredito = Empresa::conRol(RolEmpresa::Cliente)
             ->where('activo', true)
-            ->whereNotIn('id', $creditos->pluck('empresa_id'))
+            ->whereNotIn('id', CreditoFormativo::where('año', $anio)->pluck('empresa_id'))
             ->orderBy('nombre')
             ->get();
 
@@ -78,17 +85,17 @@ class CreditoFormativoService
             'disponible' => $filas->sum('disponible'),
             // Las empresas de un grupo comparten el libre: se cuenta una vez por grupo
             'estimado'   => $filas->whereNull('grupo')->sum('estimado')
-                + $filas->whereNotNull('grupo')->unique(fn ($x) => $x->grupo['id'])->sum(fn ($x) => max(0, $x->grupo['disponible'])),
+                + $filas->whereNotNull('grupo')->unique(fn($x) => $x->grupo['id'])->sum(fn($x) => max(0, $x->grupo['disponible'])),
         ];
         $resumen['porcentaje'] = $resumen['total'] > 0 ? round(100 * $resumen['consumido'] / $resumen['total']) : 0;
 
         // El resumen de arriba es del año entero: se calcula antes de filtrar la tabla
         $numEmpresas    = $filas->count();
-        $empresasFiltro = $filas->map(fn ($x) => $x->empresa?->nombre)->filter()->unique()->sort()->values();
+        $empresasFiltro = $filas->map(fn($x) => $x->empresa?->nombre)->filter()->unique()->sort()->values();
         $estadosFiltro  = self::ESTADOS_FILTRO;
 
-        $contiene = fn ($texto, $buscado) => $buscado === '' || mb_stripos((string) $texto, $buscado) !== false;
-        $filas = $filas->filter(fn ($x) => $contiene($x->empresa?->nombre, $f['empresaNombre'])
+        $contiene = fn($texto, $buscado) => $buscado === '' || mb_stripos((string) $texto, $buscado) !== false;
+        $filas = $filas->filter(fn($x) => $contiene($x->empresa?->nombre, $f['empresaNombre'])
             && $contiene($x->empresa?->cif, $f['cif'])
             // El estado se compara con el mismo texto que muestra la etiqueta de la tabla
             && ($f['estado'] === '' || $x->estado[0] === self::ESTADOS_FILTRO[$f['estado']])
@@ -101,7 +108,19 @@ class CreditoFormativoService
             $f
         );
     }
-
+    private function coordinadorParaFiltrar(?int $personaId): ?int
+    {
+        return match (Rol::principal($personaId)) {
+            // El coordinador ve los suyos
+            TipoRol::Coordinador->value => $personaId,
+            // El comercial ve los del coordinador que tiene su id en persona_id; si no hay, ninguno
+            TipoRol::Comercial->value   => Persona::conRol('Coordinador')
+                ->where('persona_id', $personaId)
+                ->value('id') ?? 0,
+            // Administrador y demás: todos
+            default                     => null,
+        };
+    }
     // Filtros de la barra (el año ya lo recibe datosIndex), ya limpios
     public function filtrosDe(Request $request): array
     {
@@ -144,7 +163,7 @@ class CreditoFormativoService
         $empresas = Empresa::whereIn('id', $empresaIds)->get(['id', 'total_trabajadores', 'fecha_creacion']);
         $imputado = $this->imputadoEnCursos($anio);
 
-        return $empresas->mapWithKeys(fn (Empresa $e) => [$e->id => [
+        return $empresas->mapWithKeys(fn(Empresa $e) => [$e->id => [
             'trabajadores'   => $e->total_trabajadores,
             'nueva_creacion' => $e->esDeNuevaCreacion($anio),
             'en_cursos'      => round((float) ($imputado[$e->id]->importe_cursos ?? 0), 2),
@@ -174,8 +193,11 @@ class CreditoFormativoService
     /*  Crear, actualizar y eliminar                                       */
     /* ------------------------------------------------------------------ */
 
-    public function crear(array $datos): CreditoFormativo
+    public function crear(array $datos, int $coordinadorId): CreditoFormativo
     {
+        // El coordinador que registra el crédito es el usuario conectado
+        $datos['persona_id'] = $coordinadorId;
+
         return CreditoFormativo::create($this->conImportes($datos));
     }
 

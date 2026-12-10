@@ -5,9 +5,11 @@ namespace App\Models;
 use App\Models\Enums\Genero;
 use App\Models\Enums\LOPD;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Builder;
 
 class Persona extends Model
 {
@@ -32,6 +34,7 @@ class Persona extends Model
         'NIE',
         'numero_seguridad_social',
         'LOPD',
+        'persona_id'
     ];
 
     protected $casts = [

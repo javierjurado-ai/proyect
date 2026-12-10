@@ -47,8 +47,13 @@
                     </div>
                     <x-formulario.seleccion name="contacto_id" label="Contacto" placeholder="-- Sin contacto --"
                         :options="[]" :value="$presupuesto->contacto_id ?? ''" />
-                    <x-formulario.seleccion name="coordinador_id" label="Coordinador que creará el curso"
-                        placeholder="-- Sin asignar --" :options="$coordinadores" :value="$coordinadorActual ?? ''" />
+
+                    {{-- Coordinador asociado al comercial: se ve pero no se cambia --}}
+                    <div>
+                        <x-formulario.entrada name="coordinador_nombre" label="Coordinador que creará el curso"
+                            :value="$coordinador?->nombre_completo ?? 'Sin coordinador asignado'" readonly disabled />
+                        <input type="hidden" name="coordinador_id" value="{{ $coordinador?->id }}">
+                    </div>
                 </div>
                 <p id="infoEmpresa" class="mt-3 text-xs text-slate-500"></p>
             </section>

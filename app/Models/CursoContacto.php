@@ -19,8 +19,10 @@ class CursoContacto extends Model
         'actividad',
         'curso_id',
         'persona_id',
+        'baja'
     ];
     protected $casts = [
+        'baja' => 'date'
     ];
    
    public function curso(): BelongsTo
