@@ -48,36 +48,22 @@ class Persona extends Model
         return $this->hasOne(Usuario::class, 'persona_id', 'id');
     }
 
-    // Roles de la persona (tabla intermedia rol_persona)
+    // Roles de la persona (tabla intermedia rol_persona; estado ALTA/BAJA de cada rol)
     public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Rol::class, 'rol_persona', 'persona_id', 'rol_id')->withPivot('estado');
     }
 
-    // Coordinador de este comercial (persona_id del comercial → id del coordinador)
-    public function coordinador(): BelongsTo
+    /**
+     * Si está de baja en ese rol concreto (ALUMNO o DOCENTE). Usa los roles ya cargados si los hay.
+     * Una persona que es docente y alumno puede estar de baja en uno y de alta en el otro.
+     */
+    public function estaDeBajaComo(\App\Models\Enums\TipoRol $rol): bool
     {
-        return $this->belongsTo(Persona::class, 'persona_id', 'id');
+        $roles = $this->relationLoaded('roles') ? $this->roles : $this->roles()->get();
+
+        return $roles->first(fn ($r) => $r->rol === $rol)?->pivot?->estado === \App\Models\Enums\EstadoRol::Baja->value;
     }
-
-    // Comerciales que tiene asignados este coordinador
-    public function comerciales(): HasMany
-    {
-        return $this->hasMany(Persona::class, 'persona_id', 'id');
-    }
-
-    // Personas que tienen un rol concreto (columna `rol` de la tabla rol)
-    public function scopeConRol(Builder $query, string $rol): Builder
-    {
-        return $query->whereHas('roles', fn($q) => $q->where('rol', $rol));
-    }
-
-    public function getNombreCompletoAttribute(): string
-    {
-        return trim("{$this->nombre} {$this->primer_apellido} {$this->segundo_apellido}");
-    }
-
-
 
     public function cursoAlumno(): HasMany
     {

@@ -446,14 +446,7 @@ class CursoService
     /** Comprueba que el rol concreto de la persona está de alta. */
     private function comprobarRolActivo(Persona $persona, TipoRol $rol): void
     {
-        $estado = DB::table('rol_persona')
-            ->where('persona_id', $persona->id)
-            ->where('rol_id', Rol::idDePersona($rol))
-            ->value('estado');
-
-        if ($estado === 'BAJA') {
-            throw new \DomainException('La persona seleccionada está de baja en el rol de ' . strtolower($rol->value) . '.');
-        }
+        app(EstadoRolService::class)->comprobarDeAlta($persona, $rol);
     }
 
     /* ------------------------------------------------------------------ */
@@ -482,7 +475,7 @@ class CursoService
             'plazas'                => $this->limites->plazas($curso),
             'matriculados'          => CursoAlumno::where('curso_id', $curso->id)->count(),
             'personasDisponibles'   => Persona::whereNotIn('id', $curso->alumnos()->select('persona_id'))
-                ->whereNotIn('id', DB::table('rol_persona')->join('rol', 'rol.id', '=', 'rol_persona.rol_id')->where('rol.rol', 'ALUMNO')->where('rol_persona.estado', 'BAJA')->select('rol_persona.persona_id'))
+                ->whereNotIn('id', app(EstadoRolService::class)->idsDeBaja(TipoRol::Alumno))
                 ->get(),
             'empresas'              => $this->empresasVisibles($personaId),
             'lopd'                  => $this->opcionesEnum(LOPD::cases()),
@@ -499,7 +492,7 @@ class CursoService
         $this->comprobarCursoAdmiteParticipantes($curso);
 
         $personas = Persona::whereNotIn('id', $curso->docentes()->select('persona_id'))
-            ->whereNotIn('id', DB::table('rol_persona')->join('rol', 'rol.id', '=', 'rol_persona.rol_id')->where('rol.rol', 'DOCENTE')->where('rol_persona.estado', 'BAJA')->select('rol_persona.persona_id'))
+            ->whereNotIn('id', app(EstadoRolService::class)->idsDeBaja(TipoRol::Docente))
             ->get();
 
         return [

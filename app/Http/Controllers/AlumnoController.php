@@ -10,6 +10,8 @@ use App\Services\AlumnoGestionService;
 use App\Services\AlumnoService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Services\EstadoRolService;
+use Illuminate\Http\RedirectResponse;
 use Throwable;
 use Illuminate\Routing\Controller;
 
@@ -51,18 +53,39 @@ class AlumnoController extends Controller
 
 
 
-    public function cambiarEstado(Request $request, Persona $persona)
+    /* ------------------------------------------------------------------ */
+    /*  Alta y baja (se puede dar de baja en cualquier momento)            */
+    /* ------------------------------------------------------------------ */
+
+    public function darDeBaja(Persona $persona, EstadoRolService $estados): RedirectResponse
     {
         $this->soloAdministradorYCoordinador();
-        $datos = $request->validate(['estado' => ['required', 'in:ALTA,BAJA']]);
-        $rolId = Rol::idDePersona(TipoRol::Alumno);
 
-        DB::table('rol_persona')->updateOrInsert(
-            ['persona_id' => $persona->id, 'rol_id' => $rolId],
-            ['estado' => $datos['estado']]
-        );
+        return $this->cambiarEstado(fn () => $estados->darDeBaja($persona, TipoRol::Alumno),
+            'Alumno dado de baja. Sus cursos se conservan y ya no aparecerá para añadirlo a cursos nuevos.');
+    }
 
-        return back()->with('ok', 'Estado de alumno actualizado a ' . $datos['estado'] . '.');
+    public function reactivar(Persona $persona, EstadoRolService $estados): RedirectResponse
+    {
+        $this->soloAdministradorYCoordinador();
+
+        return $this->cambiarEstado(fn () => $estados->darDeAlta($persona, TipoRol::Alumno),
+            'Alumno dado de alta de nuevo.');
+    }
+
+    private function cambiarEstado(\Closure $accion, string $ok): RedirectResponse
+    {
+        try {
+            $accion();
+
+            return back()->with('ok', $ok);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'No se ha podido cambiar el estado.');
+        }
     }
 
     private function soloAdministradorYCoordinador(): void

@@ -61,10 +61,25 @@
                class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver a docentes
             </a>
+            @php $deBaja = $persona->estaDeBajaComo(\App\Models\Enums\TipoRol::Docente); @endphp
+            <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold {{ $deBaja ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
+                {{ $deBaja ? 'De baja' : 'De alta' }}
+            </span>
+            <form method="POST" action="{{ route($deBaja ? 'docente.reactivar' : 'docente.baja', $persona) }}" class="inline"
+                  @unless ($deBaja) onsubmit="return confirm('¿Dar de baja a este docente? Sus cursos se conservan y no aparecerá para añadirlo a cursos nuevos.')" @endunless>
+                @csrf
+                <button type="submit"
+                    class="inline-flex items-center rounded-lg px-4 py-2 text-sm font-semibold {{ $deBaja ? 'bg-marca-800 text-white hover:bg-marca-900' : 'border border-red-300 bg-white text-red-700 hover:bg-red-50' }}">
+                    {{ $deBaja ? 'Dar de alta' : 'Dar de baja' }}
+                </button>
+            </form>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
     <x-interfaz.panel.avisos />
+    @if (session('ok'))
+        <div role="status" class="mb-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('ok') }}</div>
+    @endif
     @if (session('error'))
         <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
     @endif

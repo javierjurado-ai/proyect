@@ -1,17 +1,24 @@
 @php
     $total = $docentes->total();
-    $hayFiltro = $buscar !== '' || $cursoId || !empty($fInicio) || !empty($fFin)
+    $hayFiltro = $buscar !== '' || $cursoId || ($situacion ?? '') !== '' || !empty($fInicio) || !empty($fFin)
         || !empty($formacionNombre) || !empty($empresaNombre) || !empty($estado);
     $horas = fn ($h) => rtrim(rtrim(number_format((float) $h, 2, ',', '.'), '0'), ',');
 @endphp
 
 <x-interfaz.layout.app titulo="Docentes" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
      <x-interfaz.panel.cabecera titulo="Docentes"
-        subtitulo="{{ $total }} {{ $total === 1 ? 'docente' : 'docentes' }}{{ $hayFiltro ? ' con este filtro' : ' inscritos en algún curso' }}">
+        subtitulo="{{ $total }} {{ $total === 1 ? 'docente' : 'docentes' }}{{ $hayFiltro ? ' con este filtro' : ' de alta' }}">
     </x-interfaz.panel.cabecera>
 
+    @if (session('ok'))
+        <div role="status" class="mb-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('ok') }}</div>
+    @endif
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+    @endif
+
     <form id="filtros-docentes" method="GET" action="{{ route('docente.index') }}"
-          class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
+          class="mb-6 flex flex-wrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
 
 
@@ -65,6 +72,16 @@
             </select>
         </div>
 
+        <div class="w-32 shrink-0">
+            <label for="situacion" class="mb-1 block text-xs font-medium text-slate-700">Situación</label>
+            <select id="situacion" name="situacion"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                @foreach (\App\Services\EstadoRolService::SITUACIONES as $valor => $texto)
+                    <option value="{{ $valor }}" @selected(($situacion ?? '') === $valor)>{{ $texto }}</option>
+                @endforeach
+            </select>
+        </div>
+
                 <div class="w-32 shrink-0">
             <label for="fecha_inicio" class="mb-1 block text-xs font-medium text-slate-700">Fecha inicio</label>
             <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ $fInicio ?? '' }}"
@@ -88,7 +105,7 @@
     <div id="listado-docentes">
     <x-interfaz.panel.tarjeta titulo="Listado de docentes">
         <x-tabla.tabla :vacio="$hayFiltro ? 'Ningún docente coincide con la búsqueda.' : 'Todavía no hay docentes asignados a ningún curso.'"
-            :columnas="['Docente', 'DNI / NIE', 'Contacto', ['Cursos', 'center'], ['En marcha', 'center'], ['Horas', 'right'], ['Estado', 'center'], ['Acciones', 'center']]">
+            :columnas="['Docente', 'DNI / NIE', 'Contacto', ['Cursos', 'center'], ['En marcha', 'center'], ['Horas', 'right'], ['Estado', 'center']]">
             @foreach ($docentes as $d)
                 <tr class="hover:bg-stone-50">
                     <td class="px-4 py-3">
@@ -111,23 +128,13 @@
                     </td>
                     <td class="px-4 py-3 whitespace-nowrap text-right text-slate-700">{{ $horas($d->horas_total) }} h</td>
                     @php
-                        // De baja = ya no tiene el rol DOCENTE (sus cursos anteriores se conservan)
-                        $deBaja = ! $d->roles->contains(fn ($r) => $r->rol === \App\Models\Enums\TipoRol::Docente);
+                        // Estado del rol DOCENTE (rol_persona.estado); sus cursos se conservan
+                        $deBaja = $d->estaDeBajaComo(\App\Models\Enums\TipoRol::Docente);
                     @endphp
                     <td class="px-4 py-3 text-center">
                         <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $deBaja ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
                             {{ $deBaja ? 'BAJA' : 'ALTA' }}
                         </span>
-                    </td>
-                    <td class="px-4 py-3 text-center">
-                        <form method="POST" action="{{ route($deBaja ? 'docente.reactivar' : 'docente.baja', $d) }}"
-                              @unless ($deBaja) onsubmit="return confirm('¿Dar de baja a este docente? Sus cursos anteriores se conservan.')" @endunless>
-                            @csrf
-                            <button type="submit"
-                                class="rounded-lg border px-3 py-1.5 text-xs font-semibold {{ $deBaja ? 'border-green-200 text-green-700 hover:bg-green-50' : 'border-red-200 text-red-700 hover:bg-red-50' }}">
-                                {{ $deBaja ? 'Dar de alta' : 'Dar de baja' }}
-                            </button>
-                        </form>
                     </td>
                 </tr>
             @endforeach
