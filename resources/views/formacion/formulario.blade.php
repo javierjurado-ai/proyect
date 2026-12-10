@@ -52,7 +52,7 @@
 
                     <x-formulario.entrada
                         name="codigo_accion"
-                        label="Código de acción (FUNDAE)"
+                        label="Código de Formación"
                         maxlength="45"
                         :value="$formacion->codigo_accion ?? ''" />
 

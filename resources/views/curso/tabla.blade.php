@@ -61,11 +61,6 @@
 
             $vencidaFundae = $pendientesFundae->contains(fn($c) => $c->fecha_limite && $c->fecha_limite->lte(today()));
 
-            // Relaciones que impiden eliminar el curso
-            $relaciones = $curso->relacionesActivas();
-            $avisoBloqueo = $relaciones
-                ? 'No se puede eliminar: el curso tiene relaciones activas (' . implode(', ', $relaciones) . ').'
-                : null;
         @endphp
 
         <tr class="cursor-pointer hover:bg-stone-50" onclick="window.location='{{ route('curso.visualizar', $curso) }}'">
