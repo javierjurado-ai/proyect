@@ -611,17 +611,13 @@
                         <form method="POST" action="{{ route('curso.logistica.enviar', $curso) }}"
                             class="mt-5 grid gap-4 rounded-lg border border-stone-200 bg-stone-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
                             @csrf
-                            <div>
-                                <label for="almacen_id" class="mb-1 block text-sm font-medium text-slate-700">Sale del
-                                    almacén *</label>
-                                <select id="almacen_id" name="almacen_id"
-                                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
-                                    @foreach ($carrito['almacenes'] as $id => $nombreAlmacen)
-                                        <option value="{{ $id }}" @selected((string) old('almacen_id', $carrito['almacen']?->id) === (string) $id)>
-                                            {{ $nombreAlmacen }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
+                           <div>
+    <span class="mb-1 block text-sm font-medium text-slate-700">Para el almacén de:</span>
+    <p class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900">
+        {{ $carrito['almacen']?->nombre ?? 'Lo asigna logística' }}
+    </p>
+
+</div>
                             <x-formulario.entrada name="fecha_necesaria" label="Se necesita el *" type="date"
                                 :value="old('fecha_necesaria', $carrito['desde']?->toDateString())" />
                             <x-formulario.entrada name="fecha_devolucion_prevista" label="Se devuelve el *"
