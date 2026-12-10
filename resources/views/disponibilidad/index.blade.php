@@ -3,7 +3,7 @@
     $diasSemana = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
     $anterior = $desde->copy()->subDays(28)->max(today());
     $siguiente = $desde->copy()->addDays(28);
-    $conFalta = $filas->filter(fn ($f) => $f['minimo'] < 0)->count();
+    $conFalta = $conFalta ?? $filas->filter(fn ($f) => $f['minimo'] < 0)->count();
 @endphp
 
 <x-interfaz.layout.app titulo="Disponibilidad" :rol="$rol" :usuario="$nombre">
@@ -87,6 +87,9 @@
                     </tbody>
                 </table>
             </div>
+            @if ($filas instanceof \Illuminate\Contracts\Pagination\Paginator && $filas->hasPages())
+                <div class="mt-4">{{ $filas->links() }}</div>
+            @endif
             <p class="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
                 <span><span class="inline-block h-3 w-3 rounded-sm bg-emerald-50 align-middle ring-1 ring-emerald-200"></span> Libres</span>
                 <span><span class="inline-block h-3 w-3 rounded-sm bg-amber-200 align-middle"></span> Justo, no queda ninguno</span>

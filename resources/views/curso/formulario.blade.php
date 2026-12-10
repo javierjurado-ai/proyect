@@ -49,6 +49,11 @@
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
+    {{-- Reglas de negocio que impiden guardar (p. ej. límites de FUNDAE) --}}
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+    @endif
+
 
     {{-- Resumen de errores --}}
     @if ($errors->any())
@@ -75,12 +80,11 @@
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Datos del curso
                 </legend>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
-                    <x-formulario.entrada name="codigo_accion" label="Código de acción *" maxlength="45"
-                        :value="$curso->codigo_accion ?? ''" />
+                     <x-formulario.selector name="formacion_id" label="Formación *" placeholder="Busca una formación..."
+                        :options="$formaciones" :value="$curso->formacion_id ?? ''" />
 
-                    <x-formulario.entrada name="codigo_grupo" label="Código de grupo *" maxlength="45"
-                        :value="$curso->codigo_grupo ?? ''" />
-
+                    <x-formulario.seleccion name="presupuesto_id" id="presupuesto_id" label="Presupuesto *"
+                        placeholder="-- Primero selecciona una formación --" :options="[]" :value="$curso->presupuesto_id ?? ''" required/>       
 
                     <x-formulario.selector name="empresa_id" label="Empresa Formadora *"
                         placeholder="Busca una empresa..." :options="$empresas" :value="$curso->empresa_id ?? ''" />
@@ -91,17 +95,20 @@
                     <x-formulario.seleccion name="aula" id="aula-select" label="Aula *"
                         placeholder="-- Elige un aula --" :options="[]" :value="$curso->aula ?? ''" />
 
-                    <x-formulario.selector name="formacion_id" label="Formación *" placeholder="Busca una formación..."
-                        :options="$formaciones" :value="$curso->formacion_id ?? ''" />
+                     <x-formulario.entrada name="codigo_accion" label="Código de acción *" maxlength="45"
+                        :value="$curso->codigo_accion ?? ''" />
 
-                    <x-formulario.seleccion name="presupuesto_id" id="presupuesto_id" label="Presupuesto *"
-                        placeholder="-- Primero selecciona una formación --" :options="[]" :value="$curso->presupuesto_id ?? ''" />
+                    <x-formulario.entrada name="codigo_grupo" label="Código de grupo *" maxlength="45"
+                        :value="$curso->codigo_grupo ?? ''" />
+                   
                 </div>
             </fieldset>
 
             <fieldset class="mb-8">
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Modalidad y horas
                 </legend>
+                {{-- Lo rellena el script al elegir la acción formativa --}}
+                <p id="aviso-accion" class="mb-3 hidden rounded-lg bg-marca-50 px-3 py-2 text-xs text-marca-900"></p>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
                     <x-formulario.seleccion name="modalidad" label="Modalidad *" placeholder="-- Elige una modalidad --"
                         :options="$opcionesModalidad" :value="$curso->modalidad->value ?? ''" />
@@ -512,6 +519,56 @@
         }, 300);
 
         actualizarPresupuestos();
+
+        // -------------------------------------------------------------
+        // Datos de la acción formativa: el grupo hereda código, modalidad, nivel, horas, objetivos y contenidos
+        // -------------------------------------------------------------
+        const datosAcciones = @json($formacionesDatos ?? []);
+        const camposAccion = ['codigo_accion', 'modalidad', 'nivel_formacion', 'horas_presenciales', 'horas_teleformacion', 'objetivos', 'contenido'];
+        const avisoAccion = document.getElementById('aviso-accion');
+        const bloquear = (e) => e.preventDefault();
+
+        const aplicarAccion = () => {
+            const datos = datosAcciones[obtenerFormacionId()] || null;
+            const completa = datos && datos.modalidad;
+
+            camposAccion.forEach(nombre => {
+                const campo = document.querySelector(`[name="${nombre}"]`);
+                if (!campo) return;
+                if (completa && nombre in datos) {
+                    campo.value = datos[nombre] ?? '';
+                }
+                const fijo = completa && (nombre in datos || nombre.startsWith('horas_'));
+                // Los select no admiten readonly: se impide cambiarlos sin desactivarlos (si no, no se enviarían)
+                if (campo.tagName === 'SELECT') {
+                    ['mousedown', 'keydown'].forEach(ev => fijo ? campo.addEventListener(ev, bloquear) : campo.removeEventListener(ev, bloquear));
+                } else {
+                    campo.readOnly = fijo;
+                }
+                campo.classList.toggle('bg-stone-100', fijo);
+                campo.classList.toggle('cursor-not-allowed', fijo);
+            });
+
+            if (completa) {
+                modalidad.dispatchEvent(new Event('change'));
+                avisoAccion.textContent = 'El código, la modalidad, el nivel, las horas, los objetivos y los contenidos son de la acción formativa: para cambiarlos, edita la formación.';
+                avisoAccion.classList.remove('hidden');
+            } else if (obtenerFormacionId()) {
+                avisoAccion.textContent = 'Esta acción formativa aún no tiene sus datos: los que pongas aquí se guardarán también en ella.';
+                avisoAccion.classList.remove('hidden');
+            } else {
+                avisoAccion.classList.add('hidden');
+            }
+        };
+
+        let accionPrevia = null;
+        setInterval(() => {
+            const actual = obtenerFormacionId();
+            if (actual !== accionPrevia) {
+                accionPrevia = actual;
+                aplicarAccion();
+            }
+        }, 300);
     </script>
 
 </x-interfaz.layout.app>

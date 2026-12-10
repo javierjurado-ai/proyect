@@ -2,57 +2,54 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\CursoAlumno;
 use App\Models\Empresa;
-use App\Models\Enums\RolEmpresa;
-use App\Models\Persona;
+use App\Models\EmpresaCcc;
 use App\Models\Rol;
+use App\Services\EmpresaService;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Throwable;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
 
 class EmpresaController extends Controller
 {
-     /* =========================================================
+    public function __construct(private EmpresaService $empresaService) {}
+
+    /* =========================================================
      *  FORMULARIO Y TABLA (web)
      * ========================================================= */
 
     // Muestra el listado de empresas (vista empresa/index.blade.php)
     public function index(Request $request)
     {
-        $personaId = Auth::user()->persona_id;
+        try {
+            $acceso = $this->empresaService->datosAcceso(Auth::user()->persona_id);
 
-        $rol     = Rol::principal($personaId);
-        $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
+            if (! $acceso) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
 
-        if (! $rol || ! $persona) {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
+                return redirect()->route('login')->withErrors(['usuario' => 'No tienes acceso a la página.']);
+            }
 
-            return redirect()
-                ->route('login')
-                ->withErrors(['usuario' => 'No tienes acceso a la página.']);
+            $tipo = (string) $request->query('tipo', '');
+
+            // Filtros nuevos de la barra (empresa, cif, provincia, municipio, activo)
+            $filtros = $this->empresaService->filtrosDe($request);
+
+            return view('empresa.index', $acceso + [
+                'empresas' => $this->empresaService->listado($acceso['rol'], $tipo, filtros: $filtros),
+                'tipos'    => $this->empresaService->tiposConTexto($acceso['rol']),
+                'tipo'     => $tipo,
+            ] + $filtros + $this->empresaService->opcionesFiltro($acceso['rol']));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar el listado de empresas.');
         }
-
-        $nombre = collect([$persona->nombre, $persona->primer_apellido, $persona->segundo_apellido])
-            ->filter()
-            ->implode(' ');
-
-        // Cada rol solo ve su tipo de empresa (ver Empresa::visiblesPara)
-        $tipos = $this->tiposConTexto($rol);
-        $tipo  = (string) $request->query('tipo', '');
-
-        $empresas = Empresa::visiblesPara($rol)
-            ->with('roles')
-            ->when(array_key_exists($tipo, $tipos), fn ($q) => $q->conRol(RolEmpresa::from($tipo)))
-            ->orderBy('nombre')
-            ->paginate(15)
-            ->withQueryString();
-
-        return view('empresa.index', compact('empresas', 'rol', 'nombre', 'tipos', 'tipo'));
     }
 
     // Ficha de la empresa: datos, cursos, créditos, centros, costes y alumnos
@@ -60,94 +57,59 @@ class EmpresaController extends Controller
     {
         $this->comprobarVisible($empresa);
 
-        $empresa->load([
-            'roles',
-            'centros',
-            'creditosFormativos' => fn ($q) => $q->orderByDesc('año'),
-            'cursosGrupo'        => fn ($q) => $q->with('formacion')->orderByDesc('fecha_inicio'),
-            'costes.curso.formacion',
-            'informesRlt',
-        ]);
-
-        // Los datos personales de los alumnos solo los ven administrador y coordinador
-        $rol = $this->rolActual();
-        $puedeVerAlumnos = in_array($rol, ['ADMINISTRADOR', 'COORDINADOR'], true);
-
-        $alumnos = $puedeVerAlumnos
-            ? CursoAlumno::where('empresa_id', $empresa->id)->with(['persona', 'curso.formacion'])->get()
-                ->sortBy(fn ($a) => $a->persona?->primer_apellido . ' ' . $a->persona?->nombre)->values()
-            : collect();
-
-        // Crédito del año en curso
-        $creditoActual = $empresa->creditosFormativos->firstWhere('año', today()->year);
-
-        // Parte comercial: solo para clientes y para quien vende o administra
-        $esCliente = $empresa->tieneRol(RolEmpresa::Cliente);
-        $verComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL', 'COORDINADOR'], true);
-        $puedeEditarComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL'], true);
-        $comercial = [];
-        if ($verComercial) {
-            $empresa->load(['contactos', 'comercial', 'accionesComerciales' => fn ($q) => $q->with(['persona', 'contacto'])->orderByDesc('fecha')->limit(50)]);
-            $comercial = [
-                'credito'      => app(\App\Services\ComercialService::class)->credito($empresa, today()->year),
-                'presupuestos' => $empresa->presupuestos()->with('formacion:id,nombre')->orderByDesc('id')->limit(30)->get(),
-                'facturacion'  => self::facturacion($empresa->id),
-                'tipos'        => \App\Models\Enums\TipoAccionComercial::opciones(),
-            ];
+        try {
+            return view('empresa.visualizar', $this->empresaService->datosVisualizacion($empresa, $this->rolActual()));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar la empresa.');
         }
-
-        return view('empresa.visualizar', compact('empresa', 'alumnos', 'puedeVerAlumnos', 'creditoActual', 'verComercial', 'puedeEditarComercial', 'comercial'));
     }
 
-    // [persona_id => nombre] de quienes tienen rol comercial
+    // Se mantienen estáticos por si se usan desde otras clases o vistas
     public static function comerciales()
     {
-        return Persona::whereIn('id', Rol::where('rol', 'COMERCIAL')->join('rol_persona', 'rol_persona.rol_id', '=', 'rol.id')->select('rol_persona.persona_id'))
-            ->orderBy('nombre')->get()->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]);
+        return app(EmpresaService::class)->comerciales();
     }
 
-    // Facturado (emitido, sin anuladas) y pendiente de cobro de una empresa o de todas: [empresa_id => [facturado, pendiente]]
     public static function facturacion(?int $empresaId = null)
     {
-        // Las rectificativas restan (su total es negativo); las rectificadas cuentan por su importe original
-        $cobrado = DB::table('cobro')->selectRaw('factura_id, SUM(importe) c')->groupBy('factura_id');
-        $filas = DB::table('factura')
-            ->leftJoinSub($cobrado, 'cb', 'cb.factura_id', '=', 'factura.id')
-            ->where('factura.estado', '!=', 'BORRADOR')
-            ->when($empresaId, fn ($q) => $q->where('factura.empresa_id', $empresaId))
-            ->selectRaw('factura.empresa_id, SUM(factura.total) facturado, SUM(CASE WHEN factura.estado IN (\'EMITIDA\', \'COBRADA_PARCIAL\') AND factura.total - COALESCE(cb.c, 0) > 0 THEN factura.total - COALESCE(cb.c, 0) ELSE 0 END) pendiente')
-            ->groupBy('factura.empresa_id')->get()->keyBy('empresa_id');
-
-        return $empresaId ? ($filas->get($empresaId) ?? (object) ['facturado' => 0, 'pendiente' => 0]) : $filas;
+        return app(EmpresaService::class)->facturacion($empresaId);
     }
 
-    // Mostrar la vista del formulario de creación web
+    // Formulario de creación
     public function mostrarFormulario()
     {
-        $rolesDisponibles = RolEmpresa::cases();
-        $rolesSeleccionados = [RolEmpresa::Cliente->value]; // Por defecto cliente
-        $comerciales = self::comerciales();
-
-        // Solo los tipos de empresa que puede asignar quien está conectado
-        $tipos = $this->tiposConTexto($this->rolActual());
-
-        return view('empresa.formulario', compact('rolesDisponibles', 'rolesSeleccionados', 'comerciales', 'tipos'));
+        try {
+            return view('empresa.formulario', $this->empresaService->datosFormulario($this->rolActual()));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario de la empresa.');
+        }
     }
 
-    // Muestra el formulario de edición de la empresa
+    // Guarda una empresa nueva desde el formulario web
+    public function guardarEmpresaWeb(Request $request)
+    {
+        $datos = $request->validate($this->reglas(null, true), $this->mensajes());
+
+        try {
+            $this->empresaService->crear($datos);
+
+            return redirect()->route('empresa.index')->with('ok', 'Empresa guardada correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido guardar la empresa.');
+        }
+    }
+
+    // Formulario de edición
     public function vistaEditar($id)
     {
         $empresa = Empresa::with('roles')->findOrFail($id);
         $this->comprobarVisible($empresa);
-        $rolesDisponibles = RolEmpresa::cases();
-        // Extraemos los valores de los roles que ya tiene asignados la empresa
-        $rolesSeleccionados = $empresa->roles->pluck('rol_empresa')->toArray();
 
-        $comerciales = self::comerciales();
-
-        $tipos = $this->tiposConTexto($this->rolActual());
-
-        return view('empresa.formulario', compact('empresa', 'rolesDisponibles', 'rolesSeleccionados', 'comerciales', 'tipos'));
+        try {
+            return view('empresa.formulario', compact('empresa') + $this->empresaService->datosFormulario($this->rolActual(), $empresa));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario de la empresa.');
+        }
     }
 
     // Actualiza la empresa desde el formulario web
@@ -158,14 +120,13 @@ class EmpresaController extends Controller
 
         $datos = $request->validate($this->reglas($empresa->id, true), $this->mensajes());
 
-        DB::transaction(function () use ($empresa, $datos) {
-            $empresa->update(collect($datos)->except('roles')->all());
-            $this->sincronizarRoles($empresa, $this->rolesFinales($empresa, $datos['roles']));
-        });
+        try {
+            $this->empresaService->actualizar($empresa, $datos, $this->rolActual());
 
-        return redirect()
-            ->route('empresa.index')
-            ->with('ok', 'Empresa actualizada correctamente.');
+            return redirect()->route('empresa.index')->with('ok', 'Empresa actualizada correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido actualizar la empresa.');
+        }
     }
 
     // Elimina la empresa desde la tabla web
@@ -173,131 +134,27 @@ class EmpresaController extends Controller
     {
         $empresa = Empresa::with('roles')->findOrFail($id);
         $this->comprobarVisible($empresa);
-
-        // Si la empresa también es de otro tipo que tú no ves (p. ej. cliente y proveedor),
-        // no se borra: se quedaría sin ella otro departamento. Eso lo decide el administrador.
-        if ($this->tiposQueNoVe($empresa)) {
-            return redirect()
-                ->route('empresa.index')
-                ->with('error', 'No se puede eliminar «' . $empresa->nombre . '»: también es ' . mb_strtolower(implode(' y ', $this->tiposQueNoVe($empresa))) . '. Pídeselo al administrador.');
-        }
+        $volver = redirect()->route('empresa.index');
 
         try {
-            DB::transaction(function () use ($empresa) {
-                // Los roles no son datos: se quitan para que no impidan borrar la empresa
-                $empresa->roles()->detach();
-                $empresa->delete();
-            });
-            return redirect()
-                ->route('empresa.index')
-                ->with('ok', 'Empresa eliminada correctamente.');
+            $this->empresaService->eliminar($empresa, $this->rolActual());
+
+            return $volver->with('ok', 'Empresa eliminada correctamente.');
+        } catch (\DomainException $e) {
+            return $volver->with('error', $e->getMessage());
         } catch (QueryException $e) {
-            return redirect()
-                ->route('empresa.index')
-                ->with('error', 'No se puede eliminar: la empresa tiene centros o datos relacionados.');
+            report($e);
+
+            return $volver->with('error', 'No se puede eliminar: la empresa tiene centros o datos relacionados.');
+        } catch (Throwable $e) {
+            report($e);
+
+            return $volver->with('error', 'No se ha podido eliminar la empresa.');
         }
     }
 
     /* =========================================================
-     *  API REST
-     * ========================================================= */
-
-    // Listar todas las empresas con sus roles (?rol=PROVEEDOR para filtrar)
-    public function listarEmpresa(Request $request)
-    {
-        $empresas = Empresa::visiblesPara($this->rolActual())
-            ->with('roles')
-            ->when($request->filled('rol') && RolEmpresa::tryFrom($request->rol),
-                fn ($q) => $q->conRol(RolEmpresa::from($request->rol)))
-            ->orderBy('nombre')
-            ->get();
-
-        return response()->json($empresas);
-    }
-
-    // Mostrar una empresa en concreto
-    public function obtenerEmpresaPorID($id)
-    {
-        $empresa = Empresa::visiblesPara($this->rolActual())->with('roles')->find($id);
-
-        if (! $empresa) {
-            return response()->json(['mensaje' => 'Empresa no encontrada'], 404);
-        }
-
-        return response()->json($empresa);
-    }
-
-    // Crear una empresa (sirve tanto para la web como para la API)
-    public function agregarEmpresa(Request $request)
-    {
-        // Desde el formulario web el tipo es obligatorio; por la API, si no viene, se pone uno por defecto
-        $datos = $request->validate($this->reglas(null, ! $request->expectsJson()), $this->mensajes());
-
-        $empresa = DB::transaction(function () use ($datos) {
-            $empresa = Empresa::create(collect($datos)->except('roles')->all());
-            $this->sincronizarRoles($empresa, $datos['roles'] ?? [$this->tipoPorDefecto()]);
-
-            return $empresa;
-        });
-
-        // Si la petición espera JSON (Postman, fetch, etc.), devuelve el JSON
-        if ($request->expectsJson()) {
-            return response()->json($empresa, 201);
-        }
-
-        // Si viene del formulario web, vuelve a la tabla con mensaje
-        return redirect()
-            ->route('empresa.index')
-            ->with('ok', 'Empresa guardada correctamente.');
-    }
-
-    // Actualizar una empresa
-    public function actualizarEmpresa(Request $request, $id)
-    {
-        $empresa = Empresa::find($id);
-
-        if (! $empresa) {
-            return response()->json(['mensaje' => 'Empresa no encontrada'], 404);
-        }
-
-        $datos = $request->validate($this->reglas($empresa->id));
-
-        DB::transaction(function () use ($empresa, $datos) {
-            $empresa->update(collect($datos)->except('roles')->all());
-            // Los roles solo se cambian si vienen en la petición
-            if (array_key_exists('roles', $datos)) {
-                $this->sincronizarRoles($empresa, $datos['roles']);
-            }
-        });
-
-        return response()->json($empresa);
-    }
-
-    // Eliminar una empresa
-    public function eliminarEmpresa($id)
-    {
-        $empresa = Empresa::find($id);
-
-        if (! $empresa) {
-            return response()->json(['mensaje' => 'Empresa no encontrada'], 404);
-        }
-
-        try {
-            DB::transaction(function () use ($empresa) {
-                // Los roles no son datos: se quitan para que no impidan borrar la empresa
-                $empresa->roles()->detach();
-                $empresa->delete();
-            });
-            return response()->json(['mensaje' => 'Empresa eliminada']);
-        } catch (QueryException $e) {
-            return response()->json([
-                'mensaje' => 'No se puede eliminar: la empresa tiene datos relacionados',
-            ], 409);
-        }
-    }
-
-    /* =========================================================
-     *  AUXILIARES
+     *  VALIDACIÓN
      * ========================================================= */
 
     // $conTipo: el tipo de empresa es obligatorio (formulario web)
@@ -310,14 +167,20 @@ class EmpresaController extends Controller
             'codigo_postal'      => 'nullable|string|size:5',
             'municipio'          => 'nullable|string|max:45',
             'provincia'          => 'nullable|string|max:45',
-            'email_facturacion'  =>  ['nullable','email','max:100','regex:/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/'],
+            'email_facturacion'  => ['nullable', 'email', 'max:100', 'regex:/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/'],
             'dias_vencimiento'   => 'sometimes|integer|min:0|max:365',
             'telefono'           => 'nullable|string|max:20',
             'total_trabajadores' => 'nullable|integer|min:0',
-            'sector'             => 'nullable|string|max:80',
-            'estado_comercial'   => ['nullable', Rule::enum(\App\Models\Enums\EstadoComercial::class)],
-            'comercial_id'       => ['nullable', 'integer', Rule::in(self::comerciales()->keys()->all())],
+            'sector'             => 'nullable|string|max:80',            
+            'comercial_id'       => ['nullable', 'integer', Rule::in($this->empresaService->comerciales()->keys()->all())],
             'activo'             => 'sometimes|boolean',
+            'fecha_creacion'     => 'nullable|date|before_or_equal:today',
+            'grupo_mercantil_id' => ['nullable', function ($attr, $valor, $fallo) {
+                if ($valor !== 'nuevo' && ! \App\Models\GrupoMercantil::whereKey($valor)->exists()) {
+                    $fallo('Ese grupo de empresas no existe.');
+                }
+            }],
+            'grupo_nuevo'        => 'nullable|required_if:grupo_mercantil_id,nuevo|string|max:100',
             'roles'              => [$conTipo ? 'required' : 'sometimes', 'array', 'min:1'],
             // Solo los tipos que puede asignar quien está conectado
             'roles.*'            => ['distinct', Rule::in(Empresa::tiposVisiblesPara($this->rolActual()))],
@@ -331,20 +194,84 @@ class EmpresaController extends Controller
             'roles.min'      => 'Elige al menos un tipo de empresa.',
             'roles.*.in'     => 'No puedes asignar ese tipo de empresa.',
             'cif.unique'     => 'Ya hay una empresa con ese CIF.',
+            'fecha_creacion.before_or_equal' => 'La fecha de creación no puede ser futura.',
+            'grupo_nuevo.required_if'        => 'Escribe el nombre del nuevo grupo de empresas.',
         ];
+    }
+
+    /* =========================================================
+     *  AUXILIARES
+     * ========================================================= */
+
+    ///////////////////Cuentas de cotización////////////////////////
+
+    public function guardarCcc(Request $request, Empresa $empresa)
+    {
+        $this->comprobarCcc($empresa);
+        $datos = $request->validate([
+            'ccc'         => 'required|string|max:20',
+            'provincia'   => 'nullable|string|max:45',
+            'alta_fundae' => ['nullable', Rule::in(['SI', 'NO'])],
+        ], ['ccc.required' => 'Escribe el código de cuenta de cotización.']);
+
+        try {
+            $cuenta = $this->empresaService->guardarCcc($empresa, $datos);
+        } catch (Throwable $e) {
+            return $this->volverCcc($empresa, $e, 'No se ha podido guardar la cuenta de cotización.');
+        }
+
+        return redirect()->route('empresa.visualizar', $empresa)->with('ok_ccc', 'Cuenta ' . $cuenta->formateada() . ' añadida.');
+    }
+
+    public function altaFundaeCcc(Request $request, Empresa $empresa, EmpresaCcc $ccc)
+    {
+        $this->comprobarCcc($empresa, $ccc);
+        $request->validate(['alta_fundae' => ['required', Rule::in(['SI', 'NO'])]]);
+
+        try {
+            $this->empresaService->altaFundaeCcc($ccc, $request->input('alta_fundae') === 'SI');
+        } catch (Throwable $e) {
+            return $this->volverCcc($empresa, $e, 'No se ha podido cambiar la cuenta de cotización.');
+        }
+
+        return redirect()->route('empresa.visualizar', $empresa)->with('ok_ccc', 'Cuenta ' . $ccc->formateada()
+            . ($request->input('alta_fundae') === 'SI' ? ' marcada como dada de alta en FUNDAE.' : ' marcada como pendiente de alta.'));
+    }
+
+    public function borrarCcc(Empresa $empresa, EmpresaCcc $ccc)
+    {
+        $this->comprobarCcc($empresa, $ccc);
+
+        try {
+            $this->empresaService->borrarCcc($ccc);
+        } catch (Throwable $e) {
+            return $this->volverCcc($empresa, $e, 'No se ha podido borrar la cuenta de cotización.');
+        }
+
+        return redirect()->route('empresa.visualizar', $empresa)->with('ok_ccc', 'Cuenta ' . $ccc->formateada() . ' borrada.');
+    }
+
+    // Solo quien puede editarlas, y la cuenta tiene que ser de la empresa
+    private function comprobarCcc(Empresa $empresa, ?EmpresaCcc $ccc = null): void
+    {
+        $this->comprobarVisible($empresa);
+        abort_unless(in_array($this->rolActual(), ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL'], true), 403);
+        abort_if($ccc && (int) $ccc->empresa_id !== (int) $empresa->id, 404);
+    }
+
+    private function volverCcc(Empresa $empresa, Throwable $e, string $mensaje): RedirectResponse
+    {
+        if (! $e instanceof \DomainException) {
+            report($e);
+        }
+
+        return redirect()->route('empresa.visualizar', $empresa)->withInput()
+            ->with('error_ccc', $e instanceof \DomainException ? $e->getMessage() : $mensaje);
     }
 
     private function rolActual(): ?string
     {
-        return Rol::principal(Auth::user()->persona_id);
-    }
-
-    // [CLIENTE => 'Cliente', ...] con los tipos que ve el rol
-    private function tiposConTexto(?string $rol): array
-    {
-        return collect(Empresa::tiposVisiblesPara($rol))
-            ->mapWithKeys(fn ($t) => [$t => ucfirst(strtolower($t))])
-            ->all();
+        return $this->empresaService->rol(Auth::user()->persona_id);
     }
 
     // Si no la puede ver, para él no existe
@@ -353,37 +280,31 @@ class EmpresaController extends Controller
         abort_unless($empresa->esVisiblePara($this->rolActual()), 404);
     }
 
-    // Tipos que tiene la empresa y que quien está conectado no ve
-    private function tiposQueNoVe(Empresa $empresa): array
+    private function errorAtras(Throwable $e, string $mensaje): RedirectResponse
     {
-        $visibles = Empresa::tiposVisiblesPara($this->rolActual());
+        report($e);
 
-        return $empresa->roles->pluck('rol_empresa')->filter()
-            ->map(fn ($r) => $r->value)
-            ->reject(fn ($t) => in_array($t, $visibles, true))
-            ->values()->all();
+        return back()->withInput()->with('error', $mensaje);
     }
 
-    // Al editar, lo marcado sustituye a los tipos que ve, y se conservan los que no ve
-    // (si el coordinador edita una empresa que además es proveedora, sigue siéndolo)
-    private function rolesFinales(Empresa $empresa, array $marcados): array
+    private function errorVista(Throwable $e, string $mensaje): never
     {
-        return array_values(array_unique(array_merge($marcados, $this->tiposQueNoVe($empresa))));
+        report($e);
+
+        abort(500, $mensaje);
     }
-
-    // Tipo que se pone si por la API no se indica ninguno
-    private function tipoPorDefecto(): string
+    public function crearRapida(Request $request)
     {
-        $visibles = Empresa::tiposVisiblesPara($this->rolActual());
+        $datos = $request->validate([
+            'nombre'        => ['required', 'string', 'max:150'],
+            'direccion'     => ['nullable', 'string', 'max:200'],
+            'codigo_postal' => ['nullable', 'regex:/^\d{5}$/'],
+        ], [
+            'codigo_postal.regex' => 'El código postal debe tener 5 dígitos.',
+        ]);
 
-        return in_array(RolEmpresa::Cliente->value, $visibles, true) ? RolEmpresa::Cliente->value : ($visibles[0] ?? RolEmpresa::Cliente->value);
-    }
+        $empresa = $this->empresaService->crearRapida($datos);
 
-    // Deja a la empresa exactamente con los roles indicados (tabla rol_empresa)
-    private function sincronizarRoles(Empresa $empresa, array $roles): void
-    {
-        $empresa->roles()->sync(
-            collect($roles)->map(fn ($rol) => Rol::idDeEmpresa($rol))->unique()->all()
-        );
+        return response()->json(['id' => $empresa->id, 'nombre' => $empresa->nombre], 201);
     }
 }

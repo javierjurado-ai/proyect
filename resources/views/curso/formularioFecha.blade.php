@@ -18,6 +18,11 @@
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
+    {{-- Reglas de negocio que impiden guardar (p. ej. límites de FUNDAE) --}}
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+    @endif
+
     @if ($errors->any())
         <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
             Revisa los campos marcados en rojo ({{ $errors->count() }} {{ $errors->count() === 1 ? 'error' : 'errores' }}).
@@ -45,6 +50,7 @@
 
             <fieldset class="mb-8">
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Primer tramo</legend>
+                <p class="-mt-2 mb-3 text-xs text-slate-500">FUNDAE admite como máximo {{ (float) config('fundae.horas_dia_maximas', 8) }} horas al día entre los dos tramos, salvo que todo el curso sea una sola jornada.</p>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
                     <x-formulario.entrada
                         name="hora_inicio1"

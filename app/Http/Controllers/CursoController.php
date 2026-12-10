@@ -5,382 +5,145 @@ namespace App\Http\Controllers;
 use App\Models\Aula;
 use App\Models\Centro;
 use App\Models\Curso;
-use App\Models\CursoAlumno;
 use App\Models\CursoCalendario;
-use App\Models\CursoContacto;
-use App\Models\CursoDocente;
 use App\Models\Empresa;
 use App\Models\Enums\Categoria;
+use App\Models\Enums\AreaFuncional;
 use App\Models\Enums\CategoriaProfesional;
 use App\Models\Enums\EstadoAula;
-use App\Models\Enums\EstadoLogistica;
-use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelEstudio;
-use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoContrato;
 use App\Models\Enums\TipoRol;
 use App\Models\Enums\Turno;
-use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\UsoAula;
-use App\Models\Formacion;
 use App\Models\Persona;
-use App\Models\PeticionesLogistica;
-use App\Models\PeticionProducto;
-use App\Models\Presupuesto;
-use App\Models\PresupuestoPersona;
-use App\Models\Rol;
-use App\Services\CalendarioCursoService;
+use App\Services\CursoService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-
+use Throwable;
+use Illuminate\Routing\Controller;
 class CursoController extends Controller
 {
+    public function __construct(private CursoService $cursoService) {}
+
+    ///////////////////Listado y ficha////////////////////////
+
     public function crearTabla(Request $request)
     {
-        $personaId = Auth::user()->persona_id;
+        try {
+            $personaId = Auth::user()->persona_id;
+            ['rol' => $rol, 'nombre' => $nombre] = $this->datosUsuario();
 
-        $rol = Rol::principal($personaId);
-        $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
+            if (! $rol || ! $this->cursoService->existePersona($personaId)) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
 
-        if (! $rol || ! $persona) {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
+                return redirect()->route('login')->withErrors(['usuario' => 'No tienes acceso a la página.']);
+            }
 
-            return redirect()->route('login')->withErrors([
-                'usuario' => 'No tienes acceso a la página.',
-            ]);
+            $filtros = $this->cursoService->filtros($request->query());
+            $puedeGestionar = in_array($rol, [TipoRol::Administrador->value, TipoRol::Coordinador->value], true);
+
+            return view('curso.index', array_merge(
+                $filtros,
+                $this->cursoService->listado($filtros, $rol, $personaId),
+                $this->cursoService->opcionesFiltro(),
+                compact('rol', 'nombre', 'puedeGestionar')
+            ));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar el listado de cursos.');
         }
-
-        $nombre = collect([
-            $persona->nombre,
-            $persona->primer_apellido,
-            $persona->segundo_apellido,
-        ])->filter()->implode(' ');
-
-        // Filtros de búsqueda
-        $fInicio = trim((string) $request->query('fecha_inicio', ''));
-        $fFin = trim((string) $request->query('fecha_fin', ''));
-        $formacionNombre = trim((string) $request->query('formacion_nombre', ''));
-        $empresaFormadora = trim((string) $request->query('empresa_formadora', ''));
-        $estadoCurso = EstadoCurso::tryFrom((string) $request->query('estado_curso', ''))?->value ?? '';
-        $empresaCliente = trim((string) $request->query('empresa_cliente', ''));
-        $modalidad = $request->query('modalidad', '');
-        $codigoAccion = trim((string) $request->query('codigo_accion', ''));
-        $codigoGrupo = trim((string) $request->query('codigo_grupo', ''));
-
-        // Una fila por combinación de curso y empresa cliente.
-        // Así, varios alumnos de la misma empresa cuentan como una sola pareja.
-        $parejas = DB::table('curso_alumno')
-            ->select('curso_id', 'empresa_id')
-            ->whereNotNull('empresa_id')
-            ->distinct();
-
-        // Consulta base compartida por el listado y el contador.
-        $base = Curso::query()
-            ->leftJoinSub($parejas, 'ca', 'ca.curso_id', '=', 'curso.id')
-            ->leftJoin('empresa as ec', 'ec.id', '=', 'ca.empresa_id')
-            ->when(
-                $rol == TipoRol::Coordinador->value,
-                fn ($q) => $q->whereIn(
-                    'curso.id',
-                    CursoContacto::where('persona_id', $personaId)->select('curso_id')
-                )
-            )
-            ->when($fInicio !== '', fn ($q) => $q->whereDate('curso.fecha_fin', '>=', $fInicio))
-            ->when($fFin !== '', fn ($q) => $q->whereDate('curso.fecha_inicio', '<=', $fFin))
-            ->when(
-                $formacionNombre !== '',
-                fn ($q) => $q->whereHas('formacion', fn ($s) => $s->where('nombre', 'like', "%{$formacionNombre}%"))
-            )
-            ->when(
-                $empresaFormadora !== '',
-                fn ($q) => $q->whereHas('empresa', fn ($s) => $s->where('nombre', 'like', "%{$empresaFormadora}%"))
-            )
-            ->when($empresaCliente !== '', fn ($q) => $q->where('ec.nombre', 'like', "%{$empresaCliente}%"))
-            ->when($modalidad !== '', fn ($q) => $q->where('curso.modalidad', $modalidad))
-            ->when($codigoAccion !== '', fn ($q) => $q->where('curso.codigo_accion', 'like', "%{$codigoAccion}%"))
-            ->when($codigoGrupo !== '', fn ($q) => $q->where('curso.codigo_grupo', 'like', "%{$codigoGrupo}%"))
-            ->when($estadoCurso !== '', fn ($q) => $q->enEstado(EstadoCurso::from($estadoCurso)))
-            ->when(
-                $request->query('fundae') === 'pendientes',
-                fn ($q) => $q->whereHas('comunicacionesFundae', fn ($c) => $c->whereNull('fecha_envio'))
-            );
-
-        // Número de cursos distintos que cumplen los filtros.
-        $totalCursos = (clone $base)->distinct()->count('curso.id');
-
-        // Listado: una fila por curso y empresa cliente.
-        $cursos = (clone $base)
-            ->select('curso.*', 'ec.id as cliente_id', 'ec.nombre as cliente_nombre')
-            ->withCount(array_keys(Curso::RELACIONES_BLOQUEANTES))
-            ->with(['formacion', 'empresa'])
-            ->with(['comunicacionesFundae' => fn ($q) => $q->whereNull('fecha_envio')])
-            ->orderBy('curso.fecha_inicio', 'asc')
-            ->orderBy('curso.id')
-            ->orderBy('ec.nombre')
-            ->paginate(15)
-            ->withQueryString();
-
-        // Opciones para los filtros.
-        $empresasFiltro = Empresa::whereHas('cursos')
-            ->orderBy('nombre')
-            ->pluck('nombre');
-
-        $clientesFiltro = Empresa::whereIn(
-            'id',
-            DB::table('curso_alumno')->whereNotNull('empresa_id')->select('empresa_id')
-        )
-            ->orderBy('nombre')
-            ->pluck('nombre');
-
-        $estadosFiltro = EstadoCurso::opciones();
-
-        $formacionesFiltro = Formacion::whereHas('cursos')
-            ->orderBy('nombre')
-            ->pluck('nombre');
-
-        $modalidadesFiltro = collect(Modalidad::cases())
-            ->mapWithKeys(fn ($m) => [$m->value => ucfirst(strtolower($m->value))]);
-
-        $accionesFiltro = Curso::whereNotNull('codigo_accion')
-            ->distinct()
-            ->pluck('codigo_accion', 'codigo_accion');
-
-        $gruposFiltro = Curso::whereNotNull('codigo_grupo')
-            ->distinct()
-            ->pluck('codigo_grupo', 'codigo_grupo');
-
-        $puedeGestionar = in_array($rol, [TipoRol::Administrador->value, TipoRol::Coordinador->value], true);
-
-        return view('curso.index', compact(
-            'cursos',
-            'rol',
-            'nombre',
-            'fInicio',
-            'fFin',
-            'formacionNombre',
-            'empresaFormadora',
-            'empresaCliente',
-            'modalidad',
-            'estadoCurso',
-            'clientesFiltro',
-            'codigoAccion',
-            'codigoGrupo',
-            'formacionesFiltro',
-            'empresasFiltro',
-            'modalidadesFiltro',
-            'estadosFiltro',
-            'totalCursos',
-            'accionesFiltro',
-            'gruposFiltro',
-            'puedeGestionar'
-        ));
     }
 
     public function visualizarCurso(Request $request, Curso $curso)
     {
-        ['rol' => $rol, 'nombre' => $nombre] = $this->datosUsuario();
+        try {
+            ['rol' => $rol, 'nombre' => $nombre] = $this->datosUsuario();
 
-        // Los datos personales de alumnos y docentes solo los ven el administrador y el coordinador.
-        // Para el resto ni siquiera se consultan, así no llegan a la vista.
-        $puedeVerPersonas = in_array($rol, ['ADMINISTRADOR', 'COORDINADOR'], true);
-
-        // El material (carrito y pedidos de logística) tampoco lo ve el comercial
-        $puedePedirMaterial = in_array($rol, ['ADMINISTRADOR', 'COORDINADOR'], true);
-
-        $curso->load(['formacion', 'presupuesto.empresa', 'peticionLogistica', 'centro']);
-
-        if ($puedeVerPersonas) {
-            $curso->load(['alumnos.persona', 'alumnos.empresa', 'docentes.persona']);
+            return view('curso.visualizar', array_merge(
+                $this->cursoService->datosVisualizacion($curso, $rol, $request->integer('sesion')),
+                compact('nombre')
+            ));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar el curso.');
         }
-
-        // Petición de logística sin enviar (estado NULL) y sus productos (pestaña Pedidos)
-        $peticionSinEstado = PeticionesLogistica::with(['solicitante', 'centro'])
-            ->where('curso_id', $curso->id)
-            ->whereNull('estado')
-            ->first();
-
-        // Peticiones ya enviadas a logística
-        $peticiones = PeticionesLogistica::with(['solicitante', 'centro', 'peticionProductos.articulo'])
-            ->where('curso_id', $curso->id)
-            ->whereNotNull('estado')
-            ->latest('fecha')
-            ->get();
-
-        $productos = $peticionSinEstado
-            ? PeticionProducto::with('articulo')->where('peticiones_logistica_id', $peticionSinEstado->id)->get()
-            : collect();
-
-        // Carrito: almacén, fechas y cuántos hay libres de cada artículo para esas fechas
-        $carrito = ['almacenes' => collect(), 'almacen' => null, 'desde' => null, 'hasta' => null, 'libres' => []];
-        if ($puedePedirMaterial && $productos->isNotEmpty()) {
-            $pedidos = app(\App\Services\PedidoCursoService::class);
-            [$desde, $hasta] = $pedidos->fechasPorDefecto($curso);
-            $almacen = ($peticionSinEstado->almacen_id ? \App\Models\Almacen::find($peticionSinEstado->almacen_id) : null) ?? $pedidos->almacenPorDefecto($curso);
-            $articulos = $productos->pluck('articulo')->filter()->unique('id');
-            $carrito = [
-                'almacenes' => \App\Models\Almacen::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
-                'almacen'   => $almacen,
-                'desde'     => $peticionSinEstado->fecha_necesaria ?? $desde,
-                'hasta'     => $peticionSinEstado->fecha_devolucion_prevista ?? $hasta,
-                'libres'    => $almacen && $articulos->isNotEmpty()
-                    ? $pedidos->libres($almacen->id, $articulos, $peticionSinEstado->fecha_necesaria ?? $desde, $peticionSinEstado->fecha_devolucion_prevista ?? $hasta)
-                    : [],
-            ];
-        }
-
-        // Empresas del curso con su precio, alumnos, RLT y encomienda
-        $empresasCurso = $this->empresasDelCurso($curso);
-        $puedeEditarEmpresas = in_array($rol, ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL'], true);
-        $opcionesEmpresas = $puedeEditarEmpresas
-            ? Empresa::where('activo', true)->conRol(RolEmpresa::Cliente)->whereNotIn('id', $empresasCurso->pluck('empresa.id'))->orderBy('nombre')->pluck('nombre', 'id')
-            : collect();
-        $presupuestosLibres = $puedeEditarEmpresas
-            ? Presupuesto::with('empresa:id,nombre')->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
-                ->whereNotNull('empresa_id')->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
-                ->where('formacion_id', $curso->formacion_id)->orderByDesc('id')->get()
-                ->mapWithKeys(fn ($p) => [$p->id => $p->numero . ' · ' . $p->empresa->nombre . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €'])
-            : collect();
-
-        // Coordinación (administrador y coordinador): FUNDAE, asistencia, cierre y expediente
-        $coordinacion = null;
-        if ($puedeVerPersonas) {
-            $asistencia = app(\App\Services\AsistenciaService::class)->resumen($curso);
-            $sesionElegida = $asistencia['sesiones']->firstWhere('id', $request->integer('sesion'))
-                ?? $asistencia['sin_lista']->first()
-                ?? $asistencia['sesiones']->filter(fn ($s) => $s->fecha->lte(today()))->last()
-                ?? $asistencia['sesiones']->first();
-            $expediente = app(\App\Services\ExpedienteService::class)->comprobar($curso);
-            $coordinacion = [
-                'estado'         => $curso->estado(),
-                'comunicaciones' => $curso->comunicacionesFundae()->with('persona')->orderByRaw('CASE WHEN fecha_envio IS NULL THEN 0 ELSE 1 END')->orderBy('fecha_limite')->get(),
-                'incompletos'    => $curso->alumnos->filter(fn ($a) => $a->datosQueFaltan()),
-                'asistencia'     => $asistencia,
-                'sesion'         => $sesionElegida,
-                'expediente'     => $expediente,
-                'progreso'       => app(\App\Services\ExpedienteService::class)->progreso($expediente),
-                'documentos'     => $curso->documentos()->with('persona')->orderByDesc('fecha_subida')->get(),
-                'docentesCurso'  => $curso->docentes->pluck('persona')->filter()->unique('id')->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]),
-                'esAdmin'        => $rol === 'ADMINISTRADOR',
-            ];
-        }
-
-        return view('curso.visualizar', compact('curso', 'rol', 'nombre', 'puedeVerPersonas', 'puedePedirMaterial', 'productos', 'peticiones', 'carrito', 'empresasCurso', 'puedeEditarEmpresas', 'opcionesEmpresas', 'presupuestosLibres', 'coordinacion'));
-    }
-
-    // [empresa, coste, rlt, alumnos, avisos] de cada empresa del curso
-    private function empresasDelCurso(Curso $curso)
-    {
-        $ids = \App\Models\GrupoEmpresa::where('curso_id', $curso->id)->pluck('empresa_id')
-            ->merge(\App\Models\Coste::where('curso_id', $curso->id)->pluck('empresa_id'))->unique();
-        $costes = \App\Models\Coste::where('curso_id', $curso->id)->get()->keyBy('empresa_id');
-        $rlts = \App\Models\EmpresaRLT::where('curso_id', $curso->id)->get()->keyBy('empresa_id');
-        $alumnos = CursoAlumno::where('curso_id', $curso->id)->selectRaw('empresa_id, COUNT(*) n')->groupBy('empresa_id')->pluck('n', 'empresa_id');
-
-        return Empresa::whereIn('id', $ids)->orderBy('nombre')->get()->map(function ($e) use ($costes, $rlts, $alumnos) {
-            $coste = $costes->get($e->id);
-            $rlt = $rlts->get($e->id);
-            $avisos = [];
-            if (! $e->tieneEncomienda()) {
-                $avisos[] = 'sin contrato de encomienda';
-            }
-            if (! $rlt) {
-                $avisos[] = 'RLT sin indicar';
-            } elseif ($rlt->valor_informe?->value === 'D' && $rlt->resuelto_15?->value !== 'SI') {
-                $avisos[] = 'informe de la RLT desfavorable sin resolver';
-            }
-            if (! $coste || $coste->total == 0) {
-                $avisos[] = 'sin precio';
-            }
-
-            return ['empresa' => $e, 'coste' => $coste, 'rlt' => $rlt, 'alumnos' => (int) ($alumnos[$e->id] ?? 0), 'avisos' => $avisos];
-        });
     }
 
     public function crearTablaPorDocente($id)
     {
         $curso = Curso::with('formacion')->findOrFail($id);
-        $idPersonas = CursoDocente::where('curso_id', $id)->pluck('persona_id');
-        $docentes = Persona::whereIn('id', $idPersonas)->orderBy('primer_apellido')->get();
 
-        return view('docente.tabla', compact('docentes', 'curso'));
+        try {
+            $docentes = $this->cursoService->docentesDeCurso($curso);
+
+            return view('docente.tabla', compact('docentes', 'curso'));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se han podido cargar los docentes.');
+        }
     }
 
     public function crearTablaPorAlumno($id)
     {
         $curso = Curso::with('formacion')->findOrFail($id);
-        $idPersonas = CursoAlumno::where('curso_id', $id)->pluck('persona_id');
-        $alumnos = Persona::whereIn('id', $idPersonas)->orderBy('primer_apellido')->get();
 
-        return view('alumno.tabla', compact('alumnos', 'curso'));
+        try {
+            $alumnos = $this->cursoService->alumnosDeCurso($curso);
+
+            return view('alumno.tabla', compact('alumnos', 'curso'));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se han podido cargar los alumnos.');
+        }
     }
 
-    public function crearTablaAula(Request $request)
-    {
-        $datosUsuario = $this->datosUsuario();
-        $rol = $datosUsuario['rol'];
-        $nombre = $datosUsuario['nombre'];
-
-        $aulas = Aula::with('curso.formacion')->get();
-
-        return view('aula.tabla', compact('aulas', 'rol', 'nombre'));
-    }
+    ///////////////////Alumnos y docentes del curso////////////////////////
 
     public function agregarAlumnos(Curso $curso)
     {
-        $personasDisponibles = Persona::whereNotIn(
-            'id',
-            $curso->alumnos()->select('persona_id')
-        )->get();
-        // Solo las empresas que ve su rol (coordinador: formadoras y clientes; administrador: todas)
-        $empresas = Empresa::visiblesPara(Rol::principal(Auth::user()->persona_id))->orderBy('nombre')->pluck('nombre', 'id');
-        $lopd = collect(LOPD::cases())
-            ->mapWithKeys(fn($l) => [$l->value => ucfirst(strtolower($l->value))]);
-        $categoriasProfesional = collect(CategoriaProfesional::cases())
-            ->mapWithKeys(fn($c) => [$c->value => ucfirst(strtolower($c->value))]);
-        $nivelesEstudio = collect(NivelEstudio::cases())
-            ->mapWithKeys(fn($c) => [$c->value => ucfirst(strtolower($c->value))]);
-        return view('curso.tablaAlumno', compact('curso', 'personasDisponibles', 'empresas', 'lopd', 'categoriasProfesional', 'nivelesEstudio'));
+        if (in_array($curso->estado(), [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado], true)) {
+            return redirect()->route('curso.visualizar', $curso)->with('error', 'No se pueden añadir alumnos a un curso terminado o cancelado.');
+        }
+
+        try {
+            return view('curso.tablaAlumno', $this->cursoService->datosAgregarAlumnos($curso, Auth::user()->persona_id));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario de alumnos.');
+        }
     }
+
     public function agregarDocentes(Curso $curso)
     {
-        // Personas que todavía no son docentes de este curso (un alumno sí puede serlo)
-        $personasDisponibles = Persona::whereNotIn(
-            'id',
-            $curso->docentes()->select('persona_id')
-        )->get();
-        // Solo las empresas que ve su rol (coordinador: formadoras y clientes; administrador: todas)
-        $empresas = Empresa::visiblesPara(Rol::principal(Auth::user()->persona_id))->orderBy('nombre')->pluck('nombre', 'id');
-        $lopd = collect(LOPD::cases())
-            ->mapWithKeys(fn($l) => [$l->value => ucfirst(strtolower($l->value))]);
-        $categorias = collect(Categoria::cases())
-            ->mapWithKeys(fn($c) => [$c->value => ucfirst(strtolower($c->value))]);
-        $contratos = collect(TipoContrato::cases())
-            ->mapWithKeys(fn($c) => [$c->value => ucfirst(strtolower($c->value))]);
-        return view('curso.tablaDocente', compact('curso', 'personasDisponibles', 'empresas', 'lopd', 'categorias', 'contratos'));
+        if (in_array($curso->estado(), [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado], true)) {
+            return redirect()->route('curso.visualizar', $curso)->with('error', 'No se pueden añadir docentes a un curso terminado o cancelado.');
+        }
+
+        try {
+            return view('curso.tablaDocente', $this->cursoService->datosAgregarDocentes($curso, Auth::user()->persona_id));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario de docentes.');
+        }
     }
-    ////////////////////Roles////////////////////////////
-    // Añaden el rol a la persona (tabla rol_persona) sin quitarle los que ya tenga.
-    // Una misma persona puede ser, por ejemplo, ALUMNO y DOCENTE.
+
+    // Añade el rol DOCENTE a la persona (API)
     public function agregarRolDocente($id)
     {
         $persona = Persona::findOrFail($id);
-        $persona->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Docente)]);
 
-        return response()->json($persona->roles()->get(), 201);
+        try {
+            return response()->json($this->cursoService->agregarRolDocente($persona), 201);
+        } catch (Throwable $e) {
+            return $this->errorJson($e, 'No se ha podido añadir el rol de docente.');
+        }
     }
 
-
-
-    /////////////////////Alumnos y docentes del curso///////////////////////////
-    // Antes tenían curso_id = 3 fijo y solo enviaban curso_id/persona_id;
-    // la BD exige el resto de columnas (NOT NULL).
+    // Asigna un docente a un curso (API)
     public function agregarCursoDocente(Request $request, $id)
     {
         $datos = $request->validate([
@@ -398,11 +161,13 @@ class CursoController extends Controller
             'horas_virtuales'    => 'nullable|numeric|min:0',
         ]);
 
-        // Si vienen vacíos, que la BD ponga sus valores por defecto
-        $datos = array_filter($datos, fn($v) => $v !== null);
-        $datos['persona_id'] = Persona::findOrFail($id)->id;
+        $persona = Persona::findOrFail($id);
 
-        return response()->json(CursoDocente::create($datos), 201);
+        try {
+            return response()->json($this->cursoService->crearCursoDocente($persona, $datos), 201);
+        } catch (Throwable $e) {
+            return $this->errorJson($e, 'No se ha podido asignar el docente al curso.');
+        }
     }
 
     public function guardarAlumnos(Request $request, Curso $curso)
@@ -424,56 +189,30 @@ class CursoController extends Controller
             'alumnos.*.certificado_afectado_terrorismo'       => $siNo,
             'alumnos.*.certificado_afectado_violencia_genero' => $siNo,
             'alumnos.*.grupo_cotizacion'                      => ['nullable', 'integer', 'between:1,11'],
+            'alumnos.*.horas_en_jornada'                      => ['nullable', 'numeric', 'min:0', 'max:9999.99'],
+            'alumnos.*.excedencia'                            => ['nullable', Rule::enum(LOPD::class)],
+            'alumnos.*.area_funcional'                        => ['nullable', Rule::enum(AreaFuncional::class)],
         ], [
             'alumnos.required'                     => 'Añade al menos un alumno.',
             'alumnos.*.*.required'                 => 'Faltan datos de algún alumno.',
             'alumnos.*.categoria_profesional.enum' => 'La categoría profesional no es válida.',
             'alumnos.*.nivel_estudio.enum'         => 'El nivel de estudios no es válido.',
+            'alumnos.*.area_funcional.enum'        => 'El área funcional no es válida.',
+            'alumnos.*.horas_en_jornada.numeric'   => 'Las horas en jornada tienen que ser un número.',
             'alumnos.*.*.enum'                     => 'Algún campo Sí/No tiene un valor no válido.',
         ]);
 
-        // Personas que ya están matriculadas en este curso (evita duplicados).
-        $yaMatriculadas = CursoAlumno::where('curso_id', $curso->id)
-            ->pluck('persona_id')
-            ->all();
+        try {
+            $guardados = $this->cursoService->matricularAlumnos($curso, $request->input('alumnos'));
 
-        $guardados = 0;
-
-        DB::transaction(function () use ($request, $curso, $yaMatriculadas, &$guardados) {
-            foreach ($request->input('alumnos') as $datos) {
-                if (in_array((int) $datos['persona_id'], $yaMatriculadas, true)) {
-                    continue;
-                }
-
-                // Quien se matricula pasa a tener el rol ALUMNO (si no lo tenía ya)
-                Persona::find($datos['persona_id'])?->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Alumno)]);
-
-                CursoAlumno::create([
-                    'curso_id'   => $curso->id, // viene de la ruta, no del formulario
-                    'persona_id' => $datos['persona_id'],
-                    'empresa_id' => $datos['empresa_id'],
-                    'jornada_laboral'                       => $datos['jornada_laboral'],
-                    'categoria_profesional'                 => $datos['categoria_profesional'],
-                    'erte'                                  => $datos['erte'],
-                    'fijo_discontinuo'                      => $datos['fijo_discontinuo'],
-                    'nivel_estudio'                         => $datos['nivel_estudio'],
-                    'diploma'                               => $datos['diploma'],
-                    'certificado_discapacidad'              => $datos['certificado_discapacidad'],
-                    'certificado_afectado_terrorismo'       => $datos['certificado_afectado_terrorismo'],
-                    'certificado_afectado_violencia_genero' => $datos['certificado_afectado_violencia_genero'],
-                    'grupo_cotizacion'                      => ($datos['grupo_cotizacion'] ?? '') !== '' ? (int) $datos['grupo_cotizacion'] : null,
-                ]);
-
-                $guardados++;
-            }
-        });
-
-        return redirect()
-            ->route('curso.visualizar', $curso)
-            ->with('ok', $guardados === 1
-                ? 'Alumno agregado correctamente.'
-                : "{$guardados} alumnos agregados correctamente.");
+            return redirect()
+                ->route('curso.visualizar', $curso)
+                ->with('ok', $guardados === 1 ? 'Alumno agregado correctamente.' : "{$guardados} alumnos agregados correctamente.");
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se han podido agregar los alumnos.');
+        }
     }
+
     public function guardarDocentes(Request $request, Curso $curso)
     {
         $request->validate([
@@ -490,324 +229,331 @@ class CursoController extends Controller
             'docentes.*.horas_virtuales'    => ['nullable', 'numeric', 'min:0'],
             'docentes.*.fecha_inicio'       => ['required', 'date'],
             'docentes.*.fecha_fin'          => ['required', 'date', 'after_or_equal:docentes.*.fecha_inicio'],
+            // Horario en este curso (se guarda en docente_calendario). Días: "LUNES,MIERCOLES,VIERNES"
+            'docentes.*.horario_dias'       => ['required', 'string', 'regex:/^(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO)(,(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO))*$/'],
+            'docentes.*.horario_inicio'     => ['required', 'date_format:H:i'],
+            'docentes.*.horario_fin'        => ['required', 'date_format:H:i', 'after:docentes.*.horario_inicio'],
         ], [
-            'docentes.required'          => 'Añade al menos un docente.',
-            'docentes.*.required'        => 'Faltan datos de algún docente.',
-            'docentes.*.*.required'      => 'Faltan datos de algún docente.',
-            'docentes.*.catagoria.enum'  => 'El tipo de trabajador no es válido.',
-            'docentes.*.tipo_contrato.enum' => 'El tipo de contrato no es válido.',
+            'docentes.*.horario_dias.required'    => 'Elige al menos un día de clase para cada docente.',
+            'docentes.*.horario_dias.regex'       => 'Los días del horario no son válidos.',
+            'docentes.*.horario_inicio.*'         => 'La hora de inicio del horario no es válida.',
+            'docentes.*.horario_fin.after'        => 'La hora de fin del horario tiene que ser posterior a la de inicio.',
+            'docentes.*.horario_fin.*'            => 'La hora de fin del horario no es válida.',
+            'docentes.required'                   => 'Añade al menos un docente.',
+            'docentes.*.required'                 => 'Faltan datos de algún docente.',
+            'docentes.*.*.required'               => 'Faltan datos de algún docente.',
+            'docentes.*.catagoria.enum'           => 'El tipo de trabajador no es válido.',
+            'docentes.*.tipo_contrato.enum'       => 'El tipo de contrato no es válido.',
             'docentes.*.fecha_fin.after_or_equal' => 'La fecha de fin no puede ser anterior a la de inicio.',
         ]);
 
-        // Personas que ya son docentes de este curso (evita duplicados).
-        $yaAsignados = CursoDocente::where('curso_id', $curso->id)
-            ->pluck('persona_id')
-            ->all();
+        try {
+            $guardados = $this->cursoService->asignarDocentes($curso, $request->input('docentes'));
 
-        $guardados = 0;
-
-        DB::transaction(function () use ($request, $curso, $yaAsignados, &$guardados) {
-            foreach ($request->input('docentes') as $datos) {
-                if (in_array((int) $datos['persona_id'], $yaAsignados, true)) {
-                    continue;
-                }
-
-                // Quien da clase pasa a tener el rol DOCENTE (si no lo tenía ya)
-                Persona::find($datos['persona_id'])?->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Docente)]);
-
-                CursoDocente::create([
-                    'curso_id'           => $curso->id, // viene de la ruta, no del formulario
-                    'persona_id'         => $datos['persona_id'],
-                    'empresa_id'         => $datos['empresa_id'],
-                    'catagoria'          => $datos['catagoria'],
-                    'tipo_contrato'      => $datos['tipo_contrato'],
-                    'convenio'           => $datos['convenio'],
-                    'categoria'          => ($datos['categoria'] ?? null) ?: 'DOCENTE',
-                    'IBAN'               => $datos['IBAN'],
-                    'numero_horas'       => $datos['numero_horas'],
-                    'horas_presenciales' => ($datos['horas_presenciales'] ?? '') !== '' ? $datos['horas_presenciales'] : null, // vacío => null (0 se guarda como 0)
-                    'horas_virtuales'    => ($datos['horas_virtuales'] ?? '') !== '' ? $datos['horas_virtuales'] : null, // vacío => null (0 se guarda como 0)
-                    'fecha_inicio'       => $datos['fecha_inicio'],
-                    'fecha_fin'          => $datos['fecha_fin'],
-                ]);
-
-                $guardados++;
-            }
-        });
-
-        return redirect()
-            ->route('curso.visualizar', $curso)
-            ->with('ok', $guardados === 1
-                ? 'Docente agregado correctamente.'
-                : "{$guardados} docentes agregados correctamente.");
+            return redirect()
+                ->route('curso.visualizar', $curso)
+                ->with('ok', $guardados === 1 ? 'Docente agregado correctamente.' : "{$guardados} docentes agregados correctamente.");
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se han podido agregar los docentes.');
+        }
     }
-    ///////////////////Formulario////////////////////////
+
+    // Desmatricula a un alumno del curso
+    public function eliminarCursoAlumno($cursoId, $cursoAlumnoId)
+    {
+        try {
+            $this->cursoService->desmatricularAlumno((int) $cursoId, (int) $cursoAlumnoId);
+
+            return redirect()
+                ->route('curso.visualizar', $cursoId)
+                ->with('ok', 'Alumno desmatriculado del curso correctamente.');
+        } catch (ModelNotFoundException $e) {
+            throw $e; // 404
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido desmatricular al alumno.');
+        }
+    }
+
+    ///////////////////Formulario de curso////////////////////////
+
     public function crearFormulario()
     {
-        // Añadimos las aulas disponibles ordenadas por nombre
-        $aulas = Aula::select('id', 'centro_id', 'nombre_aula')->orderBy('nombre_aula')->get();
-
-        return view('curso.formulario', array_merge(
-            $this->datosDesplegables(),
-            $this->datosUsuario(),
-            compact('aulas') // <--- Pasamos las aulas a la vista
-        ));
+        try {
+            return view('curso.formulario', array_merge(
+                $this->cursoService->datosDesplegables(Auth::user()->persona_id),
+                $this->datosUsuario(),
+                ['aulas' => $this->cursoService->aulasParaFormulario()]
+            ));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del curso.');
+        }
     }
 
-    // Muestra el formulario de edición con los datos del curso web
     public function editarCursoFormulario($id)
     {
         $curso = Curso::findOrFail($id);
 
-        // Días que ya tiene en su calendario (para el apartado "Calendario" del formulario)
-        $diasCalendario = $curso->calendario()->count();
+        try {
+            return view('curso.formulario', array_merge(
+                ['curso' => $curso, 'aulas' => $this->cursoService->todasLasAulas()],
+                $this->cursoService->datosDesplegables(Auth::user()->persona_id, $curso),
+                $this->datosUsuario()
+            ));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del curso.');
+        }
+    }
 
-        return view('curso.formulario', array_merge(
-            compact('curso'),
-            [
-                'aulas' => Aula::all() // <-- Asegúrate de pasar esto aquí
-            ],
-            $this->datosDesplegables($curso),
-            $this->datosUsuario()
-        ));
+    // Guardar un nuevo curso
+    public function agregarCurso(Request $request)
+    {
+        $datos = $request->validate($this->reglas($request), $this->mensajes());
+        $cal   = $request->validate($this->reglasCalendario(true), $this->mensajesCalendario());
+
+        try {
+            $anadidos = $this->cursoService->crear($datos, $cal, Auth::user()->persona_id);
+
+            return redirect()
+                ->route('curso.crearTablaCurso')
+                ->with('ok', 'Curso guardado correctamente.' . ($anadidos ? " Se han creado {$anadidos} días en su calendario." : ''));
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido guardar el curso.');
+        }
+    }
+
+    public function actualizarCursoWeb(Request $request, $id)
+    {
+        $curso = Curso::findOrFail($id);
+
+        $datos = $request->validate($this->reglas($request, $curso->id), $this->mensajes());
+        $cal   = $request->validate($this->reglasCalendario(false), $this->mensajesCalendario());
+
+        try {
+            $cambios = $this->cursoService->actualizar($curso, $datos, $cal);
+
+            return redirect()
+                ->route('curso.crearTablaCurso')
+                ->with('ok', 'Curso actualizado correctamente.' . $this->cursoService->resumenCalendario($cambios));
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido actualizar el curso.');
+        }
+    }
+
+    // Eliminar un curso (API)
+    public function eliminarCurso($id)
+    {
+        $curso = Curso::findOrFail($id);
+
+        try {
+            $this->cursoService->eliminar($curso);
+
+            return response()->json(['mensaje' => 'Curso eliminado'], 200);
+        } catch (\DomainException $e) {
+            return response()->json(['mensaje' => $e->getMessage()], 409);
+        } catch (QueryException $e) {
+            report($e);
+
+            return response()->json(['mensaje' => 'No se puede eliminar: el curso tiene datos asociados.'], 409);
+        } catch (Throwable $e) {
+            return $this->errorJson($e, 'No se ha podido eliminar el curso.');
+        }
+    }
+
+    // Eliminar un curso desde la tabla web
+    public function eliminarCursoWeb($id)
+    {
+        $curso = Curso::findOrFail($id);
+        $volver = redirect()->route('curso.crearTablaCurso');
+
+        try {
+            $this->cursoService->eliminar($curso);
+
+            return $volver->with('ok', 'Curso eliminado correctamente.');
+        } catch (\DomainException $e) {
+            return $volver->with('error', $e->getMessage());
+        } catch (QueryException $e) {
+            report($e);
+
+            return $volver->with('error', 'No se puede eliminar: el curso tiene datos asociados.');
+        } catch (Throwable $e) {
+            report($e);
+
+            return $volver->with('error', 'No se ha podido eliminar el curso.');
+        }
     }
 
     ///////////////////Aulas////////////////////////
 
-    // Muestra el formulario de alta de aulas asociado a un centro
+    public function crearTablaAula(Request $request)
+    {
+        try {
+            return view('aula.tabla', ['aulas' => $this->cursoService->listarAulas()] + $this->datosUsuario());
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se han podido cargar las aulas.');
+        }
+    }
+
     public function crearFormularioAula($centro_id)
     {
         $centro = Centro::findOrFail($centro_id);
 
-        // [id => "acción/grupo - formación"] para el desplegable de cursos
-        $cursos = Curso::with('formacion')->orderBy('codigo_accion')->orderBy('codigo_grupo')->get()
-            ->mapWithKeys(fn($c) => [
-                $c->id => $this->codigoCurso($c) . ($c->formacion ? ' - ' . $c->formacion->nombre : ''),
-            ]);
-
-        $estados = collect(EstadoAula::cases())
-            ->mapWithKeys(fn($e) => [$e->value => ucfirst(strtolower($e->value))]);
-
-        $usos = collect(UsoAula::cases())
-            ->mapWithKeys(fn($u) => [$u->value => ucfirst(strtolower($u->value))]);
-
-        // Pasamos el $centro a la vista junto con los datos de usuario
-        return view('centro.formulario-aula', compact('centro', 'cursos', 'estados', 'usos') + $this->datosUsuario());
+        try {
+            return view('centro.formulario-aula', compact('centro') + $this->cursoService->datosFormularioAula() + $this->datosUsuario());
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del aula.');
+        }
     }
 
-    // Guarda el aula asociada a un centro
     public function guardarAula(Request $request, $centro_id)
     {
         $centro = Centro::findOrFail($centro_id);
+        $datos = $request->validate($this->reglasAula(), $this->mensajesAula());
 
-        $datos = $request->validate([
-            'curso_id'      => 'nullable|integer|exists:curso,id',
-            'nombre_aula'   => 'required|string|max:45',
-            'capacidad'     => 'required|integer|min:1',
-            'estado'        => ['required', Rule::enum(EstadoAula::class)],
-            'uso_aula'      => ['required', Rule::enum(UsoAula::class)],
-            'dimension'     => 'required|integer|min:0',
-            'observaciones' => 'nullable|string|max:450',
-        ], [
-            'required'        => 'Este campo es obligatorio.',
-            'max'             => 'Máximo :max caracteres.',
-            'integer'         => 'Debe ser un número entero.',
-            'enum'            => 'El valor elegido no es válido.',
-            'curso_id.exists' => 'El curso elegido no existe.',
-            'capacidad.min'   => 'La capacidad debe ser al menos :min.',
-            'dimension.min'   => 'La dimensión no puede ser negativa.',
-        ]);
+        try {
+            $this->cursoService->crearAula($centro, $datos);
 
-        // Asignamos el centro_id antes de crear el aula
-        $datos['centro_id'] = $centro->id;
-
-        Aula::create($datos);
-
-        // Redirigimos de vuelta a la pestaña del centro
-        return redirect()
-            ->to("/view/centro/{$centro->id}")
-            ->with('ok', 'Aula guardada correctamente.');
+            return redirect()->to("/view/centro/{$centro->id}")->with('ok', 'Aula guardada correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido guardar el aula.');
+        }
     }
 
-    // Muestra el formulario de edición de un aula
     public function editarAulaFormulario($id)
     {
         $aula = Aula::findOrFail($id);
 
-        // Recuperamos opcionalmente el centro asociado si lo tiene
-        $centro = $aula->centro_id ? Centro::find($aula->centro_id) : null;
+        try {
+            $centro = $aula->centro_id ? Centro::find($aula->centro_id) : null;
 
-        $cursos = Curso::with('formacion')->orderBy('codigo_accion')->orderBy('codigo_grupo')->get()
-            ->mapWithKeys(fn($c) => [
-                $c->id => $this->codigoCurso($c) . ($c->formacion ? ' - ' . $c->formacion->nombre : ''),
-            ]);
+            return view('centro.formulario-aula', compact('aula', 'centro') + $this->cursoService->datosFormularioAula() + $this->datosUsuario());
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del aula.');
+        }
+    }
 
-        $estados = collect(EstadoAula::cases())
-            ->mapWithKeys(fn($e) => [$e->value => ucfirst(strtolower($e->value))]);
+    public function actualizarAula(Request $request, $id)
+    {
+        $aula = Aula::findOrFail($id);
+        $datos = $request->validate($this->reglasAula(), $this->mensajesAula());
+        $centroId = $aula->centro_id; // antes de actualizar
 
-        $usos = collect(UsoAula::cases())
-            ->mapWithKeys(fn($u) => [$u->value => ucfirst(strtolower($u->value))]);
+        try {
+            $this->cursoService->actualizarAula($aula, $datos);
 
-        return view('centro.formulario-aula', compact('aula', 'centro', 'cursos', 'estados', 'usos') + $this->datosUsuario());
+            return $this->volverAAulas($centroId)->with('ok', 'Aula actualizada correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido actualizar el aula.');
+        }
+    }
+
+    public function eliminarAula($id)
+    {
+        $aula = Aula::findOrFail($id);
+        $centroId = $aula->centro_id; // antes de borrar
+
+        try {
+            $this->cursoService->eliminarAula($aula);
+
+            return $this->volverAAulas($centroId)->with('ok', 'Aula eliminada correctamente.');
+        } catch (QueryException $e) {
+            report($e);
+
+            return $this->volverAAulas($centroId)->with('error', 'No se puede eliminar el aula porque tiene registros asociados.');
+        } catch (Throwable $e) {
+            report($e);
+
+            return $this->volverAAulas($centroId)->with('error', 'No se ha podido eliminar el aula.');
+        }
     }
 
     ///////////////////Calendario del curso////////////////////////
 
-    // Formulario para añadir un día (la fecha puede venir del clic en el calendario: ?fecha=AAAA-MM-DD)
     public function crearFormularioDia(Curso $curso)
     {
-        return view('curso.formularioFecha', array_merge(
-            compact('curso'),
-            $this->datosUsuario()
-        ));
+        try {
+            return view('curso.formularioFecha', compact('curso') + $this->datosUsuario());
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del día.');
+        }
     }
 
-    // Guarda un día nuevo en el calendario del curso
     public function guardarDia(Request $request, Curso $curso)
     {
         $datos = $request->validate($this->reglasDia($curso), $this->mensajesDia());
 
-        $dia = $curso->calendario()->create($datos);
-        app(\App\Services\ComunicacionFundaeService::class)->alCambiarSesion($curso, 'Nueva sesión el ' . $dia->fecha->format('d/m/Y') . ' (' . $dia->horario() . ')', $dia->fecha);
+        try {
+            $this->cursoService->crearDia($curso, $datos);
 
-        return redirect()
-            ->route('curso.visualizar', [$curso, 'pestana' => 'calendario'])
-            ->with('ok', 'Día añadido al calendario.');
+            return $this->volverAlCalendario($curso)->with('ok', 'Día añadido al calendario.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido añadir el día.');
+        }
     }
 
-    // Formulario para modificar un día que ya existe
     public function editarFormularioDia(Curso $curso, CursoCalendario $dia)
     {
         abort_unless((int) $dia->curso_id === (int) $curso->id, 404);
 
-        return view('curso.formularioFecha', array_merge(
-            compact('curso', 'dia'),
-            $this->datosUsuario()
-        ));
+        try {
+            return view('curso.formularioFecha', compact('curso', 'dia') + $this->datosUsuario());
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del día.');
+        }
     }
 
-    // Guarda los cambios de un día
     public function actualizarDia(Request $request, Curso $curso, CursoCalendario $dia)
     {
         abort_unless((int) $dia->curso_id === (int) $curso->id, 404);
-
         $datos = $request->validate($this->reglasDia($curso, $dia->id), $this->mensajesDia());
 
-        $antesTexto = $dia->fecha->format('d/m/Y') . ' ' . $dia->horario();
-        $antesFecha = $dia->fecha->copy();
-        $dia->update($datos);
-        $dia->refresh();
-        if ($antesTexto !== $dia->fecha->format('d/m/Y') . ' ' . $dia->horario()) {
-            app(\App\Services\ComunicacionFundaeService::class)->alCambiarSesion($curso, 'Sesión ' . $antesTexto . ' → ' . $dia->fecha->format('d/m/Y') . ' ' . $dia->horario(), min($antesFecha, $dia->fecha));
-        }
+        try {
+            $dia = $this->cursoService->actualizarDia($curso, $dia, $datos);
 
-        return redirect()
-            ->route('curso.visualizar', [$curso, 'pestana' => 'calendario'])
-            ->with('ok', 'Día del ' . $dia->fecha->format('d/m/Y') . ' modificado.');
+            return $this->volverAlCalendario($curso)->with('ok', 'Día del ' . $dia->fecha->format('d/m/Y') . ' modificado.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido modificar el día.');
+        }
     }
 
-    // Cancela (borra) la sesión de un día
     public function cancelarDia(Curso $curso, CursoCalendario $dia)
     {
         abort_unless((int) $dia->curso_id === (int) $curso->id, 404);
 
-        $fecha = $dia->fecha->format('d/m/Y');
-        $fechaSesion = $dia->fecha->copy();
-        $dia->delete();
-        app(\App\Services\ComunicacionFundaeService::class)->alCambiarSesion($curso, 'Sesión del ' . $fecha . ' cancelada', $fechaSesion);
+        try {
+            $fecha = $this->cursoService->cancelarDia($curso, $dia);
 
-        return redirect()
-            ->route('curso.visualizar', [$curso, 'pestana' => 'calendario'])
-            ->with('ok', 'Sesión del ' . $fecha . ' cancelada.');
+            return $this->volverAlCalendario($curso)->with('ok', 'Sesión del ' . $fecha . ' cancelada.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido cancelar la sesión.');
+        }
     }
 
-    // Crea los días del calendario a partir del horario general del curso
-    // (fecha inicio → fecha fin, hora inicio → hora fin). No toca los días que ya existan.
     public function generarDias(Request $request, Curso $curso)
     {
-        if (! $curso->fecha_inicio || ! $curso->fecha_fin || ! $curso->hora_inicio || ! $curso->hora_final) {
-            return back()->withErrors(['generar' => 'El curso necesita fecha de inicio, fecha de fin y horario para generar los días.']);
-        }
+        try {
+            $total = $this->cursoService->generarDias($curso, $request->input('modo'));
 
-        $patron = match ($request->input('modo')) {
-            'todos'   => ['modo' => 'semana', 'dias' => [1, 2, 3, 4, 5, 6, 7]],
-            'alterno' => ['modo' => 'alterno'],
-            default   => ['modo' => 'semana', 'dias' => [1, 2, 3, 4, 5]],
-        };
-
-        $total = app(CalendarioCursoService::class)->generar($curso, $patron);
-        if ($total > 0) {
-            app(\App\Services\ComunicacionFundaeService::class)->alCambiarSesion($curso, "Se añaden $total sesiones con el horario del curso", today());
-        }
-
-        return redirect()
-            ->route('curso.visualizar', [$curso, 'pestana' => 'calendario'])
-            ->with('ok', $total === 0
+            return $this->volverAlCalendario($curso)->with('ok', $total === 0
                 ? 'No había días nuevos que añadir.'
                 : "Se han añadido {$total} " . ($total === 1 ? 'día' : 'días') . ' al calendario con el horario del curso.');
-    }
-
-    // Reglas de un día del calendario. Vale cualquier día de la semana (también fines de semana).
-    private function reglasDia(Curso $curso, ?int $ignorarId = null): array
-    {
-        $fecha = [
-            'required',
-            'date',
-            Rule::unique('curso_calendario', 'fecha')
-                ->where('curso_id', $curso->id)
-                ->ignore($ignorarId),
-        ];
-        if ($curso->fecha_inicio) {
-            $fecha[] = 'after_or_equal:' . \Illuminate\Support\Carbon::parse($curso->fecha_inicio)->toDateString();
+        } catch (\DomainException $e) {
+            return back()->withErrors(['generar' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se han podido generar los días.');
         }
-        if ($curso->fecha_fin) {
-            $fecha[] = 'before_or_equal:' . \Illuminate\Support\Carbon::parse($curso->fecha_fin)->toDateString();
-        }
-
-        return [
-            'fecha'        => $fecha,
-            'hora_inicio1' => ['required', 'date_format:H:i'],
-            'hora_fin1'    => ['required', 'date_format:H:i', 'after:hora_inicio1'],
-            'hora_inicio2' => ['nullable', 'required_with:hora_fin2', 'date_format:H:i', 'after_or_equal:hora_fin1'],
-            'hora_fin2'    => ['nullable', 'required_with:hora_inicio2', 'date_format:H:i', 'after:hora_inicio2'],
-        ];
     }
 
-    private function mensajesDia(): array
-    {
-        return [
-            'required'                => 'Este campo es obligatorio.',
-            'required_with'           => 'Si rellenas el segundo tramo, indica inicio y fin.',
-            'date'                    => 'La fecha no es válida.',
-            'date_format'             => 'La hora no es válida (formato HH:MM).',
-            'fecha.unique'            => 'Ese día ya está en el calendario del curso. Modifícalo en lugar de crearlo otra vez.',
-            'fecha.after_or_equal'    => 'La fecha es anterior al inicio del curso.',
-            'fecha.before_or_equal'   => 'La fecha es posterior al final del curso.',
-            'hora_fin1.after'         => 'La hora de fin debe ser posterior a la de inicio.',
-            'hora_inicio2.after_or_equal' => 'El segundo tramo debe empezar después de que acabe el primero.',
-            'hora_fin2.after'         => 'La hora de fin debe ser posterior a la de inicio.',
-        ];
-    }
+    ///////////////////Logística////////////////////////
 
-    // Formulario para añadir material del catálogo al carrito del curso
     public function crearFormularioLogistica(Curso $curso)
     {
-        $pedidos = app(\App\Services\PedidoCursoService::class);
-        $curso->load('formacion', 'centro');
-
-        $carrito = $pedidos->carrito($curso);
-        $almacen = ($carrito?->almacen_id ? \App\Models\Almacen::find($carrito->almacen_id) : null) ?? $pedidos->almacenPorDefecto($curso);
-        [$desde, $hasta] = $pedidos->fechasPorDefecto($curso);
-        $desde = $carrito?->fecha_necesaria ?? $desde;
-        $hasta = $carrito?->fecha_devolucion_prevista ?? $hasta;
-
-        $articulos = $pedidos->catalogo();
-        $libres = $almacen ? $pedidos->libres($almacen->id, $articulos, $desde, $hasta) : [];
-
-        return view('logistica.formularioPeticionProducto', compact('curso', 'carrito', 'almacen', 'desde', 'hasta', 'articulos', 'libres') + $this->datosUsuario());
+        try {
+            return view('logistica.formularioPeticionProducto', $this->cursoService->datosFormularioLogistica($curso) + $this->datosUsuario());
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el catálogo de material.');
+        }
     }
 
-    // Añade una línea al carrito (pedido del curso sin enviar)
     public function crearPeticionLogistica(Request $request, Curso $curso)
     {
         $datos = $request->validate([
@@ -820,59 +566,30 @@ class CursoController extends Controller
             'cantidad.min'              => 'La cantidad tiene que ser al menos 1.',
         ]);
 
-        $pedidos = app(\App\Services\PedidoCursoService::class);
-        [$desde, $hasta] = $pedidos->fechasPorDefecto($curso);
+        try {
+            $this->cursoService->anadirAlCarrito($curso, $datos, Auth::user()->persona_id);
 
-        DB::transaction(function () use ($curso, $datos, $pedidos, $desde, $hasta) {
-            $carrito = $pedidos->carrito($curso) ?? PeticionesLogistica::create([
-                'curso_id'                  => $curso->id,
-                'estado'                    => null,
-                'fecha'                     => now(),
-                'centro_id'                 => $curso->centro_id,
-                'solicitante_id'            => Auth::user()->persona_id,
-                'almacen_id'                => $pedidos->almacenPorDefecto($curso)?->id,
-                'direccion_envio'           => $curso->centro?->direccion,
-                'fecha_necesaria'           => $desde,
-                'fecha_devolucion_prevista' => $hasta,
-            ]);
-
-            // El mismo artículo dos veces suma cantidad
-            $existente = ! empty($datos['articulo_id'])
-                ? $carrito->peticionProductos()->where('articulo_id', $datos['articulo_id'])->first()
-                : null;
-            if ($existente) {
-                $existente->increment('cantidad', $datos['cantidad']);
-            } else {
-                PeticionProducto::create([
-                    'peticiones_logistica_id' => $carrito->id,
-                    'articulo_id'             => $datos['articulo_id'] ?? null,
-                    'producto'                => ! empty($datos['articulo_id']) ? null : $datos['producto'],
-                    'cantidad'                => $datos['cantidad'],
-                ]);
-            }
-
-            if (! empty($datos['observaciones'])) {
-                $carrito->update(['observaciones' => mb_substr(trim(($carrito->observaciones ? $carrito->observaciones . '; ' : '') . $datos['observaciones']), 0, 200)]);
-            }
-        });
-
-        return redirect()
-            ->route('curso.visualizar', $curso)
-            ->with('ok', 'Añadido al carrito. Cuando esté todo, envíalo a logística desde la pestaña Carrito.');
+            return redirect()
+                ->route('curso.visualizar', $curso)
+                ->with('ok', 'Añadido al carrito. Cuando esté todo, envíalo a logística desde la pestaña Carrito.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido añadir al carrito.');
+        }
     }
 
-    // Quita una línea del carrito
     public function quitarLineaLogistica(Curso $curso, $lineaId)
     {
-        $linea = PeticionProducto::whereKey($lineaId)
-            ->whereHas('peticionLogistica', fn ($q) => $q->where('curso_id', $curso->id)->whereNull('estado'))
-            ->firstOrFail();
-        $linea->delete();
+        try {
+            $this->cursoService->quitarLineaCarrito($curso, (int) $lineaId);
 
-        return redirect()->route('curso.visualizar', $curso)->with('ok', 'Quitado del carrito.');
+            return redirect()->route('curso.visualizar', $curso)->with('ok', 'Quitado del carrito.');
+        } catch (ModelNotFoundException $e) {
+            throw $e; // 404
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido quitar la línea del carrito.');
+        }
     }
 
-    // Envía el carrito a logística: pasa a PENDIENTE con almacén y fechas
     public function enviarPeticionesLogistica(Request $request, Curso $curso)
     {
         $datos = $request->validate([
@@ -887,271 +604,24 @@ class CursoController extends Controller
             'fecha_devolucion_prevista.after_or_equal' => 'La devolución no puede ser antes de la fecha en que se necesita.',
         ]);
 
-        $pedidos = app(\App\Services\PedidoCursoService::class);
-        $peticion = $pedidos->carrito($curso);
-        if (! $peticion || $peticion->peticionProductos->isEmpty()) {
-            return redirect()->route('curso.visualizar', $curso)->with('error', 'El carrito está vacío.');
-        }
-
-        $peticion->update([
-            'fecha'                     => now(),
-            'solicitante_id'            => Auth::user()->persona_id,
-            'almacen_id'                => $datos['almacen_id'],
-            'centro_id'                 => $peticion->centro_id ?? $curso->centro_id,
-            'direccion_envio'           => $datos['direccion_envio'] ?? $peticion->direccion_envio,
-            'fecha_necesaria'           => $datos['fecha_necesaria'],
-            'fecha_devolucion_prevista' => $datos['fecha_devolucion_prevista'],
-            'estado'                    => EstadoLogistica::Pendiente,
-        ]);
-
-        // Aviso (no bloquea): material que no llega para esas fechas y líneas sin artículo
-        $faltas = collect(app(\App\Services\DisponibilidadService::class)->comprobar($peticion->fresh(['peticionProductos.articulo', 'curso'])))
-            ->filter(fn ($r) => $r['falta'] > 0);
-        $sinArticulo = $peticion->peticionProductos->whereNull('articulo_id')->count();
-        $avisos = [];
-        if ($faltas->isNotEmpty()) {
-            $avisos[] = 'para esas fechas faltan ' . $faltas->map(fn ($r, $id) => $r['falta'] . ' ' . mb_strtolower($peticion->peticionProductos->firstWhere('id', $id)?->articulo?->nombre))->implode(', ');
-        }
-        if ($sinArticulo) {
-            $avisos[] = $sinArticulo === 1 ? 'una línea no es del catálogo y logística tendrá que identificarla' : "$sinArticulo líneas no son del catálogo y logística tendrá que identificarlas";
-        }
-
-        return redirect()
-            ->route('curso.visualizar', $curso)
-            ->with('ok', 'Pedido #' . $peticion->id . ' enviado a logística.' . ($avisos ? ' Ojo: ' . implode('; ', $avisos) . '.' : ''));
-    }
-
-    // Actualiza el aula en la base de datos
-    public function actualizarAula(Request $request, $id)
-    {
-        $aula = Aula::findOrFail($id);
-
-        $datos = $request->validate([
-            'curso_id'      => 'nullable|integer|exists:curso,id',
-            'nombre_aula'   => 'required|string|max:45',
-            'capacidad'     => 'required|integer|min:1',
-            'estado'        => ['required', Rule::enum(EstadoAula::class)],
-            'uso_aula'      => ['required', Rule::enum(UsoAula::class)],
-            'dimension'     => 'required|integer|min:0',
-            'observaciones' => 'nullable|string|max:450',
-        ], [
-            'required'        => 'Este campo es obligatorio.',
-            'max'             => 'Máximo :max caracteres.',
-            'integer'         => 'Debe ser un número entero.',
-            'enum'            => 'El valor elegido no es válido.',
-            'curso_id.exists' => 'El curso elegido no existe.',
-            'capacidad.min'   => 'La capacidad debe ser al menos :min.',
-            'dimension.min'   => 'La dimensión no puede ser negativa.',
-        ]);
-
-        // Guardamos el centro_id antes de actualizar
-        $centroId = $aula->centro_id;
-
-        $aula->update($datos);
-
-        // Si pertenece a un centro, lo devolvemos explícitamente a la vista de ese centro
-        if ($centroId) {
-            return redirect()->to("/view/centro/{$centroId}")->with('ok', 'Aula actualizada correctamente.');
-        }
-
-        return redirect()->route('aula.index')->with('ok', 'Aula actualizada correctamente.');
-    }
-
-    // Elimina el aula
-    public function eliminarAula($id)
-    {
-        $aula = Aula::findOrFail($id);
-
-        // Guardamos el centro_id ANTES de borrar el registro
-        $centroId = $aula->centro_id;
-
         try {
-            $aula->delete();
+            $mensaje = $this->cursoService->enviarCarrito($curso, $datos, Auth::user()->persona_id);
 
-            if ($centroId) {
-                return redirect()->to("/view/centro/{$centroId}")->with('ok', 'Aula eliminada correctamente.');
-            }
-
-            return redirect()
-                ->route('aula.index')
-                ->with('ok', 'Aula eliminada correctamente.');
-        } catch (QueryException $e) {
-            if ($centroId) {
-                return redirect()->to("/view/centro/{$centroId}")->with('error', 'No se puede eliminar el aula porque tiene registros asociados.');
-            }
-
-            return redirect()
-                ->route('aula.index')
-                ->with('error', 'No se puede eliminar el aula porque tiene registros asociados.');
+            return redirect()->route('curso.visualizar', $curso)->with('ok', $mensaje);
+        } catch (\DomainException $e) {
+            return redirect()->route('curso.visualizar', $curso)->with('error', $e->getMessage());
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido enviar el pedido a logística.');
         }
     }
 
-    ///////////////////API////////////////////////
-    public function listarCurso()
-    {
-        return response()->json(Curso::all(), 200);
-    }
+    ///////////////////Validación////////////////////////
 
-    public function obtenerCursoPorID($id)
-    {
-        $curso = Curso::find($id);
-
-        if (! $curso) {
-            return response()->json(['mensaje' => 'Curso no encontrado'], 404);
-        }
-
-        return response()->json($curso, 200);
-    }
-
-    // Guardar un nuevo curso (formulario web)
-    public function agregarCurso(Request $request)
-    {
-        $datos = $request->validate($this->reglas($request), $this->mensajes());
-        $cal   = $request->validate($this->reglasCalendario(true), $this->mensajesCalendario());
-
-        // Si es teleformación y el aula viene vacía, le asignamos un valor por defecto para la BD
-        if (($datos['modalidad'] ?? '') === 'TELEFORMACION' && empty($datos['aula'])) {
-            $datos['aula'] = 'Online';
-        }
-
-        // La persona de contacto es la del usuario que ha iniciado sesión.
-        $personaId = Auth::user()->persona_id;
-        $anadidos = 0;
-
-        DB::transaction(function () use ($datos, $cal, $personaId, &$anadidos) {
-            // El curso se crea solo con sus propios campos.
-            $curso = Curso::create(
-                collect($datos)->except(['coordinador', 'actividad'])->all()
-            );
-
-            // Días del calendario según el patrón elegido (no se guarda en la tabla curso)
-            $anadidos = $this->generarCalendario($curso, $cal);
-
-            // La empresa del presupuesto entra en el curso con el precio pactado
-            app(\App\Services\ComercialService::class)->vincularPresupuesto($curso);
-
-            // Comunicación de inicio a FUNDAE (pendiente, con su fecha límite)
-            app(\App\Services\ComunicacionFundaeService::class)->alCrear($curso);
-
-            // Contacto con el id del curso recién creado y la persona del usuario.
-            // 'coordinador' es obligatorio en la tabla (varchar 45): se guarda su nombre completo.
-            $persona = Persona::find($personaId);
-            $nombreCoordinador = collect([$persona?->nombre, $persona?->primer_apellido, $persona?->segundo_apellido])
-                ->filter()
-                ->implode(' ');
-
-            CursoContacto::create([
-                'curso_id'    => $curso->id,
-                'persona_id'  => $personaId,
-                'coordinador' => mb_substr($nombreCoordinador, 0, 45),
-                'actividad'   => 1,
-            ]);
-        });
-
-        return redirect()
-            ->route('curso.crearTablaCurso')
-            ->with('ok', 'Curso guardado correctamente.'
-                . ($anadidos ? " Se han creado {$anadidos} días en su calendario." : ''));
-    }
-
-    // Actualizar un curso (API)
-    public function actualizarCurso($id, Request $request)
-    {
-        $curso = Curso::findOrFail($id);
-
-        $datos = $request->validate($this->reglas($request, $curso->id), $this->mensajes());
-
-        DB::transaction(function () use ($curso, $datos) {
-            $antes = $curso->only(CalendarioCursoService::CAMPOS);
-            $antesFundae = $curso->only(\App\Services\ComunicacionFundaeService::CAMPOS);
-            $curso->update($datos);
-            app(\App\Services\ComunicacionFundaeService::class)->alCambiarCurso($curso, $antesFundae);
-            app(CalendarioCursoService::class)->ajustar($curso, $antes);
-        });
-
-        return response()->json($curso->fresh(), 200);
-    }
-
-    // Actualiza el curso enviado desde el formulario web
-    public function actualizarCursoWeb(Request $request, $id)
-    {
-        $curso = Curso::findOrFail($id);
-
-        $datos = $request->validate($this->reglas($request, $curso->id), $this->mensajes());
-        $cal   = $request->validate($this->reglasCalendario(false), $this->mensajesCalendario());
-
-        $cambios = DB::transaction(function () use ($curso, $datos, $cal) {
-            $antes = $curso->only(CalendarioCursoService::CAMPOS);
-            $antesFundae = $curso->only(\App\Services\ComunicacionFundaeService::CAMPOS);
-            $curso->update($datos);
-            app(\App\Services\ComunicacionFundaeService::class)->alCambiarCurso($curso, $antesFundae);
-            if ($curso->wasChanged('presupuesto_id')) {
-                app(\App\Services\ComercialService::class)->vincularPresupuesto($curso);
-            }
-
-            // Primero se ajustan los días que ya había (fechas y horario) y luego se añaden los nuevos
-            $cambios = app(CalendarioCursoService::class)->ajustar($curso, $antes);
-            $cambios['anadidos'] = $this->generarCalendario($curso, $cal);
-
-            return $cambios;
-        });
-
-        return redirect()
-            ->route('curso.crearTablaCurso')
-            ->with('ok', 'Curso actualizado correctamente.' . $this->resumenCalendario($cambios));
-    }
-
-    // Eliminar un curso (API)
-    public function eliminarCurso($id)
-    {
-        $curso = Curso::findOrFail($id);
-
-        try {
-            $curso->delete();
-            return response()->json(['mensaje' => 'Curso eliminado'], 200);
-        } catch (QueryException $e) {
-            return response()->json([
-                'mensaje' => 'No se puede eliminar: el curso tiene alumnos, docentes u otros datos asociados',
-            ], 409);
-        }
-    }
-
-    // Elimina el curso desde la tabla web
-    public function eliminarCursoWeb($id)
-    {
-        $curso = Curso::withCount(array_keys(Curso::RELACIONES_BLOQUEANTES))->findOrFail($id);
-        $relaciones = $curso->relacionesActivas();
-
-        if ($relaciones) {
-            return redirect()
-                ->route('curso.crearTablaCurso')
-                ->with('error', 'No se puede eliminar: el curso tiene relaciones activas (' . implode(', ', $relaciones) . ').');
-        }
-
-        try {
-            DB::transaction(function () use ($curso) {
-                $curso->calendario()->delete(); // el calendario se borra junto con el curso
-                $curso->delete();
-            });
-
-            return redirect()
-                ->route('curso.crearTablaCurso')
-                ->with('ok', 'Curso eliminado correctamente.');
-        } catch (QueryException $e) {
-            return redirect()
-                ->route('curso.crearTablaCurso')
-                ->with('error', 'No se puede eliminar: el curso tiene datos asociados.');
-        }
-    }
-
-    ///////////////////Auxiliares////////////////////////
-
-    // Reglas comunes a crear y actualizar, según las columnas de la tabla curso
+    // Reglas comunes a crear y actualizar un curso
     private function reglas(Request $request, ?int $ignorarId = null): array
     {
         // El código de grupo no se repite dentro de la misma acción formativa
-        $grupoUnico = Rule::unique('curso', 'codigo_grupo')
-            ->where('codigo_accion', $request->input('codigo_accion'));
+        $grupoUnico = Rule::unique('curso', 'codigo_grupo')->where('formacion_id', $request->input('formacion_id'));
 
         if ($ignorarId) {
             $grupoUnico->ignore($ignorarId);
@@ -1161,9 +631,11 @@ class CursoController extends Controller
         $hora = 'required|date_format:H:i,H:i:s';
 
         return [
-            'presupuesto_id'            => 'nullable|integer|exists:presupuesto,id',
-            'formacion_id'            => 'nullable|integer|exists:formacion,id',
-            'codigo_accion'           => 'required|string|max:45',
+            'presupuesto_id'          => 'nullable|integer|exists:presupuesto,id',
+            // La acción formativa es obligatoria: el grupo hereda de ella código, objetivos, contenidos,
+            // modalidad, nivel y horas (CursoService::conDatosDeAccion). Esos campos solo se usan si la acción aún no los tiene.
+            'formacion_id'            => 'required|integer|exists:formacion,id',
+            'codigo_accion'           => 'nullable|string|max:45',
             'codigo_grupo'            => ['required', 'string', 'max:45', $grupoUnico],
             'fecha_inicio'            => 'required|date',
             'fecha_fin'               => 'required|date|after_or_equal:fecha_inicio',
@@ -1173,12 +645,12 @@ class CursoController extends Controller
             'aula'                    => 'nullable|string|max:45|required_unless:modalidad,TELEFORMACION',
             'tecnico_comunidad'       => 'required|string|max:45',
             'observaciones'           => 'nullable|string|max:200',
-            'objetivos'               => 'required|string|max:500',
-            'contenido'               => 'required|string|max:1000',
-            'modalidad'               => ['required', Rule::enum(Modalidad::class)],
-            'horas_presenciales'      => 'nullable|numeric|min:0|max:9999.99|required_if:modalidad,PRESENCIAL,MIXTA',
-            'horas_teleformacion'     => 'nullable|numeric|min:0|max:9999.99|required_if:modalidad,TELEFORMACION,MIXTA',
-            'nivel_formacion'         => 'nullable|integer|min:0|max:3',  // niveles 0 a 3
+            'objetivos'               => 'nullable|string|max:500',
+            'contenido'               => 'nullable|string|max:1000',
+            'modalidad'               => ['nullable', Rule::enum(Modalidad::class)],
+            'horas_presenciales'      => 'nullable|numeric|min:0|max:9999.99',
+            'horas_teleformacion'     => 'nullable|numeric|min:0|max:9999.99',
+            'nivel_formacion'         => 'nullable|integer|min:0|max:3',
             'peticiones_logistica_id' => 'nullable|integer|exists:peticiones_logistica,id',
             'empresa_id'              => ['required', 'integer', Rule::exists('empresa', 'id')],
             'centro_id'               => ['required', 'integer', Rule::exists('centro', 'id')->where('empresa_id', $request->input('empresa_id'))],
@@ -1188,32 +660,19 @@ class CursoController extends Controller
     private function mensajes(): array
     {
         return [
-            'required'                     => 'Este campo es obligatorio.',
-            'max'                          => 'Máximo :max caracteres.',
-            'date_format'                  => 'La hora debe tener el formato HH:MM.',
-            'codigo_grupo.unique'          => 'Ya existe ese grupo para esta acción formativa.',
-            'fecha_fin.after_or_equal'     => 'La fecha de fin no puede ser anterior a la de inicio.',
-            'hora_final.after'             => 'La hora final debe ser posterior a la de inicio.',
+            'required'                        => 'Este campo es obligatorio.',
+            'max'                             => 'Máximo :max caracteres.',
+            'date_format'                     => 'La hora debe tener el formato HH:MM.',
+            'codigo_grupo.unique'             => 'Ya existe ese grupo para esta acción formativa.',
+            'formacion_id.required'           => 'Elige la acción formativa: el grupo toma de ella sus datos.',
+            'fecha_fin.after_or_equal'        => 'La fecha de fin no puede ser anterior a la de inicio.',
+            'hora_final.after'                => 'La hora final debe ser posterior a la de inicio.',
             'horas_presenciales.required_if'  => 'Indica las horas presenciales para esta modalidad.',
             'horas_teleformacion.required_if' => 'Indica las horas de teleformación para esta modalidad.',
         ];
     }
 
-    // " Calendario: 3 días añadidos, 2 actualizados." (vacío si no ha cambiado nada)
-    private function resumenCalendario(array $c): string
-    {
-        $partes = array_filter([
-            ($c['anadidos'] ?? 0) ? $c['anadidos'] . ($c['anadidos'] === 1 ? ' día añadido' : ' días añadidos') : null,
-            ($c['actualizados'] ?? 0) ? $c['actualizados'] . ($c['actualizados'] === 1 ? ' día con el horario actualizado' : ' días con el horario actualizado') : null,
-            ($c['quitados'] ?? 0) ? $c['quitados'] . ($c['quitados'] === 1 ? ' día quitado por estar fuera de las fechas' : ' días quitados por estar fuera de las fechas') : null,
-        ]);
-
-        return $partes ? ' Calendario: ' . implode(', ', $partes) . '.' : '';
-    }
-
-    // Campos del apartado "Calendario" del formulario de curso. No se guardan en la tabla curso:
-    // solo dicen qué días crear en curso_calendario.
-    //  - Al crear un curso siempre se genera; al editarlo, solo si se marca "generar_calendario".
+    // Campos del apartado "Calendario". Al crear siempre se genera; al editar, solo si se marca.
     private function reglasCalendario(bool $creando): array
     {
         $generar = $creando ? '' : 'exclude_unless:generar_calendario,1|';
@@ -1243,125 +702,114 @@ class CursoController extends Controller
         ];
     }
 
-    // Crea los días del calendario con los datos validados del apartado "Calendario"
-    private function generarCalendario(Curso $curso, array $cal): int
+    // Reglas de un día del calendario. Vale cualquier día de la semana.
+    private function reglasDia(Curso $curso, ?int $ignorarId = null): array
     {
-        if (empty($cal['calendario_modo'])) {
-            return 0; // al editar sin marcar "Añadir días al calendario"
+        $fecha = [
+            'required',
+            'date',
+            Rule::unique('curso_calendario', 'fecha')->where('curso_id', $curso->id)->ignore($ignorarId),
+        ];
+        if ($curso->fecha_inicio) {
+            $fecha[] = 'after_or_equal:' . $this->cursoService->fechaLimite($curso->fecha_inicio);
+        }
+        if ($curso->fecha_fin) {
+            $fecha[] = 'before_or_equal:' . $this->cursoService->fechaLimite($curso->fecha_fin);
         }
 
-        $patron = ['modo' => $cal['calendario_modo'], 'dias' => $cal['dias_semana'] ?? []];
-
-        return app(CalendarioCursoService::class)
-            ->generar($curso, $patron, $cal['hora_inicio2'] ?? null, $cal['hora_final2'] ?? null);
+        return [
+            'fecha'        => $fecha,
+            'hora_inicio1' => ['required', 'date_format:H:i'],
+            'hora_fin1'    => ['required', 'date_format:H:i', 'after:hora_inicio1'],
+            'hora_inicio2' => ['nullable', 'required_with:hora_fin2', 'date_format:H:i', 'after_or_equal:hora_fin1'],
+            'hora_fin2'    => ['nullable', 'required_with:hora_inicio2', 'date_format:H:i', 'after:hora_inicio2'],
+        ];
     }
 
-    // Datos de los desplegables del formulario de curso
-    // $curso: al editar, su propio presupuesto (y su formación) siguen en los desplegables
-    private function datosDesplegables(?Curso $curso = null): array
+    private function mensajesDia(): array
     {
-        $personaId = Auth::user()->persona_id;
-        $esAdmin = Rol::principal($personaId) === TipoRol::Administrador->value;
-
-        // Presupuestos libres: aceptados y sin curso. El administrador ve todos; el resto, los que tiene asignados
-        $libres = fn () => Presupuesto::query()
-            ->when(! $esAdmin, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
-            ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->when($curso, fn ($q) => $q->where('id', '!=', $curso->id))->select('presupuesto_id'));
-
-        $formaciones = Formacion::where(fn ($q) => $q->where('activo', true)->whereIn('id', $libres()->select('formacion_id')))
-            ->when($curso?->formacion_id, fn ($q) => $q->orWhere('id', $curso->formacion_id))
-            ->orderBy('nombre')
-            ->pluck('nombre', 'id');
-
-        $empresas = Empresa::where('activo', true)
-            ->conRol(RolEmpresa::Formadora)
-            ->orderBy('nombre')
-            ->pluck('nombre', 'id');
-        $centrosEmpresa = Centro::orderBy('nombre')->get(['id', 'nombre', 'empresa_id']);
-        $turnos = collect(Turno::cases())->mapWithKeys(
-            fn($turno) => [$turno->value => ucfirst(strtolower($turno->value))]
-        );
-        $presupuestosFormacion = $libres()
-            ->where(fn ($q) => $q->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado])
-                ->when($curso?->presupuesto_id, fn ($w) => $w->orWhere('id', $curso->presupuesto_id)))
-            ->with('empresa:id,nombre')
-            ->orderByDesc('fecha_bonificado')
-            ->get()
-            ->map(fn($p) => [
-                'id'           => $p->id,
-                'formacion_id' => $p->formacion_id,
-                'texto'        => $p->numero
-                    . ($p->empresa ? ' · ' . $p->empresa->nombre : '')
-                    . ' · ' . $p->numero_alumnos . ' alumnos'
-                    . ' · ' . $p->horas_totales . ' h'
-                    . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €',
-            ])
-            ->all();
-        // La modalidad ahora va en el curso (antes estaba en formación)
-        $modalidades = collect(Modalidad::cases())->mapWithKeys(
-            fn($m) => [$m->value => ucfirst(strtolower($m->value))]
-        );
-
-        return compact('formaciones', 'centrosEmpresa', 'presupuestosFormacion', 'turnos', 'modalidades', 'empresas');
+        return [
+            'required'                    => 'Este campo es obligatorio.',
+            'required_with'               => 'Si rellenas el segundo tramo, indica inicio y fin.',
+            'date'                        => 'La fecha no es válida.',
+            'date_format'                 => 'La hora no es válida (formato HH:MM).',
+            'fecha.unique'                => 'Ese día ya está en el calendario del curso. Modifícalo en lugar de crearlo otra vez.',
+            'fecha.after_or_equal'        => 'La fecha es anterior al inicio del curso.',
+            'fecha.before_or_equal'       => 'La fecha es posterior al final del curso.',
+            'hora_fin1.after'             => 'La hora de fin debe ser posterior a la de inicio.',
+            'hora_inicio2.after_or_equal' => 'El segundo tramo debe empezar después de que acabe el primero.',
+            'hora_fin2.after'             => 'La hora de fin debe ser posterior a la de inicio.',
+        ];
     }
 
-    // Texto identificativo del curso: "acción/grupo"
-    private function codigoCurso(Curso $curso): string
+    private function reglasAula(): array
     {
-        return $curso->codigo_accion . '/' . $curso->codigo_grupo;
+        return [
+            'curso_id'      => 'nullable|integer|exists:curso,id',
+            'nombre_aula'   => 'required|string|max:45',
+            'capacidad'     => 'required|integer|min:1',
+            'estado'        => ['required', Rule::enum(EstadoAula::class)],
+            'uso_aula'      => ['required', Rule::enum(UsoAula::class)],
+            'dimension'     => 'required|integer|min:0',
+            'observaciones' => 'nullable|string|max:450',
+        ];
     }
 
-    // Rol y nombre del usuario conectado adaptado a la nueva estructura con rol_persona
+    private function mensajesAula(): array
+    {
+        return [
+            'required'        => 'Este campo es obligatorio.',
+            'max'             => 'Máximo :max caracteres.',
+            'integer'         => 'Debe ser un número entero.',
+            'enum'            => 'El valor elegido no es válido.',
+            'curso_id.exists' => 'El curso elegido no existe.',
+            'capacidad.min'   => 'La capacidad debe ser al menos :min.',
+            'dimension.min'   => 'La dimensión no puede ser negativa.',
+        ];
+    }
+
+    ///////////////////Auxiliares////////////////////////
+
     private function datosUsuario(): array
     {
-        $personaId = Auth::user()->persona_id;
-
-        // Rol con el que entra (tabla rol_persona); si tiene varios, el de más prioridad
-        $rol     = Rol::principal($personaId);
-        $persona = Persona::select('nombre', 'primer_apellido', 'segundo_apellido')->find($personaId);
-
-        $nombre = collect([$persona?->nombre, $persona?->primer_apellido, $persona?->segundo_apellido])
-            ->filter()
-            ->implode(' ');
-
-        return compact('rol', 'nombre');
+        return $this->cursoService->datosUsuario(Auth::user()->persona_id);
     }
 
-    // Elimina la relación del alumno con el curso (desmatricular)
-    public function eliminarCursoAlumno($cursoId, $cursoAlumnoId)
+    private function volverAlCalendario(Curso $curso): RedirectResponse
     {
-        $cursoAlumno = CursoAlumno::where('curso_id', $cursoId)
-            ->where('id', $cursoAlumnoId)
-            ->firstOrFail();
-
-        $cursoAlumno->delete();
-
-        return redirect()
-            ->route('curso.visualizar', $cursoId)
-            ->with('ok', 'Alumno desmatriculado del curso correctamente.');
+        return redirect()->route('curso.visualizar', [$curso, 'pestana' => 'calendario']);
     }
 
-    // Genera las opciones únicas para el desplegable del filtro de cursos
-    private function obtenerOpcionesFiltroCursos()
+    private function volverAAulas(?int $centroId): RedirectResponse
     {
-        $acciones = Curso::whereNotNull('codigo_accion')->distinct()->pluck('codigo_accion', 'codigo_accion');
-        $grupos = Curso::whereNotNull('codigo_grupo')->distinct()->pluck('codigo_grupo', 'codigo_grupo');
-        $modalidades = Curso::whereNotNull('modalidad')->distinct()->pluck('modalidad', 'modalidad');
+        return $centroId ? redirect()->to("/view/centro/{$centroId}") : redirect()->route('aula.index');
+    }
 
-        // Empresas clientes vinculadas a través de los centros que tienen cursos
-        $empresas = Empresa::whereIn(
-            'id',
-            Centro::whereIn('id', Curso::whereNotNull('centro_id')->select('centro_id'))->select('empresa_id')
-        )->orderBy('nombre')->pluck('nombre', 'nombre');
+    // Error en un formulario o acción: se vuelve atrás conservando lo escrito.
+    // Regla de negocio (DomainException, p. ej. límites de FUNDAE) → su mensaje; error técnico → se registra y mensaje genérico
+    private function errorAtras(Throwable $e, string $mensaje): RedirectResponse
+    {
+        if ($e instanceof \DomainException) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
-        $formaciones = Formacion::whereHas('cursos')->orderBy('nombre')->pluck('nombre', 'nombre');
+        report($e);
 
-        return [
-            'Acciones'          => $acciones->toArray(),
-            'Grupos'            => $grupos->toArray(),
-            'Modalidades'       => $modalidades->toArray(),
-            'Empresas Clientes' => $empresas->toArray(),
-            'Formaciones'       => $formaciones->toArray(),
-        ];
+        return back()->withInput()->with('error', $mensaje);
+    }
+
+    // Error al cargar una página: 500 (redirigir atrás podría provocar un bucle)
+    private function errorVista(Throwable $e, string $mensaje): never
+    {
+        report($e);
+
+        abort(500, $mensaje);
+    }
+
+    private function errorJson(Throwable $e, string $mensaje): JsonResponse
+    {
+        report($e);
+
+        return response()->json(['mensaje' => $mensaje], 500);
     }
 }

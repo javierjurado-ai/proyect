@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\Paginacion;
+use App\Models\Almacen;
 use App\Models\Articulo;
 use App\Models\ArticuloSerie;
 use App\Models\Enums\EstadoSerie;
@@ -44,7 +46,7 @@ class DisponibilidadService
     public function cargar(int $almacenId, Collection $articulos): array
     {
         $ids = $articulos->pluck('id')->all();
-        $conSerie = $articulos->filter(fn ($a) => $a->controla_serie === LOPD::Si)->pluck('id')->all();
+        $conSerie = $articulos->filter(fn($a) => $a->controla_serie === LOPD::Si)->pluck('id')->all();
 
         $stock = Stock::where('almacen_id', $almacenId)->whereIn('articulo_id', $ids)->pluck('cantidad', 'articulo_id');
         $unidades = ArticuloSerie::where('almacen_id', $almacenId)->whereIn('articulo_id', $conSerie)
@@ -56,12 +58,12 @@ class DisponibilidadService
             $base[$id] = in_array($id, $conSerie, true) ? (int) ($unidades[$id] ?? 0) : (int) ($stock[$id] ?? 0);
         }
 
-        $pedidos = PeticionesLogistica::with(['curso.formacion', 'peticionProductos' => fn ($q) => $q->whereIn('articulo_id', $ids)])
+        $pedidos = PeticionesLogistica::with(['curso.formacion', 'peticionProductos' => fn($q) => $q->whereIn('articulo_id', $ids)])
             ->where('almacen_id', $almacenId)
             ->whereNull('almacen_destino_id')
             ->whereNotNull('curso_id')
             ->whereIn('estado', ['PENDIENTE', 'EN_PROCESO', 'ENTREGADA'])
-            ->whereHas('peticionProductos', fn ($q) => $q->whereIn('articulo_id', $ids))
+            ->whereHas('peticionProductos', fn($q) => $q->whereIn('articulo_id', $ids))
             ->get();
 
         $hoy = today();
@@ -88,7 +90,7 @@ class DisponibilidadService
 
         // En mantenimiento con fecha prevista: vuelve a estar libre ese día
         $enTaller = Mantenimiento::with('unidad')->whereNull('fecha_fin')->whereDate('fecha_prevista', '>=', $hoy)
-            ->whereHas('unidad', fn ($q) => $q->where('almacen_id', $almacenId)->whereIn('articulo_id', $conSerie)
+            ->whereHas('unidad', fn($q) => $q->where('almacen_id', $almacenId)->whereIn('articulo_id', $conSerie)
                 ->where('estado', EstadoSerie::EnReparacion->value))
             ->get();
         foreach ($enTaller as $m) {
@@ -121,8 +123,8 @@ class DisponibilidadService
     public function reservasDelDia(array $datos, int $articuloId, Carbon $dia, ?int $excluir = null): Collection
     {
         return collect($datos['reservas'][$articuloId] ?? [])
-            ->filter(fn ($r) => $r[3]->id !== $excluir && $r[0]->lte($dia) && $r[1]->gte($dia))
-            ->map(fn ($r) => ['pedido' => $r[3], 'cantidad' => $r[2], 'desde' => $r[0], 'hasta' => $r[1]])
+            ->filter(fn($r) => $r[3]->id !== $excluir && $r[0]->lte($dia) && $r[1]->gte($dia))
+            ->map(fn($r) => ['pedido' => $r[3], 'cantidad' => $r[2], 'desde' => $r[0], 'hasta' => $r[1]])
             ->values();
     }
 
@@ -144,7 +146,7 @@ class DisponibilidadService
             return [];
         }
 
-        $lineas = $p->peticionProductos->filter(fn ($l) => $l->articulo?->retornable === LOPD::Si && $l->cantidad > $l->cantidad_servida);
+        $lineas = $p->peticionProductos->filter(fn($l) => $l->articulo?->retornable === LOPD::Si && $l->cantidad > $l->cantidad_servida);
         if ($lineas->isEmpty()) {
             return [];
         }
@@ -181,5 +183,48 @@ class DisponibilidadService
     public function articulosDeAlmacen(int $almacenId): Collection
     {
         return Articulo::where('activo', true)->where('retornable', LOPD::Si->value)->orderBy('nombre')->get();
+    }
+
+    /**
+     * Datos de la vista disponibilidad.index: un calendario de 4 semanas por artículo.
+     * filas: [['articulo', 'hoy' (libres hoy), 'celdas' => [['libres', 'reservas']], 'minimo' (el peor día)]]
+     */
+    public function datosIndex(?int $almacenId, ?int $almacenPorDefecto, ?string $desde, int $dias = 28): array
+    {
+        $almacenes = Almacen::where('activo', true)->orderBy('nombre')->get();
+        $almacen = $almacenes->firstWhere('id', $almacenId ?? $almacenPorDefecto) ?? $almacenes->first();
+
+        // No se puede mirar hacia atrás: las reservas pasadas ya no cuentan
+        $inicio = $desde ? Carbon::parse($desde)->startOfDay()->max(today()) : today();
+        $fechas = collect(range(0, $dias - 1))->map(fn ($i) => $inicio->copy()->addDays($i));
+
+        $filas = collect();
+        if ($almacen) {
+            $articulos = $this->articulosDeAlmacen($almacen->id);
+            $datos = $this->cargar($almacen->id, $articulos);
+
+            foreach ($articulos as $a) {
+                $celdas = $fechas->map(fn ($dia) => [
+                    'libres'   => $this->libres($datos, $a->id, $dia),
+                    'reservas' => $this->reservasDelDia($datos, $a->id, $dia),
+                ])->all();
+                $hayAlgo = ($datos['base'][$a->id] ?? 0) > 0 || ! empty($datos['vuelven'][$a->id]) || ! empty($datos['reservas'][$a->id]);
+
+                if ($hayAlgo) {   // fuera los artículos sin stock ni movimiento en este almacén
+                    $filas->push([
+                        'articulo' => $a,
+                        'hoy'      => $this->libres($datos, $a->id, today()),
+                        'celdas'   => $celdas,
+                        'minimo'   => min(array_column($celdas, 'libres')),
+                    ]);
+                }
+            }
+        }
+
+        // Los artículos que se quedan cortos se cuentan con todos; la tabla va por páginas
+        $conFalta = $filas->filter(fn ($f) => $f['minimo'] < 0)->count();
+        $filas    = Paginacion::coleccion($filas);
+
+        return ['almacenes' => $almacenes, 'almacen' => $almacen, 'desde' => $inicio, 'dias' => $fechas, 'filas' => $filas, 'conFalta' => $conFalta];
     }
 }

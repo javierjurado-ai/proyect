@@ -52,19 +52,54 @@
 
                     <x-formulario.entrada
                         name="codigo_accion"
-                        label="Código acción"
-                        type="number"
-                        min="1"
+                        label="Código de Formación"
+                        maxlength="45"
                         :value="$formacion->codigo_accion ?? ''" />
 
-                    {{-- 'sector' y 'modalidad' ya no son de formación (la modalidad va en cada curso) --}}
                     <x-formulario.entrada
-                        name="horas_totales"
-                        label="Horas totales"
-                        type="number"
-                        min="1"
-                        step="0.5"
-                        :value="$formacion->horas_totales ?? ''" />
+                        name="grupo_accion"
+                        label="Grupo de acciones (FUNDAE)"
+                        maxlength="6"
+                        placeholder="000-00"
+                        title="Código de FUNDAE para el fichero de acciones formativas: tres cifras, guion y dos cifras"
+                        :value="$formacion->grupo_accion ?? ''" />
+
+                    <x-formulario.selector
+                        name="area_profesional_id"
+                        label="Área profesional *"
+                        placeholder="Busca un área..."
+                        contenedor="md:col-span-3"
+                        :options="$areas"
+                        :value="$formacion->area_profesional_id ?? ''" />
+                </div>
+            </fieldset>
+
+            <fieldset class="mb-8">
+                <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Modalidad, nivel y horas</legend>
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-4">
+                    <x-formulario.seleccion name="modalidad" label="Modalidad *" placeholder="-- Elige --"
+                        :options="$modalidades" :value="$formacion->modalidad->value ?? ''" />
+                    <x-formulario.seleccion name="nivel" label="Nivel *" placeholder="-- Elige --"
+                        :options="$niveles" :value="$formacion->nivel->value ?? 'BASICO'" />
+                    <x-formulario.entrada name="horas_presenciales" label="Horas presenciales" type="number" min="0" step="0.5"
+                        :value="$formacion->horas_presenciales ?? ''" />
+                    <x-formulario.entrada name="horas_teleformacion" label="Horas teleformación" type="number" min="0" step="0.5"
+                        :value="$formacion->horas_teleformacion ?? ''" />
+                </div>
+                <p class="mt-3 text-xs text-slate-500">
+                    En FUNDAE la modalidad, el nivel (módulo básico o superior) y las horas son de la acción: todos sus grupos los comparten.
+                    Si un grupo va a ser de otra modalidad u otras horas, crea otra acción. Cuando un grupo ya está comunicado a FUNDAE,
+                    estos datos y el código no se pueden cambiar.
+                </p>
+            </fieldset>
+
+            <fieldset class="mb-8">
+                <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Objetivos y contenidos</legend>
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
+                    <x-formulario.area name="objetivos" label="Objetivos *" maxlength="500" rows="4"
+                        :value="$formacion->objetivos ?? ''" />
+                    <x-formulario.area name="contenidos" label="Contenidos *" maxlength="1000" rows="6"
+                        :value="$formacion->contenidos ?? ''" />
                 </div>
             </fieldset>
 

@@ -17,7 +17,8 @@
 <x-interfaz.layout.app titulo="Agregar alumnos · {{ $tituloCurso }}" :rol="$rol" :usuario="$nombre"
     :contadores="$contadores ?? []">
 
-    <x-interfaz.panel.cabecera titulo="Agregar alumnos" subtitulo="{{ $tituloCurso }}">
+    <x-interfaz.panel.cabecera titulo="Agregar alumnos"
+        subtitulo="{{ $tituloCurso }} · {{ $matriculados }}/{{ $plazas['maximo'] }} plazas ocupadas (FUNDAE: {{ $plazas['texto'] }})">
         <x-slot:acciones>
             <a href="{{ route('curso.visualizar', $curso) }}"
                 class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
@@ -30,6 +31,11 @@
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
+    {{-- Reglas de negocio que impiden guardar (p. ej. límites de FUNDAE) --}}
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+    @endif
+
     {{-- Estado compartido entre el formulario principal y la ventana emergente --}}
     <div x-data="{
         personas: @js($lista),
@@ -39,7 +45,7 @@
         pendiente: null, // persona cuyo formulario está abierto
         error: '',
         requeridos: [
-            'empresa_id', 'jornada_laboral', 'categoria_profesional', 'erte', 'fijo_discontinuo',
+            'empresa_id', 'jornada_laboral', 'categoria_profesional', 'erte', 'fijo_discontinuo', 'excedencia',
             'nivel_estudio', 'diploma', 'certificado_discapacidad',
             'certificado_afectado_terrorismo', 'certificado_afectado_violencia_genero'
         ],

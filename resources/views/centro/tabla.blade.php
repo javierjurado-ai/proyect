@@ -5,7 +5,7 @@
             <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
                 <div class="inline-flex items-center gap-2">
                     <x-tabla.boton-editar :href="route('centro.edit', $centro->id)" />
-                    <x-tabla.boton-eliminar :action="route('centro.destroy', $centro->id)" />
+                   
                 </div>
             </td>
             <x-tabla.celda tipo="destacado">

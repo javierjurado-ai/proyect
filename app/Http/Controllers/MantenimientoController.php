@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Paginacion;
 use App\Http\Controllers\Concerns\DatosUsuario;
 use App\Models\ArticuloSerie;
 use App\Models\Empresa;
@@ -13,7 +14,7 @@ use App\Models\MovimientoAlmacenLinea;
 use App\Services\MantenimientoService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-
+use Illuminate\Routing\Controller;
 // Mantenimiento de equipos con nº de serie e historial de cada unidad
 class MantenimientoController extends Controller
 {
@@ -38,21 +39,35 @@ class MantenimientoController extends Controller
 
         $revisiones = $this->mantenimiento->revisionesPendientes(7);
 
+        // Filtros de la barra (fecha_desde, fecha_hasta, equipo, articulo, almacen_id, tipo, proveedor_id)
+        $filtros    = $this->mantenimiento->filtrosDe($request);
+        $enCurso    = $this->mantenimiento->filtrarEnCurso($enCurso, $filtros);
+        $revisiones = $this->mantenimiento->filtrarRevisiones($revisiones, $filtros);
+
         $historial = $filtro === 'historial'
-            ? Mantenimiento::with(['unidad.articulo', 'proveedor', 'cerradoPor'])->whereNotNull('fecha_fin')
-                ->orderByDesc('fecha_fin')->orderByDesc('id')->limit(100)->get()
+            ? $this->mantenimiento->consultaHistorial($filtros)->with(['unidad.articulo', 'proveedor', 'cerradoPor'])
+                ->orderByDesc('fecha_fin')->orderByDesc('id')->paginate(Paginacion::POR_PAGINA)->withQueryString()
             : collect();
 
         $pestanas = [
             'curso'     => ['En mantenimiento', $enCurso->count()],
             'revision'  => ['Revisión pendiente', $revisiones->count()],
-            'historial' => ['Historial', Mantenimiento::whereNotNull('fecha_fin')->count()],
+            'historial' => ['Historial', $this->mantenimiento->consultaHistorial($filtros)->count()],
         ];
+
+        // Se pagina después de contar las pestañas (los contadores son del total)
+        $enCurso    = Paginacion::coleccion($enCurso);
+        $revisiones = Paginacion::coleccion($revisiones);
 
         $proveedores = $this->proveedores();
         $tipos = TipoMantenimiento::opciones();
 
-        return view('mantenimiento.index', compact('rol', 'nombre', 'filtro', 'pestanas', 'enCurso', 'revisiones', 'historial', 'proveedores', 'tipos'));
+        // La vista recibe cada filtro y cada lista de opciones como variable propia ($equipo, $articulosFiltro...)
+        return view('mantenimiento.index', array_merge(
+            compact('rol', 'nombre', 'filtro', 'pestanas', 'enCurso', 'revisiones', 'historial', 'proveedores', 'tipos'),
+            $filtros,
+            $this->mantenimiento->opcionesFiltro()
+        ));
     }
 
     // Historial de una unidad: salidas, devoluciones, incidencias y mantenimientos

@@ -1,161 +1,297 @@
 @php
-    $p = $presupuesto;
-    $euros = fn ($n) => number_format((float) $n, 2, ',', '.') . ' €';
-    $estado = $p->estado_presupuesto;
-    $caducado = $p->estaCaducado();
-    $credito = $calculo['credito'];
-    $boton = 'rounded-lg px-4 py-2 text-sm font-semibold';
+    $euros = fn($n) => number_format((float) $n, 2, ',', '.') . ' €';
+    $fecha = fn($d) => $d?->format('d/m/Y') ?? '—';
+    $estado = $presupuesto->estado_presupuesto;
+    $caducado = $presupuesto->estaCaducado();
+    $curso = $presupuesto->cursos->first();
+    $estadoCurso = $curso?->estado_curso;
+
+    $colorCurso = match ($estadoCurso) {
+        \App\Models\Enums\EstadoCurso::EnProceso => 'bg-blue-100 text-blue-800',
+        \App\Models\Enums\EstadoCurso::Finalizado => 'bg-emerald-100 text-emerald-800',
+        \App\Models\Enums\EstadoCurso::Cancelado => 'bg-red-100 text-red-800',
+        default => 'bg-stone-100 text-slate-700',
+    };
+
+    $costes = [
+        ['Costes directos', (float) $presupuesto->coste_directos, 'bg-marca-800'],
+        ['Costes indirectos', (float) $presupuesto->coste_indirectos, 'bg-marca-700'],
+        ['Organización', (float) $presupuesto->coste_organizacion, 'bg-slate-400'],
+    ];
+    $totalCostes = array_sum(array_column($costes, 1));
+    $pct = fn($v) => $totalCostes > 0 ? round(($v / $totalCostes) * 100) : 0;
 @endphp
 
-<x-interfaz.layout.app :titulo="'Presupuesto ' . $p->numero" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
+<x-interfaz.layout.app :titulo="'Presupuesto ' . $presupuesto->numero" :rol="$rol" :usuario="$nombre">
 
-    <x-interfaz.panel.cabecera :titulo="'Presupuesto ' . $p->numero" :subtitulo="($p->empresa?->nombre ?? 'Sin empresa') . ' · ' . ($p->formacion?->nombre ?? 'Sin formación')">
+    <a href="{{ route('presupuesto.index') }}"
+        class="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-marca-900 hover:underline">
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+        Presupuestos
+    </a>
+
+    <x-interfaz.panel.cabecera :titulo="'Presupuesto ' . $presupuesto->numero" :subtitulo="($presupuesto->empresa?->nombre ?? 'Sin empresa') .
+        ($presupuesto->formacion ? ' · ' . $presupuesto->formacion->nombre : '')">
         <x-slot:acciones>
-            <a href="{{ route('presupuesto.index') }}" class="{{ $boton }} border border-stone-300 bg-white text-marca-950 hover:bg-stone-50">← Presupuestos</a>
-            <a href="{{ route('presupuesto.imprimir', $p->id) }}" target="_blank" class="{{ $boton }} border border-stone-300 bg-white text-marca-950 hover:bg-stone-50">Imprimir</a>
-            @if ($estado?->editable())
-                <a href="{{ route('presupuesto.edit', $p->id) }}" class="{{ $boton }} bg-marca-800 text-white hover:bg-marca-900">Editar</a>
+            @if ($caducado)
+                <x-interfaz.panel.etiqueta color="rojo" class="px-3 py-1 text-sm">Caducado</x-interfaz.panel.etiqueta>
+            @elseif ($estado)
+                <span
+                    class="whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold {{ $estado->chip() }}">{{ $estado->texto() }}</span>
+            @endif
+
+            @if ($presupuesto->documento_firmado)
+                <span
+                    class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-800">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    Firmado
+                </span>
+            @endif
+
+            @if ($puedeFirmar)
+                <a href="{{ route('presupuesto.imprimir', $presupuesto->id) }}" target="_blank" rel="noopener"
+                    class="inline-flex items-center gap-2 rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-marca-900">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v7H6z" />
+                    </svg>
+                    Imprimir / Descargar
+                </a>
             @endif
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
-    @if (session('ok'))
-        <div class="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('ok') }}</div>
-    @endif
-    @if (session('error'))
-        <div class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
-    @endif
-    @if ($errors->any())
-        <div class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{ $errors->first() }}</div>
-    @endif
+    <x-interfaz.panel.avisos />
 
-    {{-- Estado y acciones --}}
-    <section class="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-stone-200 bg-white p-5">
-        <div class="flex flex-wrap items-center gap-3 text-sm">
-            @if ($estado)
-                <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $estado->chip() }}">{{ $estado->texto() }}</span>
-            @endif
-            @if ($caducado)
-                <x-interfaz.panel.etiqueta color="rojo">Caducado el {{ $p->validez_hasta->format('d/m/Y') }}</x-interfaz.panel.etiqueta>
-            @elseif ($p->validez_hasta && $estado?->abierto())
-                <span class="text-slate-600">Válido hasta {{ $p->validez_hasta->format('d/m/Y') }}</span>
-            @endif
-            @if ($p->fecha_envio)<span class="text-slate-500">Enviado el {{ $p->fecha_envio->format('d/m/Y') }}</span>@endif
-            @if ($p->fecha_respuesta)<span class="text-slate-500">Respuesta el {{ $p->fecha_respuesta->format('d/m/Y') }}</span>@endif
-            @if ($p->motivo_rechazo)<span class="text-red-700">Motivo: {{ $p->motivo_rechazo }}</span>@endif
-        </div>
-
-        @if ($puedeGestionar)
-            <div class="flex flex-wrap items-center gap-2">
-                @if ($estado?->puedeEnviarse())
-                    <form method="POST" action="{{ route('presupuesto.enviar', $p) }}">@csrf @method('PATCH')
-                        <button class="{{ $boton }} bg-sky-700 text-white hover:bg-sky-800">Marcar como enviado</button>
-                    </form>
-                @endif
-                @if ($estado?->puedeAceptarse())
-                    <form method="POST" action="{{ route('presupuesto.aceptar', $p) }}" onsubmit="return confirm('¿El cliente ha aceptado el presupuesto?')">@csrf @method('PATCH')
-                        <button class="{{ $boton }} bg-emerald-700 text-white hover:bg-emerald-800">Aceptado</button>
-                    </form>
-                @endif
-                @if ($estado?->puedeRechazarse())
-                    <form method="POST" action="{{ route('presupuesto.rechazar', $p) }}" class="flex items-center gap-2">@csrf @method('PATCH')
-                        <input name="motivo_rechazo" maxlength="200" placeholder="Motivo del rechazo" class="w-48 rounded-lg border border-stone-300 px-3 py-2 text-sm">
-                        <button class="{{ $boton }} border border-red-300 bg-white text-red-700 hover:bg-red-50">Rechazado</button>
-                    </form>
-                @endif
-                @if ($estado?->puedeCancelarse() && $p->cursos->isEmpty())
-                    <form method="POST" action="{{ route('presupuesto.cancelar', $p) }}" onsubmit="return confirm('¿Cancelar este presupuesto?')">@csrf @method('PATCH')
-                        <button class="{{ $boton }} border border-stone-300 bg-white text-slate-700 hover:bg-stone-50">Cancelar</button>
-                    </form>
-                @endif
-            </div>
-        @endif
-    </section>
-
-    @if ($calculo['avisos'])
-        <div class="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-            <p class="mb-1 font-semibold">Revisa antes de enviarlo</p>
-            <ul class="list-disc space-y-0.5 pl-5">
-                @foreach ($calculo['avisos'] as $aviso)<li>{{ $aviso }}</li>@endforeach
-            </ul>
+    @if ($presupuesto->motivo_rechazo)
+        <div class="mb-5 flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <svg class="mt-0.5 h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" />
+            </svg>
+            <p><span class="font-semibold">Motivo de rechazo:</span> {{ $presupuesto->motivo_rechazo }}</p>
         </div>
     @endif
 
-    <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <x-interfaz.panel.metrica titulo="Importe total" :valor="$euros($p->importe_bonificado)" />
-        <x-interfaz.panel.metrica titulo="Se bonifica" :valor="$euros($calculo['bonificable'])" tono="ok" />
-        <x-interfaz.panel.metrica titulo="Paga la empresa" :valor="$euros($calculo['a_cargo_empresa'])" :tono="$calculo['a_cargo_empresa'] > 0 ? 'aviso' : 'normal'" />
-        <x-interfaz.panel.metrica titulo="Máximo por módulos" :valor="$euros($calculo['maximo'])" />
-    </div>
+    @if ($caducado)
+        <div class="mb-5 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <svg class="mt-0.5 h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <p>Este presupuesto caducó el <span class="font-semibold">{{ $fecha($presupuesto->validez_hasta) }}</span>.
+            </p>
+        </div>
+    @endif
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <x-interfaz.panel.tarjeta titulo="Formación">
-            <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                <dt class="text-slate-500">Formación</dt><dd>{{ $p->formacion?->nombre ?? '—' }}</dd>
-                <dt class="text-slate-500">Modalidad</dt><dd>{{ $p->modalidad ? ucfirst(strtolower($p->modalidad->value)) : '—' }}{{ $p->horas_teleformacion ? ' (' . (float) $p->horas_teleformacion . ' h en línea)' : '' }}</dd>
-                <dt class="text-slate-500">Nivel</dt><dd>{{ $p->nivel?->texto() ?? '—' }}</dd>
-                <dt class="text-slate-500">Alumnos · horas</dt><dd>{{ $p->numero_alumnos }} alumnos · {{ (float) $p->horas_totales }} h</dd>
-                <dt class="text-slate-500">Módulo</dt><dd>{{ $calculo['modulo'] !== null ? $euros($calculo['modulo']) . ' por alumno y hora' : 'Mixto' }}</dd>
-                <dt class="text-slate-500">Fechas previstas</dt><dd>{{ $p->fecha_inicio_prevista?->format('d/m/Y') ?? '—' }} – {{ $p->fecha_fin_prevista?->format('d/m/Y') ?? '—' }}</dd>
-                <dt class="text-slate-500">Bonificación</dt><dd>{{ $p->fecha_bonificado?->format('d/m/Y') ?? '—' }}</dd>
-            </dl>
-        </x-interfaz.panel.tarjeta>
+    {{-- Resumen --}}
+    <dl class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div class="rounded-xl border border-stone-200 bg-white px-4 py-4 shadow-sm">
+            <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Enviado</dt>
+            <dd class="mt-1.5 text-lg font-semibold text-slate-900">{{ $fecha($presupuesto->fecha_envio) }}</dd>
+        </div>
+        <div
+            class="rounded-xl border bg-white px-4 py-4 shadow-sm {{ $caducado ? 'border-red-200' : 'border-stone-200' }}">
+            <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Válido hasta</dt>
+            <dd class="mt-1.5 text-lg font-semibold {{ $caducado ? 'text-red-700' : 'text-slate-900' }}">
+                {{ $fecha($presupuesto->validez_hasta) }}</dd>
+        </div>
+        <div class="rounded-xl border border-stone-200 bg-white px-4 py-4 shadow-sm">
+            <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Alumnos</dt>
+            <dd class="mt-1.5 text-lg font-semibold text-slate-900">{{ $presupuesto->numero_alumnos ?? '—' }}</dd>
+        </div>
+        <div class="rounded-xl border border-stone-200 bg-white px-4 py-4 shadow-sm">
+            <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Horas</dt>
+            <dd class="mt-1.5 text-lg font-semibold text-slate-900">
+                {{ $presupuesto->horas_totales ? (float) $presupuesto->horas_totales . ' h' : '—' }}</dd>
+        </div>
+        <div class="rounded-xl bg-marca-800 px-4 py-4 text-white shadow-sm">
+            <dt class="text-xs font-medium uppercase tracking-wide text-white/70">Importe bonificado</dt>
+            <dd class="mt-1.5 text-lg font-bold">{{ $euros($presupuesto->importe_bonificado) }}</dd>
+        </div>
+    </dl>
 
-        <x-interfaz.panel.tarjeta titulo="Cliente" :enlace="$p->empresa ? route('empresa.visualizar', $p->empresa_id) : null" textoEnlace="Ver ficha">
-            <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                <dt class="text-slate-500">Empresa</dt><dd>{{ $p->empresa?->nombre ?? '—' }} {{ $p->empresa?->cif ? '· ' . $p->empresa->cif : '' }}</dd>
-                <dt class="text-slate-500">Plantilla</dt><dd>{{ $p->empresa?->total_trabajadores ? $p->empresa->total_trabajadores . ' trabajadores' : 'Sin indicar' }}</dd>
-                <dt class="text-slate-500">Contacto</dt><dd>{{ $p->contacto ? $p->contacto->nombre . ($p->contacto->email ? ' · ' . $p->contacto->email : '') : '—' }}</dd>
-                <dt class="text-slate-500">Crédito {{ $calculo['anio'] }}</dt>
-                <dd>
-                    @if ($credito && $credito['registrado'])
-                        {{ $euros(max(0, $credito['disponible'])) }} disponibles de {{ $euros($credito['total']) }}
-                    @else
-                        Sin registrar
+    <div class="grid gap-6 lg:grid-cols-3">
+        {{-- Columna principal --}}
+        <div class="flex flex-col gap-6 lg:col-span-2">
+            <x-interfaz.panel.tarjeta titulo="Datos del presupuesto">
+                <dl class="grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2">
+                    <div>
+                        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Empresa</dt>
+                        <dd class="mt-1 font-medium text-slate-900">
+                            @if ($presupuesto->empresa)
+                                <a href="{{ route('empresa.visualizar', $presupuesto->empresa_id) }}"
+                                    class="text-marca-800 hover:underline">{{ $presupuesto->empresa->nombre }}</a>
+                            @else
+                                —
+                            @endif
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Formación</dt>
+                        <dd class="mt-1 font-medium text-slate-900">{{ $presupuesto->formacion?->nombre ?? '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Modalidad</dt>
+                        <dd class="mt-1 font-medium text-slate-900">
+                            {{ $presupuesto->modalidad ? ucfirst(strtolower($presupuesto->modalidad->value)) : '—' }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Horas teleformación</dt>
+                        <dd class="mt-1 font-medium text-slate-900">{{ $presupuesto->horas_teleformacion ?? '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Inicio previsto</dt>
+                        <dd class="mt-1 font-medium text-slate-900">{{ $fecha($presupuesto->fecha_inicio_prevista) }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Fin previsto</dt>
+                        <dd class="mt-1 font-medium text-slate-900">{{ $fecha($presupuesto->fecha_fin_prevista) }}</dd>
+                    </div>
+                </dl>
+
+                @if ($presupuesto->observaciones)
+                    <div
+                        class="mt-6 rounded-lg border-l-4 border-stone-300 bg-stone-50 px-4 py-3 text-sm text-slate-700">
+                        <p class="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Observaciones</p>
+                        {{ $presupuesto->observaciones }}
+                    </div>
+                @endif
+            </x-interfaz.panel.tarjeta>
+
+            <x-interfaz.panel.tarjeta titulo="Desglose de costes">
+                <ul class="flex flex-col gap-4 text-sm">
+                    @foreach ($costes as [$etiqueta, $valor, $color])
+                        <li>
+                            <div class="mb-1.5 flex items-baseline justify-between">
+                                <span class="text-slate-600">{{ $etiqueta }}</span>
+                                <span class="font-semibold text-slate-900">{{ $euros($valor) }}
+                                    <span class="ml-1 text-xs font-normal text-slate-400">{{ $pct($valor) }}%</span>
+                                </span>
+                            </div>
+                            <div class="h-2 overflow-hidden rounded-full bg-stone-100">
+                                <div class="h-full rounded-full {{ $color }}"
+                                    style="width: {{ $pct($valor) }}%">
+                                </div>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+
+                <div class="mt-6 flex items-center justify-between border-t border-stone-200 pt-4">
+                    <span class="text-sm font-semibold text-slate-700">Importe bonificado</span>
+                    <span
+                        class="text-xl font-bold text-marca-900">{{ $euros($presupuesto->importe_bonificado) }}</span>
+                </div>
+            </x-interfaz.panel.tarjeta>
+        </div>
+
+        {{-- Columna lateral --}}
+        <div class="flex flex-col gap-6">
+            <x-interfaz.panel.tarjeta titulo="Curso asociado">
+                @if ($curso)
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-lg font-semibold text-slate-900">
+                                {{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }}</p>
+                            <p class="mt-0.5 text-sm text-slate-500">{{ $curso->formacion?->nombre }}</p>
+                        </div>
+                        @if ($estadoCurso)
+                            <span
+                                class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $colorCurso }}">
+                                {{ \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::lower(str_replace('_', ' ', $estadoCurso->value))) }}
+                            </span>
+                        @endif
+                    </div>
+                    @if ($presupuesto->cursos->count() > 1)
+                        <p class="mt-3 text-xs text-slate-500">y {{ $presupuesto->cursos->count() - 1 }} curso(s) más
+                        </p>
                     @endif
-                </dd>
-                <dt class="text-slate-500">Cofinanciación</dt>
-                <dd>{{ $calculo['cofinanciacion'] !== null ? $calculo['cofinanciacion'] . ' % (' . $euros($calculo['cofinanciacion_importe']) . ')' : '—' }}</dd>
-                <dt class="text-slate-500">Encomienda</dt>
-                <dd>
-                    @if ($p->empresa?->tieneEncomienda())
-                        <x-interfaz.panel.etiqueta color="verde">Firmada {{ $p->empresa->encomienda_fecha?->format('d/m/Y') }}</x-interfaz.panel.etiqueta>
-                    @else
-                        <x-interfaz.panel.etiqueta color="rojo">Falta</x-interfaz.panel.etiqueta>
-                    @endif
-                </dd>
-            </dl>
-        </x-interfaz.panel.tarjeta>
+                @else
+                    <p class="text-sm text-slate-500">Todavía no tiene un curso asignado.</p>
+                @endif
+            </x-interfaz.panel.tarjeta>
 
-        <x-interfaz.panel.tarjeta titulo="Desglose del coste">
-            <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                <dt class="text-slate-500">Costes directos</dt><dd class="text-right">{{ $euros($p->coste_directos) }}</dd>
-                <dt class="text-slate-500">Costes indirectos</dt><dd class="text-right">{{ $euros($p->coste_indirectos) }}</dd>
-                <dt class="text-slate-500">Organización (máx. {{ $calculo['organizacion_max'] }} %)</dt><dd class="text-right">{{ $euros($p->coste_organizacion) }}</dd>
-                <dt class="border-t border-stone-200 pt-2 font-semibold">Total (exento de IVA)</dt><dd class="border-t border-stone-200 pt-2 text-right font-semibold">{{ $euros($p->importe_bonificado) }}</dd>
-            </dl>
-            @if ($p->observaciones)
-                <p class="mt-4 text-sm text-slate-600">{{ $p->observaciones }}</p>
+            @if ($puedeFirmar || $presupuesto->documento_firmado)
+                <x-interfaz.panel.tarjeta titulo="Presupuesto firmado">
+                    @if ($presupuesto->documento_firmado)
+                        <a href="{{ route('presupuesto.firmado.descargar', $presupuesto->id) }}"
+                            class="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 hover:bg-emerald-100">
+                            <svg class="h-8 w-8 shrink-0 text-emerald-700" fill="none" viewBox="0 0 24 24"
+                                stroke="currentColor" stroke-width="1.5">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M9 12h6m-6 4h6M7 3h7l5 5v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z" />
+                            </svg>
+                            <span class="min-w-0">
+                                <span class="block text-xs font-medium text-emerald-800">Documento entregado</span>
+                                <span
+                                    class="block truncate text-sm font-semibold text-emerald-900">{{ $presupuesto->documento_firmado_nombre }}</span>
+                            </span>
+                        </a>
+                    @endif
+
+                    @if ($puedeFirmar)
+                        <form method="POST" action="{{ route('presupuesto.firmado.subir', $presupuesto->id) }}"
+                            enctype="multipart/form-data"
+                            class="{{ $presupuesto->documento_firmado ? 'mt-4 border-t border-stone-200 pt-4' : '' }} flex flex-col gap-3">
+                            @csrf
+
+                            <input id="documento" name="documento" type="file" required
+                                accept=".pdf,.jpg,.jpeg,.png" class="sr-only">
+
+                            <button id="elegir-documento" type="button"
+                                class="inline-flex items-center justify-center gap-2 rounded-lg border border-marca-800 bg-white px-4 py-2.5 text-sm font-semibold text-marca-800 hover:bg-stone-50">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12l-4 4m4-4l4 4" />
+                                </svg>
+                                {{ $presupuesto->documento_firmado ? 'Sustituir documento' : 'Subir documento firmado' }}
+                            </button>
+
+                            <p id="nombre-archivo" class="break-all text-center text-xs text-slate-500">
+                                Ningún archivo seleccionado · PDF, JPG o PNG · máx. 10 MB
+                            </p>
+
+                            @error('documento')
+                                <p role="alert" class="text-sm text-red-700">{{ $message }}</p>
+                            @enderror
+
+                            <button id="guardar-documento" type="submit" disabled
+                                class="rounded-lg bg-marca-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-marca-900 disabled:cursor-not-allowed disabled:opacity-50">
+                                Guardar presupuesto firmado
+                            </button>
+                        </form>
+
+                        <script>
+                            (() => {
+                                const campo = document.getElementById('documento');
+                                const elegir = document.getElementById('elegir-documento');
+                                const guardar = document.getElementById('guardar-documento');
+                                const nombre = document.getElementById('nombre-archivo');
+                                const vacio = nombre.textContent.trim();
+
+                                elegir.addEventListener('click', () => campo.click());
+
+                                campo.addEventListener('change', () => {
+                                    const f = campo.files[0];
+                                    guardar.disabled = !f;
+                                    nombre.textContent = f ? f.name : vacio;
+                                    nombre.classList.toggle('font-semibold', !!f);
+                                    nombre.classList.toggle('text-slate-800', !!f);
+                                });
+                            })();
+                        </script>
+                    @endif
+                </x-interfaz.panel.tarjeta>
             @endif
-        </x-interfaz.panel.tarjeta>
-
-        <x-interfaz.panel.tarjeta titulo="Personas y curso">
-            <p class="mb-2 text-sm text-slate-500">Asignados</p>
-            <ul class="mb-4 text-sm">
-                @forelse ($p->personas as $persona)
-                    <li>{{ trim($persona->nombre . ' ' . $persona->primer_apellido) }}</li>
-                @empty
-                    <li class="text-slate-400">Nadie</li>
-                @endforelse
-            </ul>
-            @forelse ($p->cursos as $curso)
-                <a href="{{ route('curso.visualizar', $curso->id) }}" class="block text-sm font-semibold text-marca-800 hover:underline">
-                    Curso {{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }} · {{ $curso->formacion?->nombre }}
-                </a>
-            @empty
-                <p class="text-sm text-slate-500">{{ $estado === \App\Models\Enums\EstadoPresupuesto::Aceptado ? 'Pendiente de que el coordinador cree el curso.' : 'Todavía sin curso.' }}</p>
-            @endforelse
-        </x-interfaz.panel.tarjeta>
+        </div>
     </div>
-
 </x-interfaz.layout.app>

@@ -16,22 +16,90 @@
     @if (! $almacen)
         <p class="rounded-lg border border-dashed border-slate-300 py-10 text-center text-slate-500">No hay almacenes dados de alta.</p>
     @else
-        @if ($misAlmacenes->count() > 1)
-            <form method="GET" action="{{ route('traspaso.index') }}" class="mb-4 flex items-center gap-2 text-sm">
-                <input type="hidden" name="lado" value="{{ $lado }}">
-                <label for="almacen_id" class="text-slate-600">Ver como</label>
-                <select id="almacen_id" name="almacen_id" onchange="this.form.submit()" class="rounded-lg border border-slate-300 bg-white px-3 py-2">
-                    @foreach ($misAlmacenes as $a)
-                        <option value="{{ $a->id }}" @selected($a->id === $almacen->id)>{{ $a->nombre }}</option>
+        <form id="filtros-traspasos" method="GET" action="{{ route('traspaso.index') }}"
+              class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
+
+            <input type="hidden" name="lado" value="{{ $lado }}" data-fijo>
+
+            @if ($misAlmacenes->count() > 1)
+                <div class="w-40 shrink-0">
+                    <label for="almacen_id" class="mb-1 block text-xs font-medium text-slate-700">Ver como</label>
+                    <select id="almacen_id" name="almacen_id" data-fijo
+                            class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                        @foreach ($misAlmacenes as $a)
+                            <option value="{{ $a->id }}" @selected($a->id === $almacen->id)>{{ $a->nombre }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            @else
+                <input type="hidden" name="almacen_id" value="{{ $almacen->id }}" data-fijo>
+            @endif
+
+
+
+            <div class="min-w-32 flex-1">
+                <x-formulario.buscador-desplegable
+                    name="otro_almacen"
+                    :label="$lado === 'pedido' ? 'Se lo pides a' : 'Lo pide'"
+                    placeholder="Escribe o selecciona..."
+                    texto-todos="-- Todos los almacenes --"
+                    :options="$almacenesFiltro ?? []"
+                    :value="$otroAlmacen ?? ''"
+                />
+            </div>
+
+            <div class="min-w-32 flex-1">
+                <x-formulario.buscador-desplegable
+                    name="formacion_nombre"
+                    label="Nombre Formación"
+                    placeholder="Escribe o selecciona..."
+                    texto-todos="-- Todas las formaciones --"
+                    :options="$formacionesFiltro ?? []"
+                    :value="$formacionNombre ?? ''"
+                />
+            </div>
+
+            <div class="min-w-32 flex-1">
+                <label for="material" class="mb-1 block text-xs font-medium text-slate-700">Material</label>
+                <input id="material" name="material" type="search" value="{{ $materialTexto ?? '' }}" placeholder="Artículo..."
+                       class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
+            </div>
+
+            <div class="w-36 shrink-0">
+                <label for="estado" class="mb-1 block text-xs font-medium text-slate-700">Estado</label>
+                <select id="estado" name="estado"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                    <option value="">Todos</option>
+                    @foreach ($estadosFiltro ?? ['PENDIENTE' => 'Pendiente', 'EN_PROCESO' => 'Enviado en parte', 'COMPLETADA' => 'Recibido', 'CANCELADA' => 'Cancelada'] as $val => $text)
+                        <option value="{{ $val }}" @selected(($estado ?? '') === $val)>{{ $text }}</option>
                     @endforeach
                 </select>
-            </form>
-        @endif
+            </div>
+                        <div class="w-32 shrink-0">
+                <label for="fecha_desde" class="mb-1 block text-xs font-medium text-slate-700">Se necesita desde</label>
+                <input id="fecha_desde" name="fecha_desde" type="date" value="{{ $fDesde ?? '' }}"
+                       class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+            </div>
 
+            <div class="w-32 shrink-0">
+                <label for="fecha_hasta" class="mb-1 block text-xs font-medium text-slate-700">Hasta</label>
+                <input id="fecha_hasta" name="fecha_hasta" type="date" value="{{ $fHasta ?? '' }}"
+                       class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+            </div>
+
+            <div class="flex shrink-0 items-center">
+                <button type="button" id="limpiar-filtros" title="Quitar filtros"
+                        class="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-stone-100">
+                    Limpiar
+                </button>
+            </div>
+        </form>
+
+        <div id="listado-traspasos">
         <nav aria-label="Dirección" class="mb-6 grid gap-3 sm:grid-cols-2">
             @foreach (['mepiden' => ['Me piden', $porEnviar ? $porEnviar . ' por enviar desde ' . $almacen->nombre : 'Nada por enviar'],
                        'pedido'  => ['He pedido', $enCamino ? $enCamino . ' pendientes de llegar a ' . $almacen->nombre : 'Nada pendiente de llegar']] as $clave => [$titulo, $sub])
-                <a href="{{ route('traspaso.index', ['almacen_id' => $almacen->id, 'lado' => $clave]) }}" @if ($lado === $clave) aria-current="page" @endif
+                <a href="{{ route('traspaso.index', array_merge(array_filter(request()->except(['lado', 'almacen_id', 'otro_almacen', 'page']), fn ($v) => $v !== null && $v !== ''), ['almacen_id' => $almacen->id, 'lado' => $clave])) }}" @if ($lado === $clave) aria-current="page" @endif
                     class="rounded-xl border-2 px-4 py-3 {{ $lado === $clave ? 'border-marca-950 bg-marca-950 text-white' : 'border-stone-200 bg-white text-slate-800 hover:border-stone-300' }}">
                     <span class="block font-bold">{{ $titulo }}</span>
                     <span class="mt-1 block text-sm opacity-85">{{ $sub }}</span>
@@ -40,7 +108,7 @@
         </nav>
 
         <x-interfaz.panel.tarjeta :titulo="$lado === 'pedido' ? 'Lo que has pedido a otros almacenes' : 'Lo que te piden otros almacenes'">
-            <x-tabla.tabla :columnas="['Traspaso', $lado === 'pedido' ? 'Se lo pides a' : 'Lo pide', 'Material', 'Se necesita', 'Estado', ['Acción', 'right']]"
+            <x-tabla.tabla :columnas="['Traspaso', $lado === 'pedido' ? 'Se lo pides a' : 'Lo pide', 'Material', 'Se necesita', 'Estado', ['Acción', 'right']]" :paginacion="$traspasos"
                 :vacio="$lado === 'pedido' ? 'No has pedido nada a otros almacenes.' : 'Ningún almacén te ha pedido material.'">
                 @foreach ($traspasos as $t)
                     @php
@@ -74,6 +142,73 @@
                 @endforeach
             </x-tabla.tabla>
         </x-interfaz.panel.tarjeta>
+        </div>
+
+        <script>
+            (() => {
+                const form = document.getElementById('filtros-traspasos');
+                const listado = document.getElementById('listado-traspasos');
+                const limpiar = document.getElementById('limpiar-filtros');
+                let temporizador;
+                let controlador;
+
+                const recargarListado = async () => {
+                    const params = new URLSearchParams(new FormData(form));
+                    [...params.keys()].forEach(k => {
+                        if (!params.get(k)) params.delete(k);
+                    });
+                    const url = form.action + (params.toString() ? '?' + params : '');
+
+                    controlador?.abort();
+                    controlador = new AbortController();
+
+                    try {
+                        const respuesta = await fetch(url, {
+                            signal: controlador.signal
+                        });
+                        const html = await respuesta.text();
+                        const doc = new DOMParser().parseFromString(html, 'text/html');
+                        const nuevo = doc.getElementById('listado-traspasos');
+
+                        if (nuevo) {
+                            listado.innerHTML = nuevo.innerHTML;
+                            history.replaceState(null, '', url);
+                        }
+                    } catch (error) {
+                        if (error.name !== 'AbortError') console.error(error);
+                    }
+                };
+
+                const programar = () => {
+                    clearTimeout(temporizador);
+                    temporizador = setTimeout(recargarListado, 300);
+                };
+
+                form.addEventListener('input', (e) => {
+                    if (e.target.name !== 'almacen_id') programar();
+                });
+
+                form.addEventListener('change', (e) => {
+                    if (e.target.name === 'almacen_id') {
+                        form.submit();
+                        return;
+                    }
+                    programar();
+                });
+
+                form.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    clearTimeout(temporizador);
+                    recargarListado();
+                });
+
+                limpiar.addEventListener('click', () => {
+                    form.querySelectorAll('input:not([data-fijo]), select:not([data-fijo])').forEach(campo => { campo.value = ''; });
+                    clearTimeout(temporizador);
+                    recargarListado();
+                });
+            })();
+        </script>
 
     @endif
 

@@ -39,6 +39,7 @@ class Presupuesto extends Model
         'fecha_respuesta',
         'motivo_rechazo',
         'observaciones',
+        'presupuesto_firmado'
     ];
 
     protected $casts = [
@@ -97,5 +98,10 @@ class Presupuesto extends Model
     public function personas(): BelongsToMany
 {
     return $this->belongsToMany(Persona::class, 'presupuesto_persona', 'presupuesto_id', 'persona_id');
+}
+public function puedeFirmarse(): bool
+{
+    return $this->estado_presupuesto?->value === 'ENVIADO'
+        && $this->cursos->isEmpty();
 }
 }

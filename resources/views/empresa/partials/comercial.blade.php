@@ -8,71 +8,23 @@
 @endphp
 
 <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-    <x-interfaz.panel.metrica titulo="Estado" :valor="$empresa->estado_comercial?->texto() ?? 'Sin indicar'"
-        :detalle="$empresa->comercial ? 'Lleva: ' . trim($empresa->comercial->nombre . ' ' . $empresa->comercial->primer_apellido) : 'Sin comercial asignado'" />
+    <x-interfaz.panel.metrica titulo="Comercial"
+        :valor="$empresa->comercial
+            ? trim($empresa->comercial->nombre . ' ' . $empresa->comercial->primer_apellido)
+            : 'Sin asignar'"
+        :detalle="$empresa->comercial ? 'Comercial asignado a esta empresa' : 'Puedes asignarlo en Datos comerciales'" />
+
     <x-interfaz.panel.metrica titulo="Crédito disponible {{ today()->year }}"
         :valor="$cred['registrado'] ? $euros(max(0, $cred['disponible'])) : 'Sin registrar'"
-        :detalle="$cred['registrado'] ? 'de ' . $euros($cred['total']) . ' · ' . $euros($cred['comprometido']) . ' comprometido' : 'Pídele el dato de FUNDAE'"
+            :detalle="! $cred['registrado'] ? 'Pídele el dato de FUNDAE'
+            : ($cred['grupo']
+                ? 'Compartido con ' . $cred['grupo']['nombre'] . ' (' . $euros($cred['grupo']['total']) . ')' . ($cred['grupo']['limitado_por'] === 'cotizacion' ? ' · tope por su cotización de FP' : '')
+                : 'de ' . $euros($cred['total']) . ' · ' . $euros($cred['comprometido']) . ' comprometido')"
         :tono="$cred['registrado'] && $cred['disponible'] > 0 ? 'ok' : 'aviso'" />
     <x-interfaz.panel.metrica titulo="Facturado" :valor="$euros($fac->facturado)" />
     <x-interfaz.panel.metrica titulo="Pendiente de cobro" :valor="$euros($fac->pendiente)" :tono="$fac->pendiente > 0 ? 'aviso' : 'normal'" />
 </div>
 
-<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-
-    {{-- Seguimiento --}}
-    <x-interfaz.panel.tarjeta titulo="Seguimiento">
-        @foreach ($pendientes as $a)
-            <div class="mb-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm {{ $a->proxima_fecha->lt(today()) ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50' }}">
-                <span><strong>{{ $a->proxima_fecha->format('d/m/Y') }}</strong> · {{ $a->proxima_accion }}</span>
-                @if ($puedeEditarComercial)
-                    <form method="POST" action="{{ route('comercial.accion.hecha', $a) }}">@csrf @method('PATCH')
-                        <button class="text-xs font-semibold text-marca-800 hover:underline">Hecha</button>
-                    </form>
-                @endif
-            </div>
-        @endforeach
-
-        @if ($puedeEditarComercial)
-            <form method="POST" action="{{ route('empresa.accion.store', $empresa) }}" class="mb-5 space-y-2 rounded-lg bg-stone-50 p-3">
-                @csrf
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <select name="tipo" class="{{ $campo }}">
-                        @foreach ($comercial['tipos'] as $v => $t)<option value="{{ $v }}" @selected(old('tipo') === $v)>{{ $t }}</option>@endforeach
-                    </select>
-                    <input type="datetime-local" name="fecha" value="{{ old('fecha', now()->format('Y-m-d\TH:i')) }}" class="{{ $campo }}">
-                    <select name="contacto_id" class="{{ $campo }}">
-                        <option value="">Con…</option>
-                        @foreach ($empresa->contactos as $c)<option value="{{ $c->id }}">{{ $c->nombre }}</option>@endforeach
-                    </select>
-                </div>
-                <textarea name="resumen" rows="2" maxlength="500" required placeholder="Qué se habló" class="{{ $campo }}">{{ old('resumen') }}</textarea>
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <input type="date" name="proxima_fecha" value="{{ old('proxima_fecha') }}" class="{{ $campo }}" title="Próxima acción">
-                    <input name="proxima_accion" maxlength="200" value="{{ old('proxima_accion') }}" placeholder="Próxima acción (opcional)" class="{{ $campo }} sm:col-span-2">
-                </div>
-                <button class="{{ $boton }}">Apuntar</button>
-            </form>
-        @endif
-
-        <ol class="space-y-3 text-sm">
-            @forelse ($empresa->accionesComerciales as $a)
-                <li class="border-l-2 border-marca-200 pl-3">
-                    <p class="text-xs text-slate-500">
-                        {{ $a->fecha->format('d/m/Y H:i') }} · {{ $a->tipo->texto() }}
-                        {{ $a->contacto ? '· con ' . $a->contacto->nombre : '' }}
-                        {{ $a->persona ? '· ' . $a->persona->nombre : '' }}
-                    </p>
-                    <p class="text-slate-800">{{ $a->resumen }}</p>
-                    @if ($a->proxima_accion)
-                        <p class="text-xs {{ $a->proxima_hecha_at ? 'text-slate-400 line-through' : 'text-amber-700' }}">→ {{ $a->proxima_fecha?->format('d/m/Y') }}: {{ $a->proxima_accion }}</p>
-                    @endif
-                </li>
-            @empty
-                <li class="text-slate-500">Todavía no hay llamadas ni visitas apuntadas.</li>
-            @endforelse
-        </ol>
-    </x-interfaz.panel.tarjeta>
 
     <div class="space-y-6">
         {{-- Contactos --}}

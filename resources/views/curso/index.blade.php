@@ -35,19 +35,7 @@
     <form id="filtros-cursos" method="GET" action="{{ route('curso.crearTablaCurso') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
-        {{-- 1. Fecha inicio --}}
-        <div class="w-32 shrink-0">
-            <label for="fecha_inicio" class="mb-1 block text-xs font-medium text-slate-700">Fecha inicio</label>
-            <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ $fInicio ?? '' }}"
-                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-        </div>
-
-        {{-- 2. Fecha fin --}}
-        <div class="w-32 shrink-0">
-            <label for="fecha_fin" class="mb-1 block text-xs font-medium text-slate-700">Fecha fin</label>
-            <input id="fecha_fin" name="fecha_fin" type="date" value="{{ $fFin ?? '' }}"
-                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-        </div>
+       
 
         {{-- 3. Nombre Formación --}}
         <div class="min-w-32 flex-1">
@@ -123,6 +111,20 @@
             </select>
         </div>
 
+         {{-- 1. Fecha inicio --}}
+        <div class="w-32 shrink-0">
+            <label for="fecha_inicio" class="mb-1 block text-xs font-medium text-slate-700">Fecha inicio</label>
+            <input id="fecha_inicio" name="fecha_inicio" type="date" value="{{ $fInicio ?? '' }}"
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
+        {{-- 2. Fecha fin --}}
+        <div class="w-32 shrink-0">
+            <label for="fecha_fin" class="mb-1 block text-xs font-medium text-slate-700">Fecha fin</label>
+            <input id="fecha_fin" name="fecha_fin" type="date" value="{{ $fFin ?? '' }}"
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
         {{-- Se conserva el filtro FUNDAE si venía en la URL --}}
         @if (request('fundae') === 'pendientes')
             <input type="hidden" name="fundae" value="pendientes">
@@ -147,7 +149,7 @@
     @endif
 
     <div id="listado-cursos">
-        <x-interfaz.panel.tarjeta titulo="Listado de cursos">
+        <x-interfaz.panel.tarjeta titulo="Listado de Cursos">
             @include('curso.tabla')
 
             @if (method_exists($cursos, 'links'))

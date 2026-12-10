@@ -2,7 +2,7 @@
 
 @if ($bloqueo)
     <button type="button" onclick="alert(@js($bloqueo))"
-        {{ $attributes->merge(['class' => 'inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white opacity-60 cursor-not-allowed']) }}>
+        {{ $attributes->merge(['class' => 'inline-flex items-center gap-1.5 rounded-lg bg-[#F6E1DF] px-3 py-1.5 text-xs font-medium text-[#A8433B] opacity-60 cursor-not-allowed']) }}>
         {{ $slot->isEmpty() ? 'Eliminar' : $slot }}
     </button>
 @else
@@ -10,7 +10,7 @@
         @csrf
         @method('DELETE')
         <button type="submit"
-            {{ $attributes->merge(['class' => 'inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-red-700 focus:outline-none focus:ring-4 focus:ring-red-300']) }}>
+            {{ $attributes->merge(['class' => 'inline-flex items-center gap-1.5 rounded-lg bg-[#F6E1DF] px-3 py-1.5 text-xs font-medium text-[#A8433B] transition hover:bg-[#F0D2CF] focus:outline-none focus:ring-4 focus:ring-[#EBC3BF]']) }}>
             {{ $slot->isEmpty() ? 'Eliminar' : $slot }}
         </button>
     </form>

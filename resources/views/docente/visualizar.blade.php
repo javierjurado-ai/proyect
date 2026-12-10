@@ -61,8 +61,28 @@
                class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver a docentes
             </a>
+            @php $deBaja = $persona->estaDeBajaComo(\App\Models\Enums\TipoRol::Docente); @endphp
+            <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold {{ $deBaja ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
+                {{ $deBaja ? 'De baja' : 'De alta' }}
+            </span>
+            <form method="POST" action="{{ route($deBaja ? 'docente.reactivar' : 'docente.baja', $persona) }}" class="inline"
+                  @unless ($deBaja) onsubmit="return confirm('¿Dar de baja a este docente? Sus cursos se conservan y no aparecerá para añadirlo a cursos nuevos.')" @endunless>
+                @csrf
+                <button type="submit"
+                    class="inline-flex items-center rounded-lg px-4 py-2 text-sm font-semibold {{ $deBaja ? 'bg-marca-800 text-white hover:bg-marca-900' : 'border border-red-300 bg-white text-red-700 hover:bg-red-50' }}">
+                    {{ $deBaja ? 'Dar de alta' : 'Dar de baja' }}
+                </button>
+            </form>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
+
+    <x-interfaz.panel.avisos />
+    @if (session('ok'))
+        <div role="status" class="mb-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('ok') }}</div>
+    @endif
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+    @endif
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
         <x-interfaz.panel.metrica titulo="Cursos" :valor="$asignaciones->count()" :detalle="$enMarcha->count() . ' en marcha'" />
@@ -113,6 +133,104 @@
             </x-tabla.tabla>
         </x-interfaz.panel.tarjeta>
     </div>
+
+    {{-- Contratos: uno por empresa mientras siga en vigor; dentro, sus cursos con las horas vigentes --}}
+    <x-interfaz.panel.tarjeta titulo="Contratos" class="mb-6">
+        @if (empty($contratos))
+            <p class="text-sm text-slate-500">
+                Todavía no hay contratos. Ejecuta <span class="font-mono">database/sql/2026_12_04_contratos_docentes.sql</span>
+                y después <span class="font-mono">php artisan db:seed --class=ContratosDocentesSeeder</span>.
+            </p>
+        @else
+            <div class="space-y-4">
+                @foreach ($contratos as $c)
+                    <article class="rounded-lg border border-stone-200">
+                        <header class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-stone-50 px-4 py-3">
+                            <div>
+                                <p class="font-semibold text-marca-950">
+                                    {{ $c['contrato']?->codigo ?? 'Sin contrato' }}
+                                    <span class="font-normal text-slate-600">· {{ $c['empresa']?->nombre ?? '—' }}</span>
+                                </p>
+                                <p class="text-xs text-slate-500">
+                                    {{ $fecha($c['inicio']) }} – {{ $fecha($c['fin']) }} ·
+                                    {{ count($c['cursos']) }} {{ count($c['cursos']) === 1 ? 'curso' : 'cursos' }} ·
+                                    {{ $horas($c['horas']) }} h
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold {{ $c['estado'][1] }}">{{ $c['estado'][0] }}</span>
+                                @if ($c['contrato'])
+                                    <a href="{{ route('docente.contrato.imprimir', [$persona, $c['contrato']]) }}" target="_blank"
+                                       class="inline-flex items-center rounded-lg bg-marca-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-marca-900">
+                                        Generar contrato
+                                    </a>
+                                @endif
+                            </div>
+                        </header>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead>
+                                    <tr class="text-left text-xs uppercase tracking-wide text-slate-500">
+                                        <th class="px-4 py-2 font-semibold">Curso</th>
+                                        <th class="px-3 py-2 font-semibold">Periodo</th>
+                                        <th class="px-3 py-2 text-right font-semibold">Horas</th>
+                                        <th class="px-3 py-2 font-semibold">Contrato</th>
+                                        <th class="px-3 py-2 font-semibold">Retribución</th>
+                                        <th class="px-4 py-2"><span class="sr-only">Acciones</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-stone-200">
+                                    @foreach ($c['cursos'] as $fila)
+                                        @php
+                                            $a = $fila['asignacion'];
+                                            $r = ($retribuciones[$a->id] ?? collect())->first();
+                                        @endphp
+                                        <tr class="align-top hover:bg-stone-50">
+                                            <td class="px-4 py-3">
+                                                <span class="block font-semibold text-marca-950">{{ $a->curso?->formacion?->nombre ?? 'Curso' }}</span>
+                                                <span class="block font-mono text-xs text-slate-500">{{ $a->curso?->codigo_accion }}/{{ $a->curso?->codigo_grupo }}</span>
+                                            </td>
+                                            <td class="whitespace-nowrap px-3 py-3 text-slate-700">
+                                                {{ $fecha($a->fecha_inicio) }}<span class="block">{{ $fecha($a->fecha_fin) }}</span>
+                                            </td>
+                                            <td class="whitespace-nowrap px-3 py-3 text-right">
+                                                <span class="font-semibold">{{ $horas($a->numero_horas) }} h</span>
+                                                @if ($fila['horasIniciales'] !== null)
+                                                    <span class="block text-xs text-amber-800">al firmar {{ $horas($fila['horasIniciales']) }} h</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-3 py-3 text-slate-700">
+                                                {{ ucfirst(strtolower($a->tipo_contrato)) }}
+                                                <span class="block text-xs text-slate-500">{{ ucfirst(strtolower($a->catagoria)) }} · {{ $a->convenio }}</span>
+                                            </td>
+                                            <td class="whitespace-nowrap px-3 py-3 text-slate-700">
+                                                @if ($r)
+                                                    {{ $euros($r->importe) }}{{ $valor($r->tipo) === 'PRECIO HORA' ? '/h' : '' }}
+                                                    <span class="block text-xs text-slate-500">{{ ucfirst(strtolower($valor($r->tipo))) }}</span>
+                                                @else
+                                                    <span class="text-slate-500">—</span>
+                                                @endif
+                                            </td>
+                                            <td class="whitespace-nowrap px-4 py-3 text-right">
+                                                @if ($fila['puedeModificar'])
+                                                    <a href="{{ route('docente.contrato.modificar', [$persona, $a]) }}"
+                                                       class="inline-flex items-center rounded-lg border border-marca-800 px-3 py-1.5 text-xs font-semibold text-marca-800 hover:bg-marca-50">
+                                                        {{ $fila['cambios'] > 0 ? 'Modificar · ver historial' : 'Modificar horas' }}
+                                                    </a>
+                                                @else
+                                                    <span class="text-xs text-slate-500">{{ $c['finalizado'] ? 'Contrato finalizado' : 'Curso terminado' }}</span>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        @endif
+    </x-interfaz.panel.tarjeta>
 
     {{-- Calendario: igual que en la ficha del alumno --}}
     <x-interfaz.panel.tarjeta titulo="Calendario" class="mb-6">

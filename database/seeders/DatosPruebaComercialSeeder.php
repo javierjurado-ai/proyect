@@ -63,8 +63,7 @@ class DatosPruebaComercialSeeder extends Seeder
         foreach (self::CLIENTES as $clave => [$sector, $encomienda, $contactos]) {
             $id = $this->empresaId($clave);
             DB::table('empresa')->where('id', $id)->update([
-                'sector'           => $sector,
-                'estado_comercial' => 'CLIENTE',
+                'sector'           => $sector,                
                 'comercial_id'     => $comercial,
                 'encomienda_fecha' => $encomienda ? $this->fecha(-$encomienda) : null,
             ]);
@@ -86,7 +85,7 @@ class DatosPruebaComercialSeeder extends Seeder
             $id = $this->insertar('empresa', [
                 'cif' => $cif, 'nombre' => 'Obrador Panadería Real S.L.', 'direccion' => 'Calle Mayor 12', 'codigo_postal' => '28013',
                 'municipio' => 'Madrid', 'provincia' => 'Madrid', 'telefono' => '915550101', 'total_trabajadores' => 7, 'activo' => 1,
-                'sector' => 'Alimentación', 'estado_comercial' => 'POTENCIAL', 'comercial_id' => $comercial,
+                'sector' => 'Alimentación', 'comercial_id' => $comercial,
             ]);
             DB::table('rol_empresa')->insert(['empresa_id' => $id, 'rol_id' => $this->idDe('rol', ['rol_empresa' => 'CLIENTE'])]);
             DB::table('empresa_contacto')->insert(['empresa_id' => $id, 'nombre' => 'Rosa Real Díaz', 'cargo' => 'Gerente', 'telefono' => '915550101', 'principal' => true]);

@@ -3,24 +3,22 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\DatosUsuario;
-use App\Models\Empresa;
-use App\Models\EmpresaContacto;
-use App\Models\CreditoFormativo;
 use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelFormacion;
-use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoRol;
-use App\Models\Formacion;
-use App\Models\Persona;
 use App\Models\Presupuesto;
-use App\Models\PresupuestoPersona;
 use App\Models\Rol;
-use App\Services\ComercialService;
+use App\Services\PresupuestoService;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Presupuestos de formación bonificada para un cliente.
@@ -33,7 +31,7 @@ class PresupuestoController extends Controller
 {
     use DatosUsuario;
 
-    public function __construct(private ComercialService $comercial) {}
+    public function __construct(private PresupuestoService $presupuestoService) {}
 
     /* =========================================================
      *  FORMULARIO (web)
@@ -42,79 +40,66 @@ class PresupuestoController extends Controller
     // ?estado=abiertos|ENVIADO|ACEPTADO|...|caducados|todos, ?mios=1, ?buscar=
     public function index(Request $request)
     {
-        [$rol, $nombre] = $this->rolYNombre();
-        $personaId = Auth::user()->persona_id;
-        $esCoordinador = $rol === TipoRol::Coordinador->value;
-        $esComercial = $rol === TipoRol::Comercial->value;
+        try {
+            [$rol, $nombre] = $this->rolYNombre();
+            $filtro = (string) $request->query('estado', 'abiertos');
+            $esCoordinador = $rol === TipoRol::Coordinador->value;
+            $esComercial = $rol === TipoRol::Comercial->value;
+            $esAdminOCoordinador = in_array($rol, [TipoRol::Administrador->value, TipoRol::Coordinador->value], true);
+            $puedeGestionar = $this->puedeGestionar($rol);
 
-        $filtro = (string) $request->query('estado', 'abiertos');
-        $abiertos = [EstadoPresupuesto::Pendiente->value, EstadoPresupuesto::Enviado->value];
+            $datos = $this->presupuestoService->listado(
+                $rol,
+                Auth::user()->persona_id,
+                $filtro,
+                $request->boolean('mios'),
+                $request->filled('buscar') ? (string) $request->input('buscar') : '',
+                // Filtros nuevos de la barra (validez_desde, validez_hasta, numero, empresa, formacion_nombre, modalidad)
+                $this->presupuestoService->filtrosDe($request)
+            );
 
-        $base = fn () => Presupuesto::query()
-            // El coordinador solo ve los presupuestos en los que está asignado
-            ->when($esCoordinador, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
-            ->when($request->boolean('mios'), fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
-            ->when($request->filled('buscar'), fn ($q) => $q->where(fn ($w) => $w
-                ->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', '%' . $request->buscar . '%'))
-                ->orWhereHas('formacion', fn ($f) => $f->where('nombre', 'like', '%' . $request->buscar . '%'))));
-
-        $presupuestos = $base()
-            ->with(['formacion:id,nombre', 'empresa:id,nombre', 'personas:id,nombre,primer_apellido', 'cursos:id,presupuesto_id,codigo_accion,codigo_grupo'])
-            ->when($filtro === 'abiertos', fn ($q) => $q->whereIn('estado_presupuesto', $abiertos))
-            ->when($filtro === 'caducados', fn ($q) => $q->whereIn('estado_presupuesto', $abiertos)->whereDate('validez_hasta', '<', today()))
-            ->when(EstadoPresupuesto::tryFrom($filtro), fn ($q, $e) => $q->where('estado_presupuesto', $e->value))
-            ->orderByRaw('CASE WHEN estado_presupuesto IN (?, ?) THEN 0 ELSE 1 END', $abiertos)
-            ->orderByDesc('id')
-            ->paginate(20)
-            ->withQueryString();
-
-        $contar = fn ($q) => $q->count();
-        $pestanas = [
-            'abiertos'  => ['Abiertos', $contar($base()->whereIn('estado_presupuesto', $abiertos))],
-            'caducados' => ['Caducados', $contar($base()->whereIn('estado_presupuesto', $abiertos)->whereDate('validez_hasta', '<', today()))],
-            'ACEPTADO'  => ['Aceptados', $contar($base()->where('estado_presupuesto', 'ACEPTADO'))],
-            'RECHAZADO' => ['Rechazados', $contar($base()->where('estado_presupuesto', 'RECHAZADO'))],
-            'todos'     => ['Todos', $contar($base())],
-        ];
-        $importeAbierto = (float) $base()->whereIn('estado_presupuesto', $abiertos)->sum('importe_bonificado');
-        $puedeGestionar = $this->puedeGestionar($rol);
-
-        return view('presupuesto.index', compact('presupuestos', 'rol', 'nombre', 'esComercial', 'esCoordinador', 'filtro', 'pestanas', 'importeAbierto', 'puedeGestionar'));
+            return view('presupuesto.index', $datos + compact('rol', 'nombre', 'esComercial', 'esCoordinador', 'esAdminOCoordinador', 'filtro', 'puedeGestionar'));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar el listado de presupuestos.');
+        }
     }
 
     // ?empresa_id= deja la empresa elegida
     public function create(Request $request)
     {
-        return view('presupuesto.formulario', $this->datosFormulario(null, $request->integer('empresa_id') ?: null));
+        try {
+            return $this->formulario(null, $request->integer('empresa_id') ?: null);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del presupuesto.');
+        }
     }
 
     public function store(Request $request)
     {
         $datos = $this->validar($request);
-        $coordinador = $datos['coordinador_id'] ?? null;
-        unset($datos['coordinador_id']);
-        $datos['estado_presupuesto'] = EstadoPresupuesto::Pendiente;
-        $datos['validez_hasta'] ??= today()->addDays((int) config('fundae.validez_dias'))->toDateString();
 
-        $presupuesto = DB::transaction(function () use ($datos, $coordinador) {
-            $presupuesto = Presupuesto::create($datos);
-            $this->asignar($presupuesto, $coordinador);
+        try {
+            $presupuesto = $this->presupuestoService->crear($datos, Auth::user()->persona_id);
 
-            return $presupuesto;
-        });
-
-        return redirect()->route('presupuesto.ver', $presupuesto->id)
-            ->with('ok', 'Presupuesto ' . $presupuesto->numero . ' guardado. Revísalo y márcalo como enviado cuando se lo mandes al cliente.');
+            return redirect()->route('presupuesto.ver', $presupuesto->id)
+                ->with('ok', 'Presupuesto ' . $presupuesto->numero . ' guardado. Revísalo y márcalo como enviado cuando se lo mandes al cliente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido guardar el presupuesto.');
+        }
     }
 
     public function edit($id)
     {
         $presupuesto = Presupuesto::findOrFail($id);
         if (! $presupuesto->estado_presupuesto?->editable()) {
-            return redirect()->route('presupuesto.ver', $id)->with('error', 'Un presupuesto ' . mb_strtolower($presupuesto->estado_presupuesto->texto()) . ' ya no se puede modificar.');
+            return redirect()->route('presupuesto.ver', $id)->with('error', 'Un presupuesto ' . mb_strtolower((string) $presupuesto->estado_presupuesto?->texto()) . ' ya no se puede modificar.');
         }
 
-        return view('presupuesto.formulario', $this->datosFormulario($presupuesto));
+        try {
+            return $this->formulario($presupuesto);
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido abrir el formulario del presupuesto.');
+        }
     }
 
     public function update(Request $request, $id)
@@ -125,55 +110,101 @@ class PresupuestoController extends Controller
         }
 
         $datos = $this->validar($request, false);
-        $coordinador = $datos['coordinador_id'] ?? null;
-        unset($datos['coordinador_id']);
 
-        DB::transaction(function () use ($presupuesto, $datos, $coordinador) {
-            $presupuesto->update($datos);
-            $this->asignar($presupuesto, $coordinador);
-        });
+        try {
+            $this->presupuestoService->actualizar($presupuesto, $datos, Auth::user()->persona_id);
 
-        return redirect()->route('presupuesto.ver', $presupuesto->id)->with('ok', 'Presupuesto actualizado.');
+            return redirect()->route('presupuesto.ver', $presupuesto->id)->with('ok', 'Presupuesto actualizado.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido actualizar el presupuesto.');
+        }
     }
 
     public function ver($id)
     {
+        $presupuesto = $this->presupuestoService->buscarCompleto($id);
         [$rol, $nombre] = $this->rolYNombre();
-        $presupuesto = Presupuesto::with(['empresa', 'contacto', 'formacion', 'personas', 'cursos.formacion'])->findOrFail($id);
         $this->comprobarVisible($presupuesto, $rol);
 
-        $calculo = $this->comercial->calcular($presupuesto);
-        $puedeGestionar = $this->puedeGestionar($rol);
+        try {
+            $calculo = $this->presupuestoService->calcular($presupuesto);
+            $puedeGestionar = $this->puedeGestionar($rol);
+            //$pagado = $presupuesto->estado_presupuesto === EstadoPresupuesto::Pagado;
+            $puedeFirmar = $presupuesto->puedeFirmarse();
 
-        return view('presupuesto.ver', compact('rol', 'nombre', 'presupuesto', 'calculo', 'puedeGestionar'));
+            return view('presupuesto.ver', compact('rol', 'nombre', 'presupuesto', 'calculo', 'puedeGestionar', 'puedeFirmar'));
+        } catch (Throwable $e) {
+            $this->errorVista($e, 'No se ha podido cargar el presupuesto.');
+        }
+    }
+    public function subirFirmado(Request $request, $id)
+    {
+        $presupuesto = $this->presupuestoService->buscarCompleto($id);
+        [$rol] = $this->rolYNombre();
+        $this->comprobarVisible($presupuesto, $rol);
+        abort_unless($presupuesto->puedeFirmarse(), 403);
+
+        $request->validate([
+            'documento' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+        ]);
+
+        try {
+            $this->presupuestoService->guardarFirmado($presupuesto, $request->file('documento'));
+        } catch (Throwable $e) {
+            return back()->with('error', 'No se ha podido guardar el presupuesto firmado.');
+        }
+
+        return redirect()->route('presupuesto.index')->with('ok', 'Presupuesto firmado guardado y aceptado.');
     }
 
     public function imprimir($id)
     {
-        $presupuesto = Presupuesto::with(['empresa', 'contacto', 'formacion', 'personas'])->findOrFail($id);
-        $this->comprobarVisible($presupuesto, Rol::principal(Auth::user()->persona_id));
+        $presupuesto = $this->presupuestoService->buscarCompleto($id);
+        [$rol] = $this->rolYNombre();
+        $this->comprobarVisible($presupuesto, $rol);
 
-        return view('presupuesto.imprimir', [
-            'presupuesto' => $presupuesto,
-            'calculo'     => $this->comercial->calcular($presupuesto),
-            'emisor'      => Empresa::propia(),
-        ]);
+        $calculo = $this->presupuestoService->calcular($presupuesto);
+
+        return view('presupuesto.imprimir', compact('presupuesto', 'calculo'));
+    }
+
+    public function descargarFirmado($id)
+    {
+        $presupuesto = $this->presupuestoService->buscarCompleto($id);
+        [$rol] = $this->rolYNombre();
+        $this->comprobarVisible($presupuesto, $rol);
+
+        abort_unless(
+            $presupuesto->presupuesto_firmado && Storage::disk('local')->exists($presupuesto->presupuesto_firmado),
+            404
+        );
+
+        $extension = pathinfo($presupuesto->presupuesto_firmado, PATHINFO_EXTENSION);
+
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $disco */
+        $disco = Storage::disk('local');
+
+        return $disco->download($presupuesto->presupuesto_firmado, $presupuesto->numero . '.' . $extension);
     }
 
     // Elimina el presupuesto desde la tabla web
     public function destroy($id)
     {
         $presupuesto = Presupuesto::findOrFail($id);
+        $volver = redirect()->route('presupuesto.index');
 
         try {
-            $presupuesto->delete();
-            return redirect()
-                ->route('presupuesto.index')
-                ->with('ok', 'Presupuesto eliminado correctamente.');
-        } catch (\Illuminate\Database\QueryException $e) {
-            return redirect()
-                ->route('presupuesto.index')
-                ->with('error', 'No se puede eliminar: el presupuesto tiene relaciones asociadas.');
+            $this->presupuestoService->eliminar($presupuesto);
+
+            return $volver->with('ok', 'Presupuesto eliminado correctamente.');
+        } catch (QueryException $e) {
+            report($e);
+
+            return $volver->with('error', 'No se puede eliminar: el presupuesto tiene relaciones asociadas.');
+        } catch (Throwable $e) {
+            report($e);
+
+            return $volver->with('error', 'No se ha podido eliminar el presupuesto.');
         }
     }
 
@@ -184,39 +215,23 @@ class PresupuestoController extends Controller
     public function enviar(Presupuesto $presupuesto)
     {
         $this->soloComercial();
-        if (! $presupuesto->estado_presupuesto?->puedeEnviarse()) {
-            return back()->with('error', 'Solo se marca como enviado un presupuesto sin enviar.');
-        }
-        if (! $presupuesto->empresa_id) {
-            return back()->with('error', 'Indica antes a qué empresa va el presupuesto.');
-        }
 
-        $presupuesto->update([
-            'estado_presupuesto' => EstadoPresupuesto::Enviado,
-            'fecha_envio'        => today(),
-            'validez_hasta'      => $presupuesto->validez_hasta ?? today()->addDays((int) config('fundae.validez_dias')),
-        ]);
-
-        return back()->with('ok', 'Presupuesto marcado como enviado.');
+        return $this->cambiarEstado(
+            fn() => $this->presupuestoService->enviar($presupuesto),
+            'Presupuesto marcado como enviado.',
+            'No se ha podido marcar como enviado.'
+        );
     }
 
     public function aceptar(Presupuesto $presupuesto)
     {
-        $this->soloComercial();
+        $this->soloCoordinador();
 
-        if (! $presupuesto->estado_presupuesto?->puedeAceptarse()) {
-            return back()->with('error', 'Solo se pueden aceptar presupuestos sin enviar o enviados.');
-        }
-
-        DB::transaction(function () use ($presupuesto) {
-            $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Aceptado, 'fecha_respuesta' => today()]);
-            // Un posible cliente que acepta pasa a cliente
-            if ($presupuesto->empresa && $presupuesto->empresa->estado_comercial?->value === 'POTENCIAL') {
-                $presupuesto->empresa->update(['estado_comercial' => 'CLIENTE']);
-            }
-        });
-
-        return back()->with('ok', 'Presupuesto aceptado. El coordinador asignado ya puede crear el curso desde él.');
+        return $this->cambiarEstado(
+            fn() => $this->presupuestoService->enviarCliente($presupuesto),
+            'Presupuesto aceptado. El coordinador asignado ya puede crear el curso desde él.',
+            'No se ha podido aceptar el presupuesto.'
+        );
     }
 
     public function rechazar(Request $request, Presupuesto $presupuesto)
@@ -224,149 +239,38 @@ class PresupuestoController extends Controller
         $this->soloComercial();
         $datos = $request->validate(['motivo_rechazo' => 'nullable|string|max:200']);
 
-        if (! $presupuesto->estado_presupuesto?->puedeRechazarse()) {
-            return back()->with('error', 'Solo se pueden rechazar presupuestos abiertos.');
-        }
-
-        $presupuesto->update([
-            'estado_presupuesto' => EstadoPresupuesto::Rechazado,
-            'fecha_respuesta'    => today(),
-            'motivo_rechazo'     => $datos['motivo_rechazo'] ?? null,
-        ]);
-
-        return back()->with('ok', 'Presupuesto marcado como rechazado.');
+        return $this->cambiarEstado(
+            fn() => $this->presupuestoService->rechazar($presupuesto, $datos['motivo_rechazo'] ?? null),
+            'Presupuesto marcado como rechazado.',
+            'No se ha podido rechazar el presupuesto.'
+        );
     }
 
     public function pagar(Presupuesto $presupuesto)
     {
         $this->soloComercial();
 
-        if (! $presupuesto->estado_presupuesto?->puedePagarse()) {
-            return back()->with('error', 'Solo se pueden pagar presupuestos aceptados.');
-        }
-
-        if (! $presupuesto->empresa_id) {
-            return back()->with('error', 'El presupuesto no tiene empresa asignada.');
-        }
-
-        // Año del crédito: el de la fecha de bonificación, o el actual si no tiene.
-        $anio = $presupuesto->fecha_bonificado?->year ?? now()->year;
-        $importe = (float) $presupuesto->importe_bonificado;
-
-        $error = DB::transaction(function () use ($presupuesto, $anio, $importe) {
-            // Bloquea el presupuesto para evitar que se pague dos veces a la vez.
-            $presupuestoBloqueado = Presupuesto::lockForUpdate()->findOrFail($presupuesto->id);
-
-            if (! $presupuestoBloqueado->estado_presupuesto?->puedePagarse()) {
-                return 'Este presupuesto ya no se puede pagar.';
-            }
-
-            // Crédito de la empresa para ese año, bloqueado mientras se actualiza.
-            $credito = CreditoFormativo::where('empresa_id', $presupuestoBloqueado->empresa_id)
-                ->where('año', $anio)
-                ->lockForUpdate()
-                ->first();
-
-            if (! $credito) {
-                return "La empresa no tiene crédito formativo registrado para {$anio}.";
-            }
-
-            $disponible = (float) $credito->importe_total - (float) $credito->importe_consumido;
-
-            if ($importe > $disponible) {
-                return 'Crédito insuficiente: quedan ' . number_format($disponible, 2, ',', '.') . ' € disponibles.';
-            }
-
-            $credito->increment('importe_consumido', $importe);
-            $presupuestoBloqueado->update([
-                'estado_presupuesto' => EstadoPresupuesto::Pagado,
-            ]);
-
-            return null;
-        });
-
-        if ($error !== null) {
-            return back()->with('error', $error);
-        }
-
-        return back()->with('ok', 'Presupuesto pagado y descontado del crédito de la empresa.');
+        return $this->cambiarEstado(
+            fn() => $this->presupuestoService->pagar($presupuesto),
+            'Presupuesto pagado y descontado del crédito de la empresa.',
+            'No se ha podido registrar el pago.'
+        );
     }
 
     public function cancelar(Presupuesto $presupuesto)
     {
         $this->soloComercial();
 
-        if (! $presupuesto->estado_presupuesto?->puedeCancelarse()) {
-            return back()->with('error', 'Este presupuesto ya no se puede cancelar.');
-        }
-        if ($presupuesto->cursos()->exists()) {
-            return back()->with('error', 'Ya hay un curso creado desde este presupuesto.');
-        }
-
-        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Cancelado]);
-
-        return back()->with('ok', 'Presupuesto cancelado.');
+        return $this->cambiarEstado(
+            fn() => $this->presupuestoService->cancelar($presupuesto),
+            'Presupuesto cancelado.',
+            'No se ha podido cancelar el presupuesto.'
+        );
     }
 
     /* =========================================================
-     *  API (JSON)
+     *  VALIDACIÓN
      * ========================================================= */
-
-    public function listarPresupuesto()
-    {
-        return response()->json(Presupuesto::all());
-    }
-
-    public function obtenerPresupuestoPorID($id)
-    {
-        $presupuesto = Presupuesto::findOrFail($id);
-
-        return response()->json($presupuesto, 200);
-    }
-
-    public function agregarPresupuesto(Request $request)
-    {
-        $datos = $request->validate($this->reglas(), $this->mensajes());
-
-        return response()->json(Presupuesto::create($datos), 201);
-    }
-
-    public function actualizarPresupuesto($id, Request $request)
-    {
-        $presupuesto = Presupuesto::findOrFail($id);
-
-        $datos = $request->validate($this->reglas(false), $this->mensajes());
-
-        $presupuesto->update($datos);
-
-        return response()->json($presupuesto, 200);
-    }
-
-    public function eliminarPresupuesto($id)
-    {
-        $presupuesto = Presupuesto::findOrFail($id);
-
-        $presupuesto->delete();
-
-        return response()->json(['mensaje' => 'presupuesto eliminado'], 200);
-    }
-
-    /* =========================================================
-     *  AUXILIARES (compartidos por formulario y API)
-     * ========================================================= */
-
-    // Reglas mínimas de la API (compatibles con lo que había)
-    private function reglas(bool $creando = true): array
-    {
-        return [
-            'empresa_id'         => ['required', 'integer', 'exists:empresa,id'],
-            'formacion_id'       => ['required', 'integer', 'exists:formacion,id'],
-            'horas_totales'      => ['required', 'numeric', 'min:1'],
-            'numero_alumnos'     => ['required', 'integer', 'min:1'],
-            'importe_bonificado' => ['required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
-            'fecha_bonificado'   => $creando ? ['required', 'date', 'after_or_equal:today'] : ['required', 'date'],
-        ];
-    }
 
     // Formulario web completo
     private function validar(Request $request, bool $creando = true): array
@@ -374,7 +278,7 @@ class PresupuestoController extends Controller
         $datos = $request->validate([
             'empresa_id'            => ['required', 'integer', Rule::exists('empresa', 'id')],
             'contacto_id'           => ['nullable', 'integer', Rule::exists('empresa_contacto', 'id')->where('empresa_id', $request->input('empresa_id'))],
-            'coordinador_id'        => ['nullable', 'integer', Rule::in($this->coordinadores()->keys()->all())],
+            'coordinador_id'        => ['nullable', 'integer', Rule::in($this->presupuestoService->coordinadores()->keys()->all())],
             'formacion_id'          => ['required', 'integer', 'exists:formacion,id'],
             'modalidad'             => ['required', Rule::enum(Modalidad::class)],
             'nivel'                 => ['required', Rule::enum(NivelFormacion::class)],
@@ -400,7 +304,7 @@ class PresupuestoController extends Controller
         // El desglose tiene que sumar el total
         $suma = round((float) $datos['coste_directos'] + (float) $datos['coste_indirectos'] + (float) $datos['coste_organizacion'], 2);
         if (abs($suma - round((float) $datos['importe_bonificado'], 2)) > 0.01) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'coste_directos' => 'Directos + indirectos + organización (' . number_format($suma, 2, ',', '.') . ' €) tiene que dar el importe total.',
             ]);
         }
@@ -429,12 +333,49 @@ class PresupuestoController extends Controller
         ];
     }
 
+    /* =========================================================
+     *  AUXILIARES
+     * ========================================================= */
+
+    private function formulario(?Presupuesto $presupuesto, ?int $empresaId = null)
+    {
+        [$rol, $nombre] = $this->rolYNombre();
+
+        return view('presupuesto.formulario', compact('rol', 'nombre') + $this->presupuestoService->datosFormulario(
+            $rol,
+            $presupuesto,
+            $empresaId,
+            Auth::user()->persona_id
+        ));
+    }
+
+    private function cambiarEstado(\Closure $accion, string $ok, string $fallo): RedirectResponse
+    {
+        try {
+            $accion();
+
+            return back()->with('ok', $ok);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, $fallo);
+        }
+    }
+
+    private function rolActual(): ?string
+    {
+        return Rol::principal(Auth::user()->persona_id);
+    }
+
     // Las acciones de estado son del comercial (y del administrador)
     private function soloComercial(): void
     {
-        abort_unless($this->puedeGestionar(Rol::principal(Auth::user()->persona_id)), 403);
+        abort_unless($this->puedeGestionar($this->rolActual()), 403);
     }
-
+    private function soloCoordinador(): void
+    {
+        abort_unless($this->rolActual() === TipoRol::Coordinador->value, 403);
+    }
     private function puedeGestionar(?string $rol): bool
     {
         return in_array($rol, [TipoRol::Comercial->value, TipoRol::Administrador->value], true);
@@ -444,71 +385,21 @@ class PresupuestoController extends Controller
     private function comprobarVisible(Presupuesto $presupuesto, ?string $rol): void
     {
         if ($rol === TipoRol::Coordinador->value) {
-            abort_unless($presupuesto->personas()->where('persona.id', Auth::user()->persona_id)->exists(), 404);
+            abort_unless($this->presupuestoService->estaAsignado($presupuesto, Auth::user()->persona_id), 404);
         }
     }
 
-    // Quien lo crea queda asignado; el coordinador elegido también (es quien creará el curso)
-    private function asignar(Presupuesto $presupuesto, ?int $coordinador): void
+    private function errorAtras(Throwable $e, string $mensaje): RedirectResponse
     {
-        PresupuestoPersona::firstOrCreate(['presupuesto_id' => $presupuesto->id, 'persona_id' => Auth::user()->persona_id]);
+        report($e);
 
-        $coordinadores = $this->coordinadores()->keys();
-        PresupuestoPersona::where('presupuesto_id', $presupuesto->id)->whereIn('persona_id', $coordinadores)
-            ->where('persona_id', '!=', Auth::user()->persona_id)->when($coordinador, fn ($q) => $q->where('persona_id', '!=', $coordinador))->delete();
-        if ($coordinador) {
-            PresupuestoPersona::firstOrCreate(['presupuesto_id' => $presupuesto->id, 'persona_id' => $coordinador]);
-        }
+        return back()->withInput()->with('error', $mensaje);
     }
 
-    // [persona_id => nombre] de los coordinadores
-    private function coordinadores()
+    private function errorVista(Throwable $e, string $mensaje): never
     {
-        return Persona::whereIn('id', Rol::where('rol', TipoRol::Coordinador->value)->join('rol_persona', 'rol_persona.rol_id', '=', 'rol.id')->select('rol_persona.persona_id'))
-            ->orderBy('nombre')->get()->mapWithKeys(fn ($p) => [$p->id => trim($p->nombre . ' ' . $p->primer_apellido)]);
-    }
+        report($e);
 
-    private function datosFormulario(?Presupuesto $presupuesto, ?int $empresaId = null): array
-    {
-        [$rol, $nombre] = $this->rolYNombre();
-
-        $empresas = Empresa::visiblesPara($rol)->conRol(RolEmpresa::Cliente)->where('activo', true)->orderBy('nombre')->get();
-        $anio = ($presupuesto?->fecha_inicio_prevista ?? today())->year;
-
-        // Datos de cada empresa para los cálculos en pantalla
-        $infoEmpresas = $empresas->mapWithKeys(function ($e) use ($anio, $presupuesto) {
-            $credito = $this->comercial->credito($e, $anio, $presupuesto?->id);
-
-            return [$e->id => [
-                'trabajadores'   => $e->total_trabajadores,
-                'cofinanciacion' => $this->comercial->cofinanciacionPct($e->total_trabajadores),
-                'org_max'        => $this->comercial->organizacionMaximaPct($e->total_trabajadores),
-                'credito'        => $credito['registrado'] ? $credito['disponible'] : null,
-                'encomienda'     => $e->tieneEncomienda(),
-            ]];
-        });
-        $contactos = EmpresaContacto::whereIn('empresa_id', $empresas->pluck('id'))->orderByDesc('principal')->orderBy('nombre')->get()
-            ->groupBy('empresa_id')->map(fn ($g) => $g->map(fn ($c) => ['id' => $c->id, 'nombre' => $c->nombre . ($c->cargo ? ' · ' . $c->cargo : '')])->values());
-
-        $coordinadorActual = $presupuesto?->personas()->whereIn('persona.id', $this->coordinadores()->keys())->value('persona.id');
-
-        return [
-            'rol'               => $rol,
-            'nombre'            => $nombre,
-            'presupuesto'       => $presupuesto,
-            'empresaId'         => $presupuesto?->empresa_id ?? $empresaId,
-            'empresas'          => $empresas->pluck('nombre', 'id'),
-            'infoEmpresas'      => $infoEmpresas,
-            'contactos'         => $contactos,
-            'coordinadores'     => $this->coordinadores(),
-            'coordinadorActual' => $coordinadorActual,
-            'formaciones'       => Formacion::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
-            'horasFormaciones'  => Formacion::pluck('horas_totales', 'id'),
-            'modalidades'       => collect(Modalidad::cases())->mapWithKeys(fn ($m) => [$m->value => ucfirst(strtolower($m->value))])->all(),
-            'niveles'           => collect(NivelFormacion::cases())->mapWithKeys(fn ($n) => [$n->value => $n->texto()])->all(),
-            'modulos'           => config('fundae.modulos'),
-            'reparto'           => config('fundae.reparto_por_defecto'),
-            'validezDias'       => (int) config('fundae.validez_dias'),
-        ];
+        abort(500, $mensaje);
     }
 }

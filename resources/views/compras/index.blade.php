@@ -20,10 +20,63 @@
         <x-interfaz.panel.metrica titulo="Registradas este mes" :valor="$resumen['esteMes']" />
     </div>
 
+    <form id="filtros-compras" method="GET" action="{{ route('compra.index') }}"
+          class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
+
+        <input type="hidden" name="estado" value="{{ $filtro }}" data-fijo>
+
+
+
+        <div class="w-32 shrink-0">
+            <label for="numero_factura" class="mb-1 block text-xs font-medium text-slate-700">Nº factura</label>
+            <input id="numero_factura" name="numero_factura" type="search" value="{{ $numeroFactura ?? '' }}" placeholder="Número..."
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
+        <div class="min-w-32 flex-1">
+            <x-formulario.buscador-desplegable
+                name="proveedor"
+                label="Proveedor"
+                placeholder="Escribe o selecciona..."
+                texto-todos="-- Todos los proveedores --"
+                :options="$proveedoresFiltro ?? []"
+                :value="$proveedorTexto ?? ''"
+            />
+        </div>
+        <div class="w-40 shrink-0">
+            <label for="vencimiento" class="mb-1 block text-xs font-medium text-slate-700">Vencimiento</label>
+            <select id="vencimiento" name="vencimiento"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                <option value="">Todos</option>
+                <option value="vencidas" @selected(($vencimiento ?? '') === 'vencidas')>Vencidas</option>
+                <option value="semana" @selected(($vencimiento ?? '') === 'semana')>Vencen esta semana</option>
+            </select>
+        </div>
+                <div class="w-32 shrink-0">
+            <label for="fecha_desde" class="mb-1 block text-xs font-medium text-slate-700">Fecha desde</label>
+            <input id="fecha_desde" name="fecha_desde" type="date" value="{{ $fDesde ?? '' }}"
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
+        <div class="w-32 shrink-0">
+            <label for="fecha_hasta" class="mb-1 block text-xs font-medium text-slate-700">Hasta</label>
+            <input id="fecha_hasta" name="fecha_hasta" type="date" value="{{ $fHasta ?? '' }}"
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
+        <div class="flex shrink-0 items-center">
+            <button type="button" id="limpiar-filtros" title="Quitar filtros"
+                    class="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-stone-100">
+                Limpiar
+            </button>
+        </div>
+    </form>
+
+    <div id="listado-compras">
     <x-interfaz.panel.tarjeta titulo="Facturas de compra">
         <nav aria-label="Filtrar por estado" class="mb-4 flex flex-wrap gap-1">
             @foreach ($pestanas as $clave => [$texto, $cuenta])
-                <a href="{{ route('compra.index', ['estado' => $clave]) }}" @if ($filtro === $clave) aria-current="page" @endif
+                <a href="{{ route('compra.index', array_merge(array_filter(request()->except('estado'), fn ($v) => $v !== null && $v !== ''), ['estado' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
                     class="rounded-lg px-3 py-2 text-sm font-semibold {{ $filtro === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-100' }}">
                     {{ $texto }} <span class="opacity-70">{{ $cuenta }}</span>
                 </a>
@@ -66,5 +119,63 @@
             @endforeach
         </x-tabla.tabla>
     </x-interfaz.panel.tarjeta>
+    </div>
+
+    <script>
+        (() => {
+            const form = document.getElementById('filtros-compras');
+            const listado = document.getElementById('listado-compras');
+            const limpiar = document.getElementById('limpiar-filtros');
+            let temporizador;
+            let controlador;
+
+            const recargarListado = async () => {
+                const params = new URLSearchParams(new FormData(form));
+                [...params.keys()].forEach(k => {
+                    if (!params.get(k)) params.delete(k);
+                });
+                const url = form.action + (params.toString() ? '?' + params : '');
+
+                controlador?.abort();
+                controlador = new AbortController();
+
+                try {
+                    const respuesta = await fetch(url, {
+                        signal: controlador.signal
+                    });
+                    const html = await respuesta.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nuevo = doc.getElementById('listado-compras');
+
+                    if (nuevo) {
+                        listado.innerHTML = nuevo.innerHTML;
+                        history.replaceState(null, '', url);
+                    }
+                } catch (error) {
+                    if (error.name !== 'AbortError') console.error(error);
+                }
+            };
+
+            const programar = () => {
+                clearTimeout(temporizador);
+                temporizador = setTimeout(recargarListado, 300);
+            };
+
+            form.addEventListener('input', programar);
+            form.addEventListener('change', programar);
+
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                clearTimeout(temporizador);
+                recargarListado();
+            });
+
+            limpiar.addEventListener('click', () => {
+                form.querySelectorAll('input:not([data-fijo]), select').forEach(campo => { campo.value = ''; });
+                clearTimeout(temporizador);
+                recargarListado();
+            });
+        })();
+    </script>
 
 </x-interfaz.layout.app>

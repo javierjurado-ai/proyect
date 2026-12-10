@@ -64,17 +64,41 @@
                 </div>
             </fieldset>
 
+                        {{-- Solo para empresas de tipo Cliente (se muestra al marcar el tipo; ver script al final) --}}
+            <div id="bloque-cliente">
             <fieldset class="mb-8">
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Datos comerciales (clientes)</legend>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
                     <x-formulario.entrada name="sector" label="Sector" maxlength="80" :value="$empresa->sector ?? ''" />
-                    <x-formulario.seleccion name="estado_comercial" label="Estado comercial" placeholder="-- Sin indicar --"
-                        :options="collect(\App\Models\Enums\EstadoComercial::cases())->mapWithKeys(fn ($e) => [$e->value => $e->texto()])"
-                        :value="$editando ? ($empresa->estado_comercial?->value ?? '') : 'POTENCIAL'" />
+                    
                     <x-formulario.seleccion name="comercial_id" label="Comercial asignado" placeholder="-- Sin asignar --"
                         :options="$comerciales ?? []" :value="$empresa->comercial_id ?? ($editando ? '' : auth()->user()->persona_id)" />
                 </div>
             </fieldset>
+
+            <fieldset class="mb-8">
+                <legend class="mb-1 text-sm font-semibold uppercase tracking-wide text-marca-800">Crédito de formación (FUNDAE)</legend>
+                <p class="mb-3 text-xs text-slate-500">
+                    La fecha de creación marca las empresas de nueva creación (su crédito es de 65 € por trabajador nuevo).
+                    Las empresas de un mismo grupo pueden gastar el crédito del conjunto, cada una hasta lo que cotiza por formación profesional.
+                </p>
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+                    <x-formulario.entrada name="fecha_creacion" label="Fecha de creación" type="date" max="{{ today()->toDateString() }}"
+                        :value="$editando ? ($empresa->fecha_creacion?->toDateString() ?? '') : ''" />
+                    <x-formulario.seleccion name="grupo_mercantil_id" label="Grupo de empresas" placeholder="-- No pertenece a un grupo --"
+                        :options="($gruposMercantiles ?? collect())->all() + ['nuevo' => '+ Nuevo grupo…']"
+                        :value="$empresa->grupo_mercantil_id ?? ''" />
+                    <x-formulario.entrada name="grupo_nuevo" id="grupo_nuevo" label="Nombre del nuevo grupo" maxlength="100"
+                        placeholder="Por ejemplo, Grupo Hoteles del Sur" contenedor="campo-grupo-nuevo" :value="''" />
+                </div>
+                @if ($editando && $empresa->grupoMercantil)
+                    <p class="mt-2 text-xs text-slate-500">
+                        Comparte crédito con:
+                        {{ $empresa->grupoMercantil->empresas->where('id', '!=', $empresa->id)->pluck('nombre')->implode(', ') ?: 'ninguna otra empresa todavía' }}.
+                    </p>
+                @endif
+            </fieldset>
+            </div>
 
             @php
                 $tipos = $tipos ?? [];
@@ -142,6 +166,36 @@
     </section>
 
     <script>
+        // Grupo de empresas: el nombre solo hace falta al crear uno nuevo
+        (() => {
+            const sel = document.getElementById('grupo_mercantil_id');
+            const caja = document.querySelector('.campo-grupo-nuevo');
+            if (!sel || !caja) return;
+            const ver = () => { caja.style.display = sel.value === 'nuevo' ? '' : 'none'; if (sel.value === 'nuevo') document.getElementById('grupo_nuevo')?.focus(); };
+            sel.addEventListener('change', ver);
+            caja.style.display = sel.value === 'nuevo' ? '' : 'none';
+        })();
+
+                // Datos comerciales y crédito FUNDAE: solo si la empresa es de tipo Cliente.
+        // Los campos ocultos se desactivan para que no se envíen (así no se asigna comercial a una formadora).
+        (() => {
+            const form = document.getElementById('empresa-form');
+            const bloque = document.getElementById('bloque-cliente');
+            if (!form || !bloque) return;
+            const cliente = form.querySelector('input[name="roles[]"][value="CLIENTE"]');
+
+            const ver = () => {
+                const visible = !!cliente && cliente.checked;
+                bloque.hidden = !visible;
+                bloque.querySelectorAll('input, select, textarea').forEach(c => { c.disabled = !visible; });
+            };
+
+            form.addEventListener('change', (e) => { if (e.target === cliente) ver(); });
+            // "Limpiar" (reset) no lanza change: se vuelve a calcular cuando el navegador termina de restablecer
+            form.addEventListener('reset', () => setTimeout(ver));
+            ver();
+        })();
+
         const cif = document.getElementById('cif');
         document.getElementById('empresa-form').addEventListener('submit', () => {
             cif.value = cif.value.replace(/\s+/g, '').toUpperCase();

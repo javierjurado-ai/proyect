@@ -5,13 +5,13 @@
 
     $puedeGestionar = in_array(
         $rol,
-        [\App\Models\Enums\TipoRol::Comercial->value, \App\Models\Enums\TipoRol::Administrador->value],
+        [\App\Models\Enums\TipoRol::Coordinador->value, \App\Models\Enums\TipoRol::Administrador->value],
         true,
     );
 
     $puedePresupuestar = in_array(
         $rol,
-        [\App\Models\Enums\TipoRol::Coordinador->value, \App\Models\Enums\TipoRol::Administrador->value],
+        [\App\Models\Enums\TipoRol::Comercial->value, \App\Models\Enums\TipoRol::Administrador->value],
         true,
     );
 @endphp
@@ -23,24 +23,6 @@
             subtitulo="Crédito FUNDAE de cada empresa en {{ $anio }}: lo asignado, lo gastado y lo que queda por aprovechar"
         >
             <x-slot:acciones>
-                {{-- Selector de año --}}
-                <form method="GET" action="{{ route('credito.index') }}" class="flex items-center gap-2">
-                    <label for="anio" class="text-sm font-medium text-slate-600">Año</label>
-                    <select
-                        id="anio"
-                        name="anio"
-                        onchange="this.form.submit()"
-                        class="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-semibold text-marca-950 focus:outline-none focus:ring-2 focus:ring-marca-700"
-                    >
-                        @foreach ($anios as $a)
-                            <option value="{{ $a }}" @selected($a === $anio)>{{ $a }}</option>
-                        @endforeach
-                    </select>
-                    <noscript>
-                        <button class="{{ $boton }} border border-stone-300 bg-white">Ver</button>
-                    </noscript>
-                </form>
-
                 <a
                     href="{{ route('credito.create', ['anio' => $anio]) }}"
                     class="{{ $boton }} bg-marca-800 text-white hover:bg-marca-900"
@@ -53,7 +35,6 @@
 
     <x-interfaz.panel.avisos />
 
-    {{-- Aviso de caducidad (solo para el año en curso) --}}
     @if ($diasParaCaducar !== null && $resumen['disponible'] > 0)
         <div class="mb-6 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
             <svg
@@ -76,12 +57,11 @@
         </div>
     @endif
 
-    {{-- Indicadores --}}
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-interfaz.panel.metrica
             titulo="Crédito asignado"
             :valor="$euros($resumen['total'])"
-            :detalle="$filas->count() . ' ' . ($filas->count() === 1 ? 'empresa' : 'empresas') . ' con crédito'"
+            :detalle="($numEmpresas ?? $filas->count()) . ' ' . (($numEmpresas ?? $filas->count()) === 1 ? 'empresa' : 'empresas') . ' con crédito'"
         />
 
         <x-interfaz.panel.metrica
@@ -112,7 +92,77 @@
         </div>
     </div>
 
-    {{-- Crédito por empresa --}}
+    <form id="filtros-creditos" method="GET" action="{{ route('credito.index') }}"
+          class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
+
+        @if ($puedeGestionar)
+            <div class="w-28 shrink-0">
+                <label for="anio" class="mb-1 block text-xs font-medium text-slate-700">Año</label>
+                <select id="anio" name="anio" data-fijo
+                        class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-semibold text-marca-950 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                    @foreach ($anios as $a)
+                        <option value="{{ $a }}" @selected($a === $anio)>{{ $a }}</option>
+                    @endforeach
+                </select>
+            </div>
+        @else
+            <input type="hidden" name="anio" value="{{ $anio }}" data-fijo>
+        @endif
+
+        <div class="min-w-32 flex-1">
+            <x-formulario.buscador-desplegable
+                name="empresa"
+                label="Empresa"
+                placeholder="Escribe o selecciona..."
+                texto-todos="-- Todas las empresas --"
+                :options="$empresasFiltro ?? []"
+                :value="$empresaNombre ?? ''"
+            />
+        </div>
+
+        <div class="w-32 shrink-0">
+            <label for="cif" class="mb-1 block text-xs font-medium text-slate-700">CIF</label>
+            <input id="cif" name="cif" type="search" value="{{ $cif ?? '' }}" placeholder="CIF..."
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
+        <div class="w-36 shrink-0">
+            <label for="estado" class="mb-1 block text-xs font-medium text-slate-700">Estado</label>
+            <select id="estado" name="estado"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                <option value="">Todos</option>
+                @foreach ($estadosFiltro ?? ['agotado' => 'Agotado', 'casi_agotado' => 'Casi agotado', 'en_uso' => 'En uso', 'sin_usar' => 'Sin usar'] as $val => $text)
+                    <option value="{{ $val }}" @selected(($estado ?? '') === $val)>{{ $text }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        <div class="w-40 shrink-0">
+            <label for="libre" class="mb-1 block text-xs font-medium text-slate-700">Libre estimado</label>
+            <select id="libre" name="libre"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
+                <option value="">Todos</option>
+                <option value="si" @selected(($libre ?? '') === 'si')>Con crédito libre</option>
+                <option value="no" @selected(($libre ?? '') === 'no')>Sin crédito libre</option>
+            </select>
+        </div>
+
+        <div class="flex shrink-0 items-center pb-1.5">
+            <label class="flex items-center gap-1.5 text-sm text-slate-700">
+                <input type="checkbox" name="avisos" value="1" @checked($conAvisos ?? false)
+                       class="rounded border-slate-300 text-marca-800 focus:ring-marca-700"> Con avisos
+            </label>
+        </div>
+
+        <div class="flex shrink-0 items-center">
+            <button type="button" id="limpiar-filtros" title="Quitar filtros"
+                    class="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-stone-100">
+                Limpiar
+            </button>
+        </div>
+    </form>
+
+    <div id="listado-creditos">
     <x-interfaz.panel.tarjeta titulo="Crédito por empresa" class="mb-6">
         <p class="-mt-2 mb-4 text-sm text-slate-500">
             Ordenadas por crédito libre estimado (disponible menos presupuestos aceptados aún sin curso):
@@ -121,6 +171,7 @@
 
         <x-tabla.tabla
             vacio="No hay créditos registrados en {{ $anio }}."
+            :paginacion="$filas"
             :columnas="[
                 'Empresa',
                 ['Trab.', 'right'],
@@ -149,6 +200,11 @@
                             <span class="text-slate-500">Empresa #{{ $f->credito->empresa_id }}</span>
                         @endif
 
+                        @if ($f->grupo)
+                            <p class="mt-1 text-xs text-marca-800" title="Comparte el crédito con: {{ collect($f->grupo['empresas'])->pluck('nombre')->implode(', ') }}">
+                                Comparte crédito: {{ $f->grupo['nombre'] }} · libre del grupo {{ $euros(max(0, $f->grupo['disponible'])) }}{{ $f->grupo['limitado_por'] === 'cotizacion' ? ' · tope por su cotización' : '' }}
+                            </p>
+                        @endif
                         @if ($f->aviso)
                             <p class="mt-1 text-xs font-medium text-amber-700">⚠ {{ $f->aviso }}</p>
                         @endif
@@ -206,10 +262,6 @@
                             @if ($puedeGestionar)
                                 <x-tabla.boton-editar :href="route('credito.edit', $f->credito->id)" />
 
-                                <x-tabla.boton-eliminar
-                                    :action="route('credito.destroy', $f->credito->id)"
-                                    mensaje="¿Eliminar el crédito {{ $anio }} de esta empresa?"
-                                />
                             @endif
                         </div>
                     </td>
@@ -218,7 +270,8 @@
         </x-tabla.tabla>
     </x-interfaz.panel.tarjeta>
 
-    {{-- Clientes sin crédito ese año --}}
+    </div>
+
     @if ($puedeGestionar)
         <x-interfaz.panel.tarjeta titulo="Empresas sin crédito registrado en {{ $anio }}">
             @if ($empresasSinCredito->isEmpty())
@@ -257,4 +310,73 @@
             @endif
         </x-interfaz.panel.tarjeta>
     @endif
+
+    <script>
+        (() => {
+            const form = document.getElementById('filtros-creditos');
+            const listado = document.getElementById('listado-creditos');
+            const limpiar = document.getElementById('limpiar-filtros');
+            let temporizador;
+            let controlador;
+
+            const recargarListado = async () => {
+                const params = new URLSearchParams(new FormData(form));
+                [...params.keys()].forEach(k => {
+                    if (!params.get(k)) params.delete(k);
+                });
+                const url = form.action + (params.toString() ? '?' + params : '');
+
+                controlador?.abort();
+                controlador = new AbortController();
+
+                try {
+                    const respuesta = await fetch(url, {
+                        signal: controlador.signal
+                    });
+                    const html = await respuesta.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nuevo = doc.getElementById('listado-creditos');
+
+                    if (nuevo) {
+                        listado.innerHTML = nuevo.innerHTML;
+                        history.replaceState(null, '', url);
+                    }
+                } catch (error) {
+                    if (error.name !== 'AbortError') console.error(error);
+                }
+            };
+
+            const programar = () => {
+                clearTimeout(temporizador);
+                temporizador = setTimeout(recargarListado, 300);
+            };
+
+            form.addEventListener('input', (e) => {
+                if (e.target.name !== 'anio') programar();
+            });
+
+            form.addEventListener('change', (e) => {
+                if (e.target.name === 'anio') {
+                    form.submit();
+                    return;
+                }
+                programar();
+            });
+
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                clearTimeout(temporizador);
+                recargarListado();
+            });
+
+            limpiar.addEventListener('click', () => {
+                form.querySelectorAll('input:not([data-fijo]), select:not([data-fijo])').forEach(campo => {
+                    if (campo.type === 'checkbox') campo.checked = false;
+                    else campo.value = '';
+                });
+                clearTimeout(temporizador);
+                recargarListado();
+            });
+        })();
+    </script>
 </x-interfaz.layout.app>

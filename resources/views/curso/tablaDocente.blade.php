@@ -14,6 +14,8 @@
         ->values();
 @endphp
 
+@include('curso.partials.horarioDocenteScript')
+
 <x-interfaz.layout.app titulo="Agregar docentes · {{ $tituloCurso }}" :rol="$rol" :usuario="$nombre"
     :contadores="$contadores ?? []">
 
@@ -30,49 +32,19 @@
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
+    {{-- Errores del servidor al guardar (por ejemplo, un choque de horario) --}}
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+    @endif
+
     {{-- Estado compartido entre el formulario principal y la ventana emergente --}}
-    <div x-data="{
+    <div x-data="docentesCurso({
         personas: @js($lista),
-        elegidos: [], // [{ id, nombre, doc, datos: { campo: valor } }]
-        buscar: '',
-        abierto: false,
-        pendiente: null, // persona cuyo formulario está abierto
-        error: '',
-        requeridos: [
-            'empresa_id', 'categoria', 'tipo_contrato', 'convenio', 'IBAN',
-            'numero_horas', 'fecha_inicio', 'fecha_fin'
-        ],
-        get disponibles() {
-            const q = this.buscar.toLowerCase();
-            return this.personas.filter(p =>
-                !this.elegidos.some(e => e.id === p.id) &&
-                (p.nombre + ' ' + p.doc).toLowerCase().includes(q));
-        },
-        abrir(p) {
-            this.pendiente = p;
-            this.error = '';
-            this.$refs.mform.reset();
-            this.abierto = true;
-        },
-        cerrar() {
-            this.abierto = false;
-            this.pendiente = null;
-            this.error = '';
-        },
-        confirmar() {
-            const datos = Object.fromEntries(new FormData(this.$refs.mform));
-            delete datos.curso_id;
-            delete datos._token;
-            const faltan = this.requeridos.filter(c => !datos[c]);
-            if (faltan.length) {
-                this.error = 'Completa todos los campos obligatorios antes de agregar al docente.';
-                return;
-            }
-            this.elegidos.push({ ...this.pendiente, datos });
-            this.cerrar();
-        },
-        quitar(p) { this.elegidos = this.elegidos.filter(e => e.id !== p.id); }
-    }" @keydown.escape.window="cerrar()">
+        sesionesCurso: @js($disponibilidad['sesionesCurso']),
+        horarioCurso: @js($disponibilidad['horarioCurso']),
+        ocupadas: @js((object) $disponibilidad['ocupadas']),
+        estados: @js((object) $disponibilidad['estados']),
+    })" @keydown.escape.window="cerrar()">
 
         {{-- FORMULARIO PRINCIPAL: solo envía los alumnos ya completados --}}
         <form method="POST" action="{{ $action }}">
@@ -95,14 +67,27 @@
                         <input type="search" x-model="buscar" placeholder="Buscar por nombre o DNI..."
                             class="mb-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
 
+                        <label class="mb-3 flex items-center gap-2 text-sm text-slate-700">
+                            <input type="checkbox" x-model="soloLibres" class="rounded border-slate-300">
+                            Solo personas libres en el horario del curso
+                        </label>
+
                         <ul
                             class="max-h-80 divide-y divide-stone-200 overflow-y-auto rounded-lg border border-stone-200">
                             <template x-for="p in disponibles" :key="p.id">
                                 <li>
                                     <button type="button" @click="abrir(p)"
-                                        class="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-stone-50">
-                                        <span x-text="p.nombre"></span>
-                                        <span class="font-mono text-xs text-slate-500" x-text="p.doc"></span>
+                                        class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-stone-50">
+                                        <span class="min-w-0">
+                                            <span class="block" x-text="p.nombre"></span>
+                                            <span class="block truncate text-xs text-slate-500"
+                                                x-text="estadoDe(p.id).detalle || p.doc"></span>
+                                        </span>
+                                        <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold"
+                                            :class="estadoDe(p.id).estado === 'choca'
+                                                ? 'border-red-200 bg-red-50 text-red-800'
+                                                : 'border-emerald-200 bg-emerald-50 text-emerald-800'"
+                                            x-text="estadoDe(p.id).texto"></span>
                                     </button>
                                 </li>
                             </template>
@@ -166,6 +151,8 @@
 
                 <form x-ref="mform" @submit.prevent="confirmar()" class="px-6 py-5">
                     @include('curso.formularioDocente', ['incrustado' => true])
+
+                    @include('curso.partials.horarioDocente')
 
                     <p x-show="error" x-text="error" class="mb-4 text-sm font-semibold text-red-700"></p>
 

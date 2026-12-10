@@ -80,10 +80,16 @@ class DatosPruebaCoordinadorSeeder extends Seeder
                         ]);
                     }
                 }
-                // Teleformación: porcentaje de la plataforma
+                // Teleformación: actividades y horas de conexión de la plataforma
                 if ($c->modalidad?->value !== 'PRESENCIAL') {
                     foreach ($c->alumnos as $a) {
-                        $a->update(['porcentaje_teleformacion' => $a->id === $ultimo->id ? 55 : 80 + ($a->id % 20)]);
+                        $horasTele = (float) $c->horas_teleformacion;
+                        $malo = $a->id === $ultimo->id;
+                        $a->update([
+                            'porcentaje_actividades'   => $malo ? 55 : 80 + ($a->id % 20),
+                            'horas_conexion'           => round($horasTele * ($malo ? 0.6 : 0.8 + ($a->id % 20) / 100), 2),
+                            'porcentaje_teleformacion' => $malo ? 55 : 80 + ($a->id % 20),
+                        ]);
                     }
                 }
             }

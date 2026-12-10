@@ -3,13 +3,13 @@
 namespace App\Models;
 
 use App\Models\Enums\EstadoCurso;
-use App\Models\Enums\EstadoProceso;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\Turno;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class Curso extends Model
@@ -20,7 +20,7 @@ class Curso extends Model
 
     protected $fillable = [
         'codigo_accion',
-        'codigo_grupo',        
+        'codigo_grupo',
         'fecha_inicio',
         'fecha_fin',
         'hora_inicio',
@@ -39,12 +39,11 @@ class Curso extends Model
         'presupuesto_id',
         'formacion_id',
         'empresa_id',
-        'estado_curso',
-        //eliminar cuando se elimine la columna curso.peticiones_logistica_id
-        'peticiones_logistica_id',
+        'estado_curso',        
         'cerrado_at',
         'cancelado_at',
         'motivo_cancelacion',
+    
     ];
 
     protected $casts = [
@@ -57,8 +56,8 @@ class Curso extends Model
         'nivel_formacion'     => 'integer',
         'cerrado_at'          => 'datetime',
         'cancelado_at'        => 'datetime',
-        // Columna guardada (NO_INICIADO, EN_PROCESO...). El estado calculado es estado()
-        'estado_curso'        => EstadoProceso::class,
+        // Columna guardada (NO_INICIADO, EN_PROCESO...). Se rellena sola en booted() con estado()
+        'estado_curso'        => EstadoCurso::class,
     ];
 
     // --- Relaciones "pertenece a" ---
@@ -72,7 +71,38 @@ class Curso extends Model
     {
         return $this->belongsTo(Presupuesto::class, 'presupuesto_id', 'id');
     }
+    public function plazasMaximas(): ?int
+    {
+        return $this->presupuesto?->numero_alumnos;
+    }
 
+    public function plazasOcupadas(): int
+    {
+        return $this->alumnos()->count();
+    }
+
+    public function plazasLibres(): int
+    {
+        return max(0, ($this->plazasMaximas() ?? 0) - $this->plazasOcupadas());
+    }
+
+    public function puedeAgregarAlumnos(): bool
+    {
+        return $this->presupuesto_id !== null
+            && $this->plazasOcupadas() < $this->plazasMaximas();
+    }
+    public function motivoSinAlumnos(): ?string
+    {
+        if (! $this->presupuesto_id) {
+            return 'El curso necesita un presupuesto antes de agregar alumnos.';
+        }
+
+        if ($this->plazasOcupadas() >= $this->plazasMaximas()) {
+            return "Se ha alcanzado el límite de alumnos del presupuesto ({$this->plazasMaximas()}).";
+        }
+
+        return null;
+    }
     public function centro(): BelongsTo
     {
         return $this->belongsTo(Centro::class, 'centro_id', 'id');
@@ -103,14 +133,6 @@ class Curso extends Model
     public function contactosCentro(): HasMany
     {
         return $this->hasMany(CentroContactos::class, 'curso_id', 'id');
-    }
-
-    // Peticiones de material del curso (un curso puede tener varias)
-    // OBSOLETO: lo usan CursoController y curso/visualizar.blade.php.
-    // Quitar cuando se elimine curso.peticiones_logistica_id y se cambie a peticionesLogistica()
-    public function peticionLogistica(): BelongsTo
-    {
-        return $this->belongsTo(PeticionesLogistica::class, 'peticiones_logistica_id', 'id');
     }
 
     public function peticionesLogistica(): HasMany
@@ -171,8 +193,9 @@ class Curso extends Model
         'facturasProveedora'   => 'facturas de proveedor',
         'costes'               => 'costes',
         'empresas'             => 'empresas del grupo',
+        'aulaVirtual'          => 'acceso a la plataforma',
+        'documentos'           => 'documentos del curso',
     ];
-
 
     // Textos de las relaciones que tienen datos. Usa los withCount si vienen cargados
     public function relacionesActivas(): array
@@ -197,6 +220,18 @@ class Curso extends Model
         return $this->hasMany(CursoDocumento::class, 'curso_id', 'id');
     }
 
+    // Aula virtual o plataforma de teleformación (una por curso)
+    public function aulaVirtual(): HasOne
+    {
+        return $this->hasOne(CursoAulaVirtual::class, 'curso_id', 'id');
+    }
+
+    // Tiene parte en línea (teleformación o mixta)
+    public function tieneTeleformacion(): bool
+    {
+        return in_array($this->modalidad?->value, ['TELEFORMACION', 'MIXTA'], true) && (float) $this->horas_teleformacion > 0;
+    }
+
     // Coordinadores del curso (curso_contacto)
     public function contactos(): HasMany
     {
@@ -208,12 +243,26 @@ class Curso extends Model
         $hoy = today();
 
         return match (true) {
-            $this->cancelado_at !== null                     => EstadoCurso::Cancelado,
-            $this->cerrado_at !== null                       => EstadoCurso::Cerrado,
-            ! $this->fecha_inicio || $this->fecha_inicio->gt($hoy) => EstadoCurso::Planificado,
-            $this->fecha_fin && $this->fecha_fin->lt($hoy)   => EstadoCurso::Terminado,
-            default                                          => EstadoCurso::EnMarcha,
+            $this->cancelado_at !== null                           => EstadoCurso::Cancelado,
+            $this->cerrado_at !== null                             => EstadoCurso::Finalizado,
+            ! $this->fecha_inicio || $this->fecha_inicio->gt($hoy) => EstadoCurso::NoIniciado,
+            $this->fecha_fin && $this->fecha_fin->lt($hoy)         => EstadoCurso::Finalizado,
+            default                                                => EstadoCurso::EnProceso,
         };
+    }
+
+    // Un curso cerrado (y no cancelado) es un Finalizado con cerrado_at
+    public function estaCerrado(): bool
+    {
+        return $this->cerrado_at !== null && $this->cancelado_at === null;
+    }
+
+    // Guarda en estado_curso el estado calculado cada vez que se crea o actualiza el curso
+    protected static function booted(): void
+    {
+        static::saving(function (Curso $curso) {
+            $curso->estado_curso = $curso->estado();
+        });
     }
 
     // Filtra por el estado calculado, con la misma lógica que estado().
@@ -221,14 +270,15 @@ class Curso extends Model
     public function scopeEnEstado($query, EstadoCurso $estado)
     {
         $hoy = today()->toDateString();
-        $abierto = fn ($q) => $q->whereNull('curso.cancelado_at')->whereNull('curso.cerrado_at');
+        $abierto = fn($q) => $q->whereNull('curso.cancelado_at')->whereNull('curso.cerrado_at');
 
         return match ($estado) {
-            EstadoCurso::Cancelado   => $query->whereNotNull('curso.cancelado_at'),
-            EstadoCurso::Cerrado     => $query->whereNull('curso.cancelado_at')->whereNotNull('curso.cerrado_at'),
-            EstadoCurso::Planificado => $query->where($abierto)->where(fn ($q) => $q->whereNull('curso.fecha_inicio')->orWhereDate('curso.fecha_inicio', '>', $hoy)),
-            EstadoCurso::Terminado   => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->whereNotNull('curso.fecha_fin')->whereDate('curso.fecha_fin', '<', $hoy),
-            EstadoCurso::EnMarcha    => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->where(fn ($q) => $q->whereNull('curso.fecha_fin')->orWhereDate('curso.fecha_fin', '>=', $hoy)),
+            EstadoCurso::Cancelado  => $query->whereNotNull('curso.cancelado_at'),
+            EstadoCurso::NoIniciado => $query->where($abierto)->where(fn ($q) => $q->whereNull('curso.fecha_inicio')->orWhereDate('curso.fecha_inicio', '>', $hoy)),
+            EstadoCurso::Finalizado => $query->whereNull('curso.cancelado_at')->where(fn ($q) => $q
+                ->whereNotNull('curso.cerrado_at')
+                ->orWhere(fn ($q) => $q->whereDate('curso.fecha_inicio', '<=', $hoy)->whereNotNull('curso.fecha_fin')->whereDate('curso.fecha_fin', '<', $hoy))),
+            EstadoCurso::EnProceso  => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->where(fn ($q) => $q->whereNull('curso.fecha_fin')->orWhereDate('curso.fecha_fin', '>=', $hoy)),
         };
     }
 

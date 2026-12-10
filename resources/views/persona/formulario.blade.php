@@ -11,15 +11,16 @@
     $rolUsuario = old('rol_usuario', $editando ? \App\Models\Rol::principal($persona->id) : '');
 
     $opcionesRol = collect(\App\Models\Rol::ROLES_DE_ACCESO)
-    ->reject(fn ($r) => $r === \App\Models\Enums\TipoRol::Administrador->value)
-    ->mapWithKeys(fn ($r) => [$r => ucfirst(strtolower($r))]);
+        ->reject(fn($r) => $r === \App\Models\Enums\TipoRol::Administrador->value)
+        ->mapWithKeys(fn($r) => [$r => ucfirst(strtolower($r))]);
+    $valorCoordinador = old('coordinador', $persona->persona_id->value ?? '');
 @endphp
 
-<x-interfaz.layout.app :titulo="$editando ? 'Editar formación' : 'Nueva formación'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
+<x-interfaz.layout.app :titulo="$editando ? 'Editar persona' : 'Nueva persona'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
 
-    <x-interfaz.panel.cabecera :titulo="$editando ? 'Editar formación' : 'Nueva formación'" subtitulo="Los campos marcados con * son obligatorios">
+    <x-interfaz.panel.cabecera :titulo="$editando ? 'Editar persona' : 'Nueva persona'" subtitulo="Los campos marcados con * son obligatorios">
         <x-slot:acciones>
-            @if (\Illuminate\Support\Facades\Route::has('formacion.index'))
+            @if (\Illuminate\Support\Facades\Route::has('persona.index'))
                 <a href="{{ $volver }}"
                     class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                     ← Volver
@@ -33,6 +34,13 @@
         <div id="success-alert" role="status"
             class="mb-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">
             {{ session('ok') ?? session('status') }}
+        </div>
+    @endif
+
+    {{-- Error general (guardado fallido) --}}
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {{ session('error') }}
         </div>
     @endif
 
@@ -61,7 +69,7 @@
     @endif
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
-        <form id="formacion-form" method="POST"
+        <form id="persona-form" method="POST"
             action="{{ $editando ? route('persona.update', $persona->id) : route('persona.crearPersona') }}">
             @csrf
             <input type="hidden" name="volver" value="{{ $volver ?? '' }}">
@@ -116,6 +124,7 @@
                         :options="$lopd" :value="$persona->LOPD->value ?? ($persona->LOPD ?? '')" />
                 </div>
             </fieldset>
+
             <fieldset class="mb-8">
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Acceso a la aplicación
                 </legend>
@@ -148,6 +157,16 @@
 
                         <x-formulario.seleccion name="rol_usuario" label="Rol *" placeholder="-- Elige rol --"
                             :options="$opcionesRol" :value="$rolUsuario" />
+
+                        <div id="bloque-coordinador" class="hidden">
+                            <x-formulario.seleccion name="persona_id" label="Coordinador"
+                                placeholder="— Sin coordinador —" :options="$coordinadoresLibres" :value="old('persona_id', $editando ? $persona->persona_id : '')" />
+                        </div>
+
+                        <div id="bloque-comercial" class="hidden">
+                            <x-formulario.seleccion name="persona_id" label="Comercial"
+                                placeholder="— Sin comercial —" :options="$comercialesLibres" :value="old('persona_id', $editando ? $persona->persona_id : '')" />
+                        </div>
                     </div>
 
                     @if ($usuarioActual)
@@ -155,9 +174,10 @@
                     @endif
                 </fieldset>
             </fieldset>
+
             <div class="flex flex-wrap justify-end gap-3">
-                @if (\Illuminate\Support\Facades\Route::has('formacion.index'))
-                    <a href="{{ $volver ?: route('formacion.index') }}"
+                @if (\Illuminate\Support\Facades\Route::has('persona.index'))
+                    <a href="{{ $volver ?: route('persona.index') }}"
                         class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100">
                         Cancelar
                     </a>
@@ -168,7 +188,7 @@
                 </button>
                 <button type="submit"
                     class="inline-flex items-center justify-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                    {{ $editando ? 'Actualizar formación' : 'Guardar formación' }}
+                    {{ $editando ? 'Actualizar persona' : 'Guardar persona' }}
                 </button>
             </div>
         </form>
@@ -176,7 +196,7 @@
 
     <script>
         // El mensaje de éxito desaparece al empezar a escribir
-        document.getElementById('formacion-form').addEventListener('focusin', () => {
+        document.getElementById('persona-form').addEventListener('focusin', () => {
             document.getElementById('success-alert')?.remove();
         }, {
             once: true
@@ -188,6 +208,32 @@
                 datosUsuario.classList.toggle('hidden', !esUsuario);
                 datosUsuario.disabled = !esUsuario;
             });
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const rol = document.querySelector('select[name="rol_usuario"]');
+            if (!rol) return;
+
+            // Qué bloque se enseña según el rol elegido
+            const bloques = {
+                comercial: document.getElementById('bloque-coordinador'),
+                coordinador: document.getElementById('bloque-comercial'),
+            };
+
+            const actualizar = () => {
+                const opcion = rol.selectedOptions[0];
+                // Sirve tanto si $opcionesRol usa el nombre como clave o como texto visible
+                const elegido = `${rol.value} ${opcion?.text ?? ''}`.toLowerCase();
+
+                for (const [nombre, bloque] of Object.entries(bloques)) {
+                    const visible = elegido.includes(nombre);
+                    bloque.classList.toggle('hidden', !visible);
+                    bloque.querySelector('select').disabled = !visible; // deshabilitado = no se envía
+                }
+            };
+
+            rol.addEventListener('change', actualizar);
+            actualizar(); // al cargar (old() tras un error o al editar)
         });
     </script>
 

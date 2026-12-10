@@ -10,6 +10,6 @@
 @endphp
 
 <span aria-hidden="true"
-    {{ $attributes->merge(['class' => 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400 text-sm font-bold text-marca-950']) }}>
+    {{ $attributes->merge(['class' => 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-marca-800 text-sm font-bold text-white']) }}>
     {{ $iniciales }}
 </span>

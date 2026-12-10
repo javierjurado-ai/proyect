@@ -11,7 +11,7 @@
     <x-interfaz.panel.tarjeta titulo="Curso cancelado">
         <p class="text-sm text-slate-600">Un curso cancelado no se cierra ni tiene diplomas.</p>
     </x-interfaz.panel.tarjeta>
-@elseif (in_array($estadoC->value, ['PLANIFICADO', 'EN_MARCHA'], true))
+@elseif (in_array($estadoC->value, ['NO_INICIADO', 'EN_PROCESO'], true))
     <x-interfaz.panel.tarjeta titulo="Cierre del grupo">
         <p class="text-sm text-slate-600">
             El grupo se cierra cuando termina el curso ({{ $curso->fecha_fin?->format('d/m/Y') }}). Entonces se marca quién finaliza
@@ -21,7 +21,7 @@
             <p class="mt-3 text-sm">Hoy, {{ $as['alumnos']->where('llega', true)->count() }} de {{ $as['alumnos']->count() }} alumnos llegan al {{ $minimo }} %.</p>
         @endif
     </x-interfaz.panel.tarjeta>
-@elseif ($estadoC->value === 'TERMINADO')
+@elseif ($estadoC->value === 'FINALIZADO' && ! $curso->estaCerrado())
     <x-interfaz.panel.tarjeta titulo="Cerrar el grupo">
         @if ($as['sin_lista']->isNotEmpty())
             <p class="mb-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -33,7 +33,7 @@
         @else
             <form method="POST" action="{{ route('curso.cerrar', $curso) }}" onsubmit="return confirm('¿Cerrar el grupo? Se fija quién finaliza y se genera la comunicación de finalización.')">
                 @csrf
-                <p class="mb-3 text-sm text-slate-600">Se propone «Finaliza» para quien llega al {{ $minimo }} %. Puedes corregirlo (por ejemplo, con un justificante). «Apto» decide si recibe diploma (evaluación superada) o certificado de asistencia.</p>
+                <p class="mb-3 text-sm text-slate-600">Se propone «Finaliza» para quien llega al {{ $minimo }} %. Puedes corregirlo (por ejemplo, con un justificante de una falta presencial){{ $curso->tieneTeleformacion() ? '; la parte en línea no admite justificantes: sin el ' . $minimo . ' % de actividades y de conexión no puede finalizar' : '' }}. «Apto» decide si recibe diploma (evaluación superada) o certificado de asistencia.</p>
                 <table class="min-w-full text-sm">
                     <thead>
                         <tr class="border-b border-stone-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -47,7 +47,15 @@
                         @foreach ($as['alumnos'] as $id => $fila)
                             <tr>
                                 <td class="px-2 py-2">{{ $fila['alumno']->persona?->primer_apellido }} {{ $fila['alumno']->persona?->segundo_apellido }}, {{ $fila['alumno']->persona?->nombre }}</td>
-                                <td class="px-2 py-2 text-right font-semibold {{ $fila['llega'] ? 'text-emerald-700' : 'text-red-700' }}">{{ $num($fila['porcentaje']) }} %</td>
+                                <td class="px-2 py-2 text-right font-semibold {{ $fila['llega'] ? 'text-emerald-700' : 'text-red-700' }}">
+                                    {{ $num($fila['porcentaje']) }} %
+                                    @if (! $fila['llega'])
+                                        <span class="block text-xs font-normal">
+                                            @if (! $fila['presencial_ok'])presencial {{ $num($fila['presencial']) }} %@endif
+                                            @if (! $fila['tele']['ok']){{ ! $fila['presencial_ok'] ? ' · ' : '' }}{{ $fila['tele']['sin_dato'] ? 'en línea sin datos' : 'en línea por debajo del ' . $minimo . ' %' }}@endif
+                                        </span>
+                                    @endif
+                                </td>
                                 <td class="px-2 py-2">
                                     <select name="finalizado[{{ $id }}]" class="rounded-lg border border-stone-300 px-2 py-1 text-sm">
                                         <option value="SI" @selected($fila['llega'])>Sí</option>

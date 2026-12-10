@@ -28,21 +28,23 @@ class Empresa extends Model
         'telefono',
         'total_trabajadores',
         'activo',
-        'sector',
-        'estado_comercial',
+        'sector',        
         'comercial_id',
         'encomienda_fecha',
         'encomienda_documento',
         'encomienda_baja',
+        'fecha_creacion',
+        'grupo_mercantil_id',
     ];
 
     protected $casts = [
         'total_trabajadores' => 'integer',
         'dias_vencimiento'   => 'integer',
-        'activo'             => 'boolean',
-        'estado_comercial' => \App\Models\Enums\EstadoComercial::class,
+        'activo'             => 'boolean',        
         'encomienda_fecha' => 'date',
         'encomienda_baja'  => 'date',
+        'fecha_creacion'   => 'date',
+        'grupo_mercantil_id' => 'integer',
     ];
 
     // Atajo: Empresa::clientes()
@@ -50,6 +52,18 @@ class Empresa extends Model
     {
         return $query->conRol(RolEmpresa::Cliente);
     }
+    // Grupo de empresas con el que comparte el crédito de formación (si lo hay)
+    public function grupoMercantil(): BelongsTo
+    {
+        return $this->belongsTo(GrupoMercantil::class, 'grupo_mercantil_id', 'id');
+    }
+
+    // Se creó ese año: su crédito es de nueva creación (65 € por trabajador nuevo)
+    public function esDeNuevaCreacion(int $anio): bool
+    {
+        return $this->fecha_creacion !== null && $this->fecha_creacion->year === $anio;
+    }
+
     // Una empresa tiene muchos centros
     public function centros(): HasMany
     {
@@ -92,6 +106,12 @@ class Empresa extends Model
     }
 
     // Informes de la representación legal de los trabajadores (tabla empresa_rlt)
+    // Cuentas de cotización a la Seguridad Social
+    public function ccc(): HasMany
+    {
+        return $this->hasMany(EmpresaCcc::class, 'empresa_id', 'id')->orderBy('ccc');
+    }
+
     public function informesRlt(): HasMany
     {
         return $this->hasMany(EmpresaRLT::class, 'empresa_id', 'id');

@@ -1,5 +1,5 @@
 @php
-
+    'empresasIncompletas' => $this->empresaService->incompletas(),
     $tareas = [
         ['etiqueta' => 'Urgente',   'color' => 'rojo',  'titulo' => 'Comunicación FUNDAE sin enviar', 'detalle' => 'Fecha límite: mañana',  'accion' => 'Revisar', 'href' => '/comunicacionFundae/listar'],
         ['etiqueta' => 'Pendiente', 'color' => 'ambar', 'titulo' => 'Asignar aula a 2 cursos',        'detalle' => 'Cursos sin aula',       'accion' => 'Asignar', 'href' => route('curso.crearTablaCurso')],
@@ -13,6 +13,15 @@
     ];
 
     $altas = ['Ana López', 'Carlos Ruiz', 'María Pérez'];
+    if ($empresasIncompletas->isNotEmpty()) {
+    $n = $empresasIncompletas->count();
+    $revisar[] = ['Empresas', 'ambar', $n . ' empresa' . ($n > 1 ? 's' : '') . ' con datos sin rellenar',
+        $empresasIncompletas->take(2)->map(fn ($e) => $e['nombre'] . ' (falta ' . implode(', ', $e['faltan']) . ')')->implode(' · ')
+            . ($n > 2 ? ' y ' . ($n - 2) . ' más' : ''),
+        'Completar',
+        // Si solo hay una, el botón lleva directo a su edición
+        $n === 1 ? route('empresa.editar', $empresasIncompletas->first()['id']) : $ruta('empresa.index')];
+}
 @endphp
 
 <x-interfaz.layout.app titulo="Inicio" :rol="$rol" :usuario="$nombre" :contadores="[]">

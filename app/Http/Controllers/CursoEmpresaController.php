@@ -2,49 +2,51 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Coste;
 use App\Models\Curso;
-use App\Models\CursoAlumno;
 use App\Models\Empresa;
-use App\Models\EmpresaRLT;
-use App\Models\Enums\EstadoPresupuesto;
-use App\Models\GrupoEmpresa;
-use App\Models\Presupuesto;
-use App\Services\ComercialService;
+use App\Services\CursoEmpresaService;
+use DomainException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-
+use Throwable;
+use Illuminate\Routing\Controller;
 /**
- * Empresas de un curso: precio pactado con cada una (tabla coste) e informe a la RLT (empresa_rlt).
- * Las empresas de los alumnos entran solas (CursoAlumno::booted); aquí se añaden las demás.
+ * Empresas de un curso (la lógica, en CursoEmpresaService): precio pactado con cada una
+ * e informe a la RLT. Las empresas de los alumnos entran solas; aquí se añaden las demás.
+ *
+ * Las validaciones van fuera del try: si no, el catch (Throwable) se tragaría la
+ * ValidationException y el usuario vería un error genérico en vez de los errores del formulario.
  */
 class CursoEmpresaController extends Controller
 {
-    private const PESTANA = ['pestana' => 'empresas'];
+    public function __construct(private CursoEmpresaService $cursoEmpresa) {}
 
-    public function agregar(Request $request, Curso $curso, ComercialService $comercial)
+    ///////////////////Añadir empresas////////////////////////
+
+    // Una empresa suelta o la de un presupuesto aceptado (con su precio)
+    public function agregar(Request $request, Curso $curso)
     {
         $datos = $request->validate([
             'empresa_id'     => ['nullable', 'required_without:presupuesto_id', 'integer', Rule::exists('empresa', 'id')],
             'presupuesto_id' => ['nullable', 'integer', Rule::exists('presupuesto', 'id')],
         ], ['empresa_id.required_without' => 'Elige una empresa o un presupuesto aceptado.']);
 
-        if (! empty($datos['presupuesto_id'])) {
-            $presupuesto = Presupuesto::findOrFail($datos['presupuesto_id']);
-            if (! in_array($presupuesto->estado_presupuesto, [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Pagado], true)) {
-                return $this->volver($curso)->with('error', 'Solo se añaden presupuestos aceptados.');
-            }
-            $comercial->vincularPresupuesto($curso, $presupuesto);
+        try {
+            if (! empty($datos['presupuesto_id'])) {
+                $presupuesto = $this->cursoEmpresa->agregarPresupuesto($curso, (int) $datos['presupuesto_id']);
 
-            return $this->volver($curso)->with('ok', $presupuesto->empresa?->nombre . ' añadida con el precio del presupuesto ' . $presupuesto->numero . '.');
+                return $this->volver($curso, $presupuesto->empresa?->nombre . ' añadida con el precio del presupuesto ' . $presupuesto->numero . '.');
+            }
+
+            $this->cursoEmpresa->agregarEmpresa($curso, (int) $datos['empresa_id']);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, $curso, 'No se ha podido añadir la empresa al curso.');
         }
 
-        GrupoEmpresa::firstOrCreate(['curso_id' => $curso->id, 'empresa_id' => $datos['empresa_id']]);
-        Coste::firstOrCreate(['curso_id' => $curso->id, 'empresa_id' => $datos['empresa_id']], ['directos' => 0, 'indirectos' => 0, 'organizacion' => 0, 'salariales' => 0]);
-
-        return $this->volver($curso)->with('ok', 'Empresa añadida al curso. Indica su precio.');
+        return $this->volver($curso, 'Empresa añadida al curso. Indica su precio.');
     }
+
+    ///////////////////Precio y RLT////////////////////////
 
     public function precio(Request $request, Curso $curso, Empresa $empresa)
     {
@@ -54,12 +56,23 @@ class CursoEmpresaController extends Controller
             'organizacion' => 'required|numeric|min:0|max:99999999',
             'salariales'   => 'nullable|numeric|min:0|max:99999999',
         ]);
-        $datos['salariales'] ??= 0;
 
-        GrupoEmpresa::firstOrCreate(['curso_id' => $curso->id, 'empresa_id' => $empresa->id]);
-        Coste::updateOrCreate(['curso_id' => $curso->id, 'empresa_id' => $empresa->id], $datos);
+        try {
+            $calculo = $this->cursoEmpresa->guardarPrecio($curso, $empresa, $datos);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, $curso, 'No se ha podido guardar el precio de ' . $empresa->nombre . '.');
+        }
 
-        return $this->volver($curso)->with('ok', 'Precio de ' . $empresa->nombre . ' guardado.');
+        // Fuera de los límites de FUNDAE: se guarda, pero se avisa de lo que no se puede declarar
+        if ($calculo['errores']) {
+            return $this->volver($curso, null, 'Precio de ' . $empresa->nombre . ' guardado, pero FUNDAE no lo admite así: '
+                . implode(' ', $calculo['errores']));
+        }
+
+        $mensaje = 'Precio de ' . $empresa->nombre . ' guardado. Bonificable: '
+            . number_format($calculo['bonificable'], 2, ',', '.') . ' €.';
+
+        return $this->volver($curso, $calculo['avisos'] ? $mensaje . ' ' . implode(' ', $calculo['avisos']) : $mensaje);
     }
 
     public function rlt(Request $request, Curso $curso, Empresa $empresa)
@@ -73,42 +86,46 @@ class CursoEmpresaController extends Controller
             'valor_informe.required_if' => 'Indica si el informe de la RLT es favorable o desfavorable.',
         ]);
 
-        if ($datos['informe_rlt'] === 'NO') {
-            $datos = ['informe_rlt' => 'NO', 'valor_informe' => null, 'fecha_dis' => null, 'resuelto_15' => null];
-        } elseif ($datos['valor_informe'] === 'F') {
-            $datos['fecha_dis'] = null;
-            $datos['resuelto_15'] = null;
+        try {
+            $this->cursoEmpresa->guardarRlt($curso, $empresa, $datos);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, $curso, 'No se ha podido guardar la RLT de ' . $empresa->nombre . '.');
         }
 
-        EmpresaRLT::updateOrCreate(['curso_id' => $curso->id, 'empresa_id' => $empresa->id], $datos);
-
-        return $this->volver($curso)->with('ok', 'RLT de ' . $empresa->nombre . ' guardada.');
+        return $this->volver($curso, 'RLT de ' . $empresa->nombre . ' guardada.');
     }
+
+    ///////////////////Quitar empresas////////////////////////
 
     public function quitar(Curso $curso, Empresa $empresa)
     {
-        if (CursoAlumno::where('curso_id', $curso->id)->where('empresa_id', $empresa->id)->exists()) {
-            return $this->volver($curso)->with('error', $empresa->nombre . ' tiene alumnos en el curso: no se puede quitar.');
-        }
-        if (DB::table('factura_linea')->join('factura', 'factura.id', '=', 'factura_linea.factura_id')
-            ->where('factura_linea.curso_id', $curso->id)->where('factura.empresa_id', $empresa->id)->exists()) {
-            return $this->volver($curso)->with('error', 'Ya hay facturas de ' . $empresa->nombre . ' por este curso.');
+        try {
+            $this->cursoEmpresa->quitar($curso, $empresa);
+        } catch (Throwable $e) {
+            return $this->errorAccion($e, $curso, 'No se ha podido quitar ' . $empresa->nombre . ' del curso.');
         }
 
-        DB::transaction(function () use ($curso, $empresa) {
-            Coste::where('curso_id', $curso->id)->where('empresa_id', $empresa->id)->get()->each(function ($c) {
-                $c->periodos()->delete();
-                $c->delete();
-            });
-            EmpresaRLT::where('curso_id', $curso->id)->where('empresa_id', $empresa->id)->delete();
-            GrupoEmpresa::where('curso_id', $curso->id)->where('empresa_id', $empresa->id)->delete();
-        });
-
-        return $this->volver($curso)->with('ok', $empresa->nombre . ' quitada del curso.');
+        return $this->volver($curso, $empresa->nombre . ' quitada del curso.');
     }
 
-    private function volver(Curso $curso)
+    ///////////////////Auxiliares////////////////////////
+
+    // Vuelve a la pestaña de empresas del curso con un mensaje de éxito o de error
+    private function volver(Curso $curso, ?string $ok, ?string $error = null)
     {
-        return redirect()->route('curso.visualizar', [$curso] + self::PESTANA);
+        return redirect()->route('curso.visualizar', [$curso, 'pestana' => 'empresas'])
+            ->with($error ? 'error' : 'ok', $error ?? $ok);
+    }
+
+    // Error en una acción: regla de negocio (DomainException) → su mensaje; error técnico → se registra y mensaje genérico
+    private function errorAccion(Throwable $e, Curso $curso, string $mensaje)
+    {
+        if ($e instanceof DomainException) {
+            return $this->volver($curso, null, $e->getMessage());
+        }
+
+        report($e);
+
+        return $this->volver($curso, null, $mensaje);
     }
 }

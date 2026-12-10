@@ -18,6 +18,7 @@ class Coste extends Model
         'indirectos',
         'organizacion',
         'salariales',
+        'bonificacion',   // se fija al cerrar el grupo (BonificacionService); null mientras está abierto
         'curso_id',
         'empresa_id',
     ];
@@ -27,6 +28,7 @@ class Coste extends Model
         'indirectos'   => 'decimal:2',
         'organizacion' => 'decimal:2',
         'salariales'   => 'decimal:2',
+        'bonificacion' => 'decimal:2',
     ];
 
     public function curso(): BelongsTo
@@ -43,6 +45,12 @@ class Coste extends Model
     public function periodos(): HasMany
     {
         return $this->hasMany(CursoCostePeriodo::class, 'coste_id', 'id');
+    }
+
+    // Coste de la formación, sin salariales (lo que se puede bonificar): $coste->coste_formacion
+    public function getCosteFormacionAttribute(): float
+    {
+        return (float) $this->directos + (float) $this->indirectos + (float) $this->organizacion;
     }
 
     // Suma de los cuatro conceptos: $coste->total
