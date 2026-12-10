@@ -419,8 +419,9 @@ Route::middleware('auth')->group(function () {
         // Las personas no se borran: se quedan como histórico (cursos, contratos, facturas, FUNDAE…)
         Route::get('/view/formularioPersona', [PersonaController::class, 'create'])->name('persona.crearFormulario');
         Route::get('/view/formularioPersona/crear', [PersonaController::class, 'create'])->name('persona.create');
-        Route::post('/view/formularioPersona', [PersonaController::class, 'store'])->name('persona.store');
+        Route::post('/view/formularioPersona', [PersonaController::class, 'store'])->name('persona.store'); // actualmente guarda la persona y la redirige a la vista de la persona creada
         Route::get('/view/formularioPersona/{id}/editar', [PersonaController::class, 'editarFormulario'])->name('persona.edit')->whereNumber('id');
+        Route::post('/persona', [PersonaController::class, 'agregarPersona'])->name('persona.crearPersona'); //posiblemente no apunta a nada
         Route::get('/view/formularioPersona/{id}/baja', [PersonaController::class, 'bajaUsuario'])->name('persona.baja')->whereNumber('id');
         Route::get('/view/formularioPersona/{id}/alta', [PersonaController::class, 'altaUsuario'])->name('persona.alta')->whereNumber('id');
         Route::post('/persona', [PersonaController::class, 'agregarPersona'])->name('persona.crearPersona');
