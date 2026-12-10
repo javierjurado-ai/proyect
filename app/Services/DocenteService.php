@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Enums\TipoRol;
+
 use App\Support\Paginacion;
 use App\Models\Curso;
 use App\Models\CursoDocente;
@@ -30,7 +32,7 @@ class DocenteService
     public function datosIndex(string $buscar, ?int $cursoId, array $filtros = []): array
     {
         $hoy = today()->toDateString();
-        $f   = $filtros + ['fInicio' => '', 'fFin' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'estado' => ''];
+        $f   = $filtros + ['situacion' => '', 'fInicio' => '', 'fFin' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'estado' => ''];
 
         // Asignaciones que cumplen los filtros: todos deben cumplirse en la misma asignación
         $asignaciones = CursoDocente::select('persona_id')
@@ -47,6 +49,8 @@ class DocenteService
         $docentes = Persona::query()
             // Solo las personas que están en curso_docente (que cumplan los filtros, si hay)
             ->whereIn('id', $asignaciones)
+            // Situación: por defecto solo los de alta
+            ->tap(fn ($q) => app(EstadoRolService::class)->filtrarSituacion($q, TipoRol::Docente, $f['situacion']))
             ->with(['roles' => fn ($q) => $q->where('rol.rol', 'DOCENTE')])
             ->when($buscar !== '', fn ($q) => $this->filtroBusqueda($q, $buscar))
             ->withCount(['cursoDocentes as cursos_count'])
@@ -70,6 +74,7 @@ class DocenteService
     public function filtrosDe(Request $request): array
     {
         return [
+            'situacion'       => app(EstadoRolService::class)->situacionDe($request->query('situacion')),
             'fInicio'         => trim((string) $request->query('fecha_inicio', '')),
             'fFin'            => trim((string) $request->query('fecha_fin', '')),
             'formacionNombre' => trim((string) $request->query('formacion_nombre', '')),

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Enums\TipoRol;
+
 use App\Support\Paginacion;
 use App\Models\Curso;
 use App\Models\CursoAlumno;
@@ -24,7 +26,7 @@ class AlumnoService
     // Datos de la vista alumno.index. $filtros (opcional) sale de filtrosDe(): fechas, formación, empresa y diploma
     public function datosIndex(string $buscar, ?int $cursoId, array $filtros = []): array
     {
-        $f = $filtros + ['fInicio' => '', 'fFin' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'diploma' => ''];
+        $f = $filtros + ['situacion' => '', 'fInicio' => '', 'fFin' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'diploma' => ''];
 
         // Inscripciones que cumplen los filtros: todos deben cumplirse en la misma inscripción
         $inscripciones = CursoAlumno::select('persona_id')
@@ -41,6 +43,8 @@ class AlumnoService
         $alumnos = Persona::query()
             // Solo las personas que están en curso_alumno (que cumplan los filtros, si hay)
             ->whereIn('id', $inscripciones)
+            // Situación: por defecto solo los de alta
+            ->tap(fn ($q) => app(EstadoRolService::class)->filtrarSituacion($q, TipoRol::Alumno, $f['situacion']))
             ->when($buscar !== '', fn ($q) => $this->filtroBusqueda($q, $buscar))
             ->withCount(['cursoAlumno as cursos_count'])
             ->withCount(['cursoAlumno as diplomas_count' => fn ($q) => $q->where('diploma', 'SI')])
@@ -63,6 +67,7 @@ class AlumnoService
     public function filtrosDe(Request $request): array
     {
         return [
+            'situacion'       => app(EstadoRolService::class)->situacionDe($request->query('situacion')),
             'fInicio'         => trim((string) $request->query('fecha_inicio', '')),
             'fFin'            => trim((string) $request->query('fecha_fin', '')),
             'formacionNombre' => trim((string) $request->query('formacion_nombre', '')),
