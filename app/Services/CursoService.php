@@ -950,7 +950,7 @@ class CursoService
             ->delete();
     }
 
-    // Envía el carrito a logística. Devuelve el mensaje de confirmación con los avisos.
+     // Envía el carrito a logística. Devuelve el mensaje de confirmación con los avisos.
     public function enviarCarrito(Curso $curso, array $datos, int $personaId): string
     {
         $peticion = $this->pedidos->carrito($curso);
@@ -959,10 +959,17 @@ class CursoService
             throw new \DomainException('El carrito está vacío.');
         }
 
+        // El almacén no lo elige quien pide: sale del almacén del centro del curso (o el primero activo).
+        // Si hace falta, logística lo cambia desde Pedidos antes de servir.
+        $almacenId = $peticion->almacen_id ?? $this->pedidos->almacenPorDefecto($curso)?->id;
+        if (! $almacenId) {
+            throw new \DomainException('No hay ningún almacén activo del que pueda salir el material.');
+        }
+
         $peticion->update([
             'fecha'                     => now(),
             'solicitante_id'            => $personaId,
-            'almacen_id'                => $datos['almacen_id'],
+            'almacen_id'                => $almacenId,
             'centro_id'                 => $peticion->centro_id ?? $curso->centro_id,
             'direccion_envio'           => $datos['direccion_envio'] ?? $peticion->direccion_envio,
             'fecha_necesaria'           => $datos['fecha_necesaria'],
