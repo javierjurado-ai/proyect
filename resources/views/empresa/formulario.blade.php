@@ -64,6 +64,8 @@
                 </div>
             </fieldset>
 
+                        {{-- Solo para empresas de tipo Cliente (se muestra al marcar el tipo; ver script al final) --}}
+            <div id="bloque-cliente">
             <fieldset class="mb-8">
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Datos comerciales (clientes)</legend>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
@@ -96,6 +98,7 @@
                     </p>
                 @endif
             </fieldset>
+            </div>
 
             @php
                 $tipos = $tipos ?? [];
@@ -171,6 +174,26 @@
             const ver = () => { caja.style.display = sel.value === 'nuevo' ? '' : 'none'; if (sel.value === 'nuevo') document.getElementById('grupo_nuevo')?.focus(); };
             sel.addEventListener('change', ver);
             caja.style.display = sel.value === 'nuevo' ? '' : 'none';
+        })();
+
+                // Datos comerciales y crédito FUNDAE: solo si la empresa es de tipo Cliente.
+        // Los campos ocultos se desactivan para que no se envíen (así no se asigna comercial a una formadora).
+        (() => {
+            const form = document.getElementById('empresa-form');
+            const bloque = document.getElementById('bloque-cliente');
+            if (!form || !bloque) return;
+            const cliente = form.querySelector('input[name="roles[]"][value="CLIENTE"]');
+
+            const ver = () => {
+                const visible = !!cliente && cliente.checked;
+                bloque.hidden = !visible;
+                bloque.querySelectorAll('input, select, textarea').forEach(c => { c.disabled = !visible; });
+            };
+
+            form.addEventListener('change', (e) => { if (e.target === cliente) ver(); });
+            // "Limpiar" (reset) no lanza change: se vuelve a calcular cuando el navegador termina de restablecer
+            form.addEventListener('reset', () => setTimeout(ver));
+            ver();
         })();
 
         const cif = document.getElementById('cif');

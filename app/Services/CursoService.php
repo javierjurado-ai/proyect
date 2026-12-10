@@ -148,8 +148,7 @@ class CursoService
 
         /** @var LengthAwarePaginator $cursos */
         $cursos = (clone $base)
-            ->select('curso.*', 'ec.id as cliente_id', 'ec.nombre as cliente_nombre')
-            ->withCount(array_keys(Curso::RELACIONES_BLOQUEANTES))
+            ->select('curso.*', 'ec.id as cliente_id', 'ec.nombre as cliente_nombre')            
             ->with(['formacion', 'empresa'])
             ->with(['comunicacionesFundae' => fn ($q) => $q->whereNull('fecha_envio')])
             ->orderBy('curso.fecha_inicio', 'asc')

@@ -39,9 +39,7 @@ class Curso extends Model
         'presupuesto_id',
         'formacion_id',
         'empresa_id',
-        'estado_curso',
-        //eliminar cuando se elimine la columna curso.peticiones_logistica_id
-        'peticiones_logistica_id',
+        'estado_curso',        
         'cerrado_at',
         'cancelado_at',
         'motivo_cancelacion',
@@ -134,14 +132,6 @@ class Curso extends Model
     public function contactosCentro(): HasMany
     {
         return $this->hasMany(CentroContactos::class, 'curso_id', 'id');
-    }
-
-    // Peticiones de material del curso (un curso puede tener varias)
-    // OBSOLETO: lo usan CursoController y curso/visualizar.blade.php.
-    // Quitar cuando se elimine curso.peticiones_logistica_id y se cambie a peticionesLogistica()
-    public function peticionLogistica(): BelongsTo
-    {
-        return $this->belongsTo(PeticionesLogistica::class, 'peticiones_logistica_id', 'id');
     }
 
     public function peticionesLogistica(): HasMany
