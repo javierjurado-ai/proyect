@@ -142,6 +142,25 @@ class PersonaController extends Controller
         }
     }
 
+    public function bajaUsuario(Request $request, $id)
+    {
+        $persona = Persona::with('usuario')->findOrFail($id);
+
+        // Que nadie se dé de baja a sí mismo y se quede sin acceso
+        if ($persona->id === Auth::user()->persona_id) {
+            return back()->with('error', 'No puedes darte de baja a ti mismo.');
+        }
+
+        try {
+            $this->personaService->darDeBaja($persona);
+
+            return back()->with('ok', $persona->usuario
+                ? 'Persona y usuario dados de baja correctamente.'
+                : 'Persona dada de baja correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido dar de baja a la persona.');
+        }
+    }
     public function eliminarPersona($id)
     {
         $persona = Persona::findOrFail($id);
@@ -259,7 +278,20 @@ class PersonaController extends Controller
             return $this->errorJson($e, 'No se ha podido actualizar la persona.');
         }
     }
+    public function altaUsuario(Request $request, $id)
+{
+    $persona = Persona::with('usuario')->findOrFail($id);
 
+    try {
+        $this->personaService->darDeAlta($persona);
+
+        return back()->with('ok', $persona->usuario
+            ? 'Persona y usuario dados de alta correctamente.'
+            : 'Persona dada de alta correctamente.');
+    } catch (Throwable $e) {
+        return $this->errorAtras($e, 'No se ha podido dar de alta a la persona.');
+    }
+}
     /* =========================================================
      *  VALIDACIÓN
      * ========================================================= */
