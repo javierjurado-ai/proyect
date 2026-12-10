@@ -421,6 +421,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/view/formularioPersona/crear', [PersonaController::class, 'create'])->name('persona.create');
         Route::post('/view/formularioPersona', [PersonaController::class, 'store'])->name('persona.store');
         Route::get('/view/formularioPersona/{id}/editar', [PersonaController::class, 'editarFormulario'])->name('persona.edit')->whereNumber('id');
+        Route::get('/view/formularioPersona/{id}/baja', [PersonaController::class, 'bajaUsuario'])->name('persona.baja')->whereNumber('id');
+        Route::get('/view/formularioPersona/{id}/alta', [PersonaController::class, 'altaUsuario'])->name('persona.alta')->whereNumber('id');
         Route::post('/persona', [PersonaController::class, 'agregarPersona'])->name('persona.crearPersona');
         Route::put('/persona/{id}', [PersonaController::class, 'update'])->name('persona.update');
         Route::get('/persona/listar', [PersonaController::class, 'listarPersona']);

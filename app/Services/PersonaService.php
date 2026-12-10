@@ -2,10 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\CreditoFormativo;
+use App\Models\CursoContacto;
 use App\Support\Paginacion;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 use App\Models\Empresa;
+use App\Models\Enums\EstadoCurso;
+use App\Models\Enums\EstadoRol;
+use App\Models\Enums\EstadoUsuario;
 use App\Models\Enums\Genero;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\TipoRol;
@@ -167,17 +172,32 @@ class PersonaService
     }
     private function listasVinculo(?Persona $persona = null): array
     {
-        $actual = $persona?->persona_id;
+        $actual = $persona?->persona_id; // al editar: la persona que ya tiene asignada
+        $propia = $persona?->id;         // al editar: que no se ofrezca a sí misma
+        $baja   = EstadoRol::Baja->value;
 
         return [
+            // Coordinadores sin id en persona_id
             'coordinadoresLibres' => $this->listaNombres(
-                Persona::conRol('Coordinador')
-                    ->where(fn($q) => $q->doesntHave('comerciales')
+                Persona::conRol(TipoRol::Coordinador->value)
+                    ->when($propia, fn($q) => $q->whereKeyNot($propia))
+                    ->where(fn($q) => $q->whereNull('persona_id')
                         ->when($actual, fn($q) => $q->orWhere('id', $actual)))
             ),
+
+            // Comerciales sin persona_id, o cuyo coordinador está de baja o no les tiene en su persona_id
             'comercialesLibres' => $this->listaNombres(
-                Persona::conRol('Comercial')
+                Persona::conRol(TipoRol::Comercial->value)
+                    ->when($propia, fn($q) => $q->whereKeyNot($propia))
                     ->where(fn($q) => $q->whereNull('persona_id')
+                        ->orWhereNotExists(fn($sub) => $sub
+                            ->from('persona as c')
+                            ->whereColumn('c.id', 'persona.persona_id')
+                            ->whereColumn('c.persona_id', 'persona.id')
+                            ->whereExists(fn($r) => $r
+                                ->from('rol_persona as rp')
+                                ->whereColumn('rp.persona_id', 'c.id')
+                                ->where('rp.estado', '!=', $baja)))
                         ->when($actual, fn($q) => $q->orWhere('id', $actual)))
             ),
         ];
@@ -243,9 +263,13 @@ class PersonaService
     {
         DB::transaction(function () use ($persona, $datosPersona, $gestionaAcceso, $acceso) {
             $usuarioActual = $persona->usuario;
+            $nuevoId = $datosPersona['persona_id'] ?? null;
+
+            // Si es un comercial que cambia de coordinador, sus cursos abiertos y créditos del año pasan al nuevo
+            $this->traspasarAlNuevoCoordinador($persona, $nuevoId);
 
             // Primero el vínculo comercial ↔ coordinador, con el persona_id anterior aún en $persona
-            $this->actualizarVinculo($persona, $datosPersona['persona_id'] ?? null);
+            $this->actualizarVinculo($persona, $nuevoId);
 
             $this->actualizar($persona, $datosPersona);
 
@@ -302,7 +326,38 @@ class PersonaService
             Persona::whereKey($nuevoId)->update(['persona_id' => $persona->id]);
         }
     }
+    private function traspasarAlNuevoCoordinador(Persona $persona, ?int $nuevoId): void
+    {
+        $anteriorId = $persona->persona_id;
 
+        // Solo si tenía coordinador, se le asigna otro distinto y es comercial
+        if (! $anteriorId || ! $nuevoId || $anteriorId == $nuevoId) {
+            return;
+        }
+
+        $persona->loadMissing('roles');
+        if (! $persona->roles->contains(fn($r) => $r->rol === TipoRol::Comercial)) {
+            return;
+        }
+
+        // Cursos abiertos del coordinador antiguo (sin fecha de baja)
+        $abiertos = CursoContacto::where('persona_id', $anteriorId)
+            ->whereNull('baja')
+            ->whereHas('curso', fn($q) => $q
+                ->where(fn($w) => $w->enEstado(EstadoCurso::NoIniciado))
+                ->orWhere(fn($w) => $w->enEstado(EstadoCurso::EnProceso)));
+
+        // Cursos en los que el nuevo ya está: ahí no se duplica, solo se da de baja al antiguo
+        $yaTieneNuevo = CursoContacto::where('persona_id', $nuevoId)->pluck('curso_id');
+
+        (clone $abiertos)->whereIn('curso_id', $yaTieneNuevo)->update(['baja' => today()]);
+        (clone $abiertos)->whereNotIn('curso_id', $yaTieneNuevo)->update(['persona_id' => $nuevoId]);
+
+        // Créditos de este año
+        CreditoFormativo::where('persona_id', $anteriorId)
+            ->where('año', today()->year)
+            ->update(['persona_id' => $nuevoId]);
+    }
     // Lanza DomainException si no está permitido (y QueryException si tiene datos asociados)
     public function eliminar(Persona $persona, int $conectadoId): void
     {
@@ -355,5 +410,58 @@ class PersonaService
                 throw ValidationException::withMessages([$campo => "Ya existe una persona con ese {$campo}."]);
             }
         }
+    }
+    public function darDeBaja(Persona $persona): void
+    {
+        $persona->loadMissing('roles');
+
+        $esCoordinador = $persona->roles->contains(fn($r) => $r->rol === TipoRol::Coordinador);
+        $esComercial   = $persona->roles->contains(fn($r) => $r->rol === TipoRol::Comercial);
+
+        DB::transaction(function () use ($persona, $esCoordinador, $esComercial) {
+            RolPersona::where('persona_id', $persona->id)
+                ->update(['estado' => EstadoRol::Baja->value]);
+
+            $persona->usuario?->update(['estado_usuario' => EstadoUsuario::Baja]);
+
+            if ($esComercial) {
+                // Comercial: se quita el vínculo en él y en su coordinador
+                $this->quitarVinculo($persona, ambosLados: true);
+            } elseif ($esCoordinador) {
+                // Coordinador: solo se le quita a él; el comercial conserva la id del coordinador
+                $this->quitarVinculo($persona, ambosLados: false);
+                $this->darDeBajaEnCursosCerrados($persona);
+            }
+        });
+    }
+
+
+    private function quitarVinculo(Persona $persona, bool $ambosLados): void
+    {
+        if ($ambosLados) {
+            Persona::where('persona_id', $persona->id)->update(['persona_id' => null]);
+        }
+
+        if ($persona->persona_id !== null) {
+            $persona->update(['persona_id' => null]);
+        }
+    }
+    private function darDeBajaEnCursosCerrados(Persona $persona): void
+    {
+        CursoContacto::where('persona_id', $persona->id)
+            ->whereNull('baja')
+            ->whereHas('curso', fn($q) => $q
+                ->where(fn($w) => $w->enEstado(EstadoCurso::Finalizado))
+                ->orWhere(fn($w) => $w->enEstado(EstadoCurso::Cancelado)))
+            ->update(['baja' => today()]);
+    }
+    public function darDeAlta(Persona $persona): void
+    {
+        DB::transaction(function () use ($persona) {
+            RolPersona::where('persona_id', $persona->id)
+                ->update(['estado' => EstadoRol::Alta->value]);
+
+            $persona->usuario?->update(['estado_usuario' => EstadoUsuario::Alta]);
+        });
     }
 }
