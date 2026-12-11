@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CreditoFormativo;
+use App\Models\Curso;
 use App\Models\CursoContacto;
 use App\Support\Paginacion;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -15,6 +16,7 @@ use App\Models\Enums\Genero;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\TipoRol;
 use App\Models\Persona;
+use App\Models\PresupuestoPersona;
 use App\Models\Rol;
 use App\Models\RolPersona;
 use App\Models\Usuario;
@@ -175,7 +177,11 @@ class PersonaService
         $actual = $persona?->persona_id; // al editar: la persona que ya tiene asignada
         $propia = $persona?->id;         // al editar: que no se ofrezca a sí misma
         $baja   = EstadoRol::Baja->value;
+        $anteriorId = Persona::find($datosPersona['persona_id'] ?? null)?->persona_id;
 
+        if ($anteriorId && $anteriorId != $persona->id) {
+            $this->traspasarContactos($anteriorId, $persona->id);
+        }
         return [
             // Coordinadores sin id en persona_id
             'coordinadoresLibres' => $this->listaNombres(
@@ -201,6 +207,57 @@ class PersonaService
                         ->when($actual, fn($q) => $q->orWhere('id', $actual)))
             ),
         ];
+    }
+    private function traspasarContactos(int $anteriorId, int $nuevoId): void
+    {
+        $yaTieneNuevo = CursoContacto::where('persona_id', $nuevoId)
+            ->whereNull('baja')
+            ->pluck('curso_id');
+
+        CursoContacto::where('persona_id', $anteriorId)
+            ->whereNull('baja')
+            ->whereNotIn('curso_id', $yaTieneNuevo)
+            ->whereHas('curso', fn($q) => $q->where(
+                fn($w) => $w
+                    ->enEstado(EstadoCurso::NoIniciado)
+                    ->orWhere(fn($x) => $x->enEstado(EstadoCurso::EnProceso))
+            ))
+            ->get()
+            ->each(fn(CursoContacto $c) => $c->replicate()
+                ->fill(['persona_id' => $nuevoId, 'baja' => null])
+                ->save());
+
+        CursoContacto::where('persona_id', $anteriorId)
+            ->whereNull('baja')
+            ->update(['baja' => today()]);
+
+        CreditoFormativo::where('persona_id', $anteriorId)
+            ->where('año', today()->year)
+            ->update(['persona_id' => $nuevoId]);
+
+        $presupuestosNuevo = PresupuestoPersona::where('persona_id', $nuevoId)
+            ->whereNull('baja')
+            ->pluck('presupuesto_id');
+
+        // Presupuestos cuyo curso ya está finalizado o cancelado: no se heredan
+        $presupuestosCerrados = Curso::whereNotNull('presupuesto_id')
+            ->where(fn($w) => $w
+                ->enEstado(EstadoCurso::Finalizado)
+                ->orWhere(fn($x) => $x->enEstado(EstadoCurso::Cancelado)))
+            ->pluck('presupuesto_id');
+
+        PresupuestoPersona::where('persona_id', $anteriorId)
+            ->whereNull('baja')
+            ->whereNotIn('presupuesto_id', $presupuestosNuevo)
+            ->whereNotIn('presupuesto_id', $presupuestosCerrados)
+            ->get()
+            ->each(fn(PresupuestoPersona $p) => $p->replicate()
+                ->fill(['persona_id' => $nuevoId, 'baja' => null])
+                ->save());
+
+        PresupuestoPersona::where('persona_id', $anteriorId)
+            ->whereNull('baja')
+            ->update(['baja' => today()]);
     }
     private function opcionesFormulario(): array
     {
@@ -238,7 +295,23 @@ class PersonaService
                 throw ValidationException::withMessages(['usuario' => 'Ese nombre de usuario ya está en uso.']);
             }
 
-            $persona = $this->crear($datosPersona);
+            $persona   = $this->crear($datosPersona);
+            $vinculoId = $datosPersona['persona_id'] ?? null;
+
+            if ($vinculoId) {
+                // Coordinador nuevo vinculado a un comercial: hereda lo del coordinador anterior del comercial.
+                // Tiene que ir ANTES de actualizar el persona_id del comercial.
+                if (($acceso['rol_usuario'] ?? null) === TipoRol::Coordinador->value) {
+                    $anteriorId = Persona::whereKey($vinculoId)->value('persona_id');
+
+                    if ($anteriorId && $anteriorId != $persona->id) {
+                        $this->traspasarContactos($anteriorId, $persona->id);
+                    }
+                }
+
+                // El elegido guarda la id de la nueva persona
+                Persona::whereKey($vinculoId)->update(['persona_id' => $persona->id]);
+            }
 
             if ($acceso) {
                 Usuario::crearParaPersona($persona, $acceso['usuario'], $acceso['contrasena'], $acceso['rol_usuario']);
@@ -300,10 +373,10 @@ class PersonaService
     }
     private function actualizarVinculo(Persona $persona, ?int $nuevoId): void
     {
-        $anteriorId = $persona->persona_id;
+        $anteriorId = Persona::find($datosPersona['persona_id'] ?? null)?->persona_id;
 
-        if ($anteriorId == $nuevoId) {
-            return; // no ha cambiado nada
+        if ($anteriorId && $anteriorId != $persona->id) {
+            $this->traspasarContactos($anteriorId, $persona->id);
         }
 
         // Soltar a la persona con la que estaba vinculada
@@ -328,35 +401,31 @@ class PersonaService
     }
     private function traspasarAlNuevoCoordinador(Persona $persona, ?int $nuevoId): void
     {
-        $anteriorId = $persona->persona_id;
-
-        // Solo si tenía coordinador, se le asigna otro distinto y es comercial
-        if (! $anteriorId || ! $nuevoId || $anteriorId == $nuevoId) {
+        if (! $nuevoId || $persona->persona_id == $nuevoId) {
             return;
         }
 
         $persona->loadMissing('roles');
-        if (! $persona->roles->contains(fn($r) => $r->rol === TipoRol::Comercial)) {
+        $esComercial   = $persona->roles->contains(fn($r) => $r->rol === TipoRol::Comercial);
+        $esCoordinador = $persona->roles->contains(fn($r) => $r->rol === TipoRol::Coordinador);
+
+        if ($esComercial) {
+            // Comercial: pasa de su coordinador actual al elegido
+            $anteriorId  = $persona->persona_id;
+            $coordinador = $nuevoId;
+        } elseif ($esCoordinador) {
+            // Coordinador: hereda del coordinador que tenía el comercial elegido
+            $anteriorId  = Persona::whereKey($nuevoId)->value('persona_id');
+            $coordinador = $persona->id;
+        } else {
             return;
         }
 
-        // Cursos abiertos del coordinador antiguo (sin fecha de baja)
-        $abiertos = CursoContacto::where('persona_id', $anteriorId)
-            ->whereNull('baja')
-            ->whereHas('curso', fn($q) => $q
-                ->where(fn($w) => $w->enEstado(EstadoCurso::NoIniciado))
-                ->orWhere(fn($w) => $w->enEstado(EstadoCurso::EnProceso)));
+        if (! $anteriorId || $anteriorId == $coordinador) {
+            return;
+        }
 
-        // Cursos en los que el nuevo ya está: ahí no se duplica, solo se da de baja al antiguo
-        $yaTieneNuevo = CursoContacto::where('persona_id', $nuevoId)->pluck('curso_id');
-
-        (clone $abiertos)->whereIn('curso_id', $yaTieneNuevo)->update(['baja' => today()]);
-        (clone $abiertos)->whereNotIn('curso_id', $yaTieneNuevo)->update(['persona_id' => $nuevoId]);
-
-        // Créditos de este año
-        CreditoFormativo::where('persona_id', $anteriorId)
-            ->where('año', today()->year)
-            ->update(['persona_id' => $nuevoId]);
+        $this->traspasarContactos($anteriorId, $coordinador);
     }
     // Lanza DomainException si no está permitido (y QueryException si tiene datos asociados)
     public function eliminar(Persona $persona, int $conectadoId): void

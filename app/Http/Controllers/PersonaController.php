@@ -221,31 +221,6 @@ class PersonaController extends Controller
         return response()->json($persona);
     }
 
-    public function crearConAcceso(array $datosPersona, ?array $acceso): Persona
-    {
-        return DB::transaction(function () use ($datosPersona, $acceso) {
-            $this->comprobarDocumentoUnico($datosPersona);
-
-            if ($acceso && Usuario::where('usuario', $acceso['usuario'])->exists()) {
-                throw ValidationException::withMessages(['usuario' => 'Ese nombre de usuario ya está en uso.']);
-            }
-
-            // La nueva persona guarda la id del coordinador/comercial elegido
-            $persona = $this->crear($datosPersona);
-
-            // Y el elegido guarda la id de la nueva persona
-            if (! empty($datosPersona['persona_id'])) {
-                Persona::whereKey($datosPersona['persona_id'])
-                    ->update(['persona_id' => $persona->id]);
-            }
-
-            if ($acceso) {
-                Usuario::crearParaPersona($persona, $acceso['usuario'], $acceso['contrasena'], $acceso['rol_usuario']);
-            }
-
-            return $persona;
-        });
-    }
 
     public function agregarPersonaPorAlumno(Request $request, Curso $curso)
     {
