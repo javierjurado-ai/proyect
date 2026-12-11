@@ -81,6 +81,7 @@ class PersonaController extends Controller
 
             return redirect()
                 ->route('persona.create')
+                ->withInput($request->only('volver'))
                 ->with('ok', $conUsuario ? 'Persona y usuario guardados correctamente.' : 'Persona guardada correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido guardar la persona.');
