@@ -17,11 +17,12 @@ class PresupuestoPersona extends Model
     // 'objetivos' y 'contenidos' ya no están aquí: ahora son curso.objetivos / curso.contenido
     protected $fillable = [
         'presupuesto_id',
-        'persona_id'
+        'persona_id',
+        'baja'
     ];
 
     protected $casts = [
-        
+        'baja'  => 'date'
     ];
     public function presupuesto(): BelongsTo
     {

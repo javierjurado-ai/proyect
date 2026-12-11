@@ -88,7 +88,7 @@ class PeticionesLogisticaService
         $peticiones = $todas->take($esCoordinador ? 20 : 5)->map(fn($p) => [
             'id'       => $p->id,
             'curso_id' => $p->curso_id,
-            'etiqueta' => $esUrgente($p) ? 'Urgente' : ucfirst(strtolower($p->estado->value)),
+            'etiqueta' => $esUrgente($p) ? 'Urgente' : ucfirst(strtolower($p->estado?->value ?? 'sin estado')),
             'color'    => $esUrgente($p) ? 'rojo' : 'gris',
             'titulo'   => 'Petición #' . $p->id,
             'detalle'  => ($p->curso ? $p->curso->codigo_accion . '/' . $p->curso->codigo_grupo . ' · ' . ($p->curso->formacion?->nombre ?? '') . ' · ' : '')

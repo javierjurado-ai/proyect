@@ -142,6 +142,25 @@ class PersonaController extends Controller
         }
     }
 
+    public function bajaUsuario(Request $request, $id)
+    {
+        $persona = Persona::with('usuario')->findOrFail($id);
+
+        // Que nadie se dé de baja a sí mismo y se quede sin acceso
+        if ($persona->id === Auth::user()->persona_id) {
+            return back()->with('error', 'No puedes darte de baja a ti mismo.');
+        }
+
+        try {
+            $this->personaService->darDeBaja($persona);
+
+            return back()->with('ok', $persona->usuario
+                ? 'Persona y usuario dados de baja correctamente.'
+                : 'Persona dada de baja correctamente.');
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido dar de baja a la persona.');
+        }
+    }
     public function eliminarPersona($id)
     {
         $persona = Persona::findOrFail($id);
@@ -202,31 +221,6 @@ class PersonaController extends Controller
         return response()->json($persona);
     }
 
-    public function crearConAcceso(array $datosPersona, ?array $acceso): Persona
-    {
-        return DB::transaction(function () use ($datosPersona, $acceso) {
-            $this->comprobarDocumentoUnico($datosPersona);
-
-            if ($acceso && Usuario::where('usuario', $acceso['usuario'])->exists()) {
-                throw ValidationException::withMessages(['usuario' => 'Ese nombre de usuario ya está en uso.']);
-            }
-
-            // La nueva persona guarda la id del coordinador/comercial elegido
-            $persona = $this->crear($datosPersona);
-
-            // Y el elegido guarda la id de la nueva persona
-            if (! empty($datosPersona['persona_id'])) {
-                Persona::whereKey($datosPersona['persona_id'])
-                    ->update(['persona_id' => $persona->id]);
-            }
-
-            if ($acceso) {
-                Usuario::crearParaPersona($persona, $acceso['usuario'], $acceso['contrasena'], $acceso['rol_usuario']);
-            }
-
-            return $persona;
-        });
-    }
 
     public function agregarPersonaPorAlumno(Request $request, Curso $curso)
     {
@@ -259,7 +253,20 @@ class PersonaController extends Controller
             return $this->errorJson($e, 'No se ha podido actualizar la persona.');
         }
     }
+    public function altaUsuario(Request $request, $id)
+{
+    $persona = Persona::with('usuario')->findOrFail($id);
 
+    try {
+        $this->personaService->darDeAlta($persona);
+
+        return back()->with('ok', $persona->usuario
+            ? 'Persona y usuario dados de alta correctamente.'
+            : 'Persona dada de alta correctamente.');
+    } catch (Throwable $e) {
+        return $this->errorAtras($e, 'No se ha podido dar de alta a la persona.');
+    }
+}
     /* =========================================================
      *  VALIDACIÓN
      * ========================================================= */
@@ -292,7 +299,31 @@ class PersonaController extends Controller
                 'regex:/^[XYZ]\d{7}[A-Z]$/',
                 Rule::unique('persona', 'NIE')->ignore($ignorarId),
             ],
-            'numero_seguridad_social' => 'required|string|max:20',
+                'numero_seguridad_social' => [
+                'required',
+                'string',
+                'max:20',
+                function (string $atributo, mixed $valor, \Closure $fail) use ($ignorarId) {
+                    // Se compara solo con los dígitos, así "28 1234..." y "28/1234..." cuentan igual
+                    $limpio = preg_replace('/\D/', '', $valor);
+                    if ($limpio === '') {
+                        return;
+                    }
+
+                    $existente = Persona::query()
+                        ->whereRaw("REPLACE(REPLACE(REPLACE(numero_seguridad_social, ' ', ''), '/', ''), '-', '') = ?", [$limpio])
+                        ->when($ignorarId, fn ($q) => $q->where('id', '!=', $ignorarId))
+                        ->first();
+
+                    if ($existente) {
+                        $nombre = trim($existente->nombre . ' ' . $existente->primer_apellido . ' ' . $existente->segundo_apellido);
+                        $documento = $existente->NIE ? 'NIE ' . $existente->NIE : ($existente->DNI ? 'DNI ' . $existente->DNI : 'sin documento');
+                        $consejo = $existente->NIE ? 'Verifica si ha cambiado de NIE a DNI.' : 'Verifica si es la misma persona.';
+
+                        $fail("Esta persona ya está en la base de datos: {$nombre} ({$documento}). {$consejo}");
+                    }
+                },
+            ],
             'LOPD'                    => ['required', Rule::enum(LOPD::class)],
             'persona_id'              => 'nullable|integer|exists:persona,id',
         ];
@@ -304,7 +335,7 @@ class PersonaController extends Controller
             'es_usuario'  => ['nullable', 'boolean'],
             'usuario'     => ['exclude_unless:es_usuario,1', 'required', 'string', 'max:45', Rule::unique('usuario', 'usuario')],
             'contrasena'  => ['exclude_unless:es_usuario,1', 'required', 'string', 'min:8', 'confirmed'],
-            'rol_usuario' => ['exclude_unless:es_usuario,1', 'required', Rule::in(Usuario::rolesAsignables())],
+            'rol_usuario' => ['exclude_unless:es_usuario,1', 'required', Rule::in($this->personaService->rolesAsignables())],
         ];
     }
 

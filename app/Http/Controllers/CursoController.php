@@ -593,12 +593,10 @@ class CursoController extends Controller
     public function enviarPeticionesLogistica(Request $request, Curso $curso)
     {
         $datos = $request->validate([
-            'almacen_id'                => ['required', 'integer', Rule::exists('almacen', 'id')->where('activo', true)],
             'direccion_envio'           => 'nullable|string|max:150',
             'fecha_necesaria'           => 'required|date',
             'fecha_devolucion_prevista' => 'required|date|after_or_equal:fecha_necesaria',
         ], [
-            'almacen_id.required'                      => 'Elige de qué almacén sale el material.',
             'fecha_necesaria.required'                 => 'Indica cuándo se necesita el material.',
             'fecha_devolucion_prevista.required'       => 'Indica cuándo se devuelve el material.',
             'fecha_devolucion_prevista.after_or_equal' => 'La devolución no puede ser antes de la fecha en que se necesita.',
