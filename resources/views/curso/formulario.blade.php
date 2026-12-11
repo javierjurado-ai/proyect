@@ -378,9 +378,9 @@
         const selectAula = document.getElementById('aula-select');
         const selectCentro = document.getElementById('centro_id');
 
-        // Valores actuales del curso en modo edición
-        const aulaActual = @json($curso->aula ?? '');
-        const centroIdActual = @json($curso->centro_id ?? '');
+        // Valores previos (priorizando old() tras un error de validación y luego $curso en edición)
+        const aulaActual = @json(old('aula', $curso->aula ?? ''));
+        const centroIdActual = @json(old('centro_id', $curso->centro_id ?? ''));
 
         const obtenerEmpresaId = () => document.querySelector('[name="empresa_id"]')?.value ?? '';
         const obtenerCentroId = () => selectCentro ? selectCentro.value : '';
@@ -473,7 +473,7 @@
         });
         const todosLosPresupuestos = @json($presupuestosFormacion ?? []);
         const selectPresupuesto = document.getElementById('presupuesto_id');
-        const presupuestoIdActual = @json($curso->presupuesto_id ?? '');
+        const presupuestoIdActual = @json(old('presupuesto_id', $curso->presupuesto_id ?? ''));
 
         const obtenerFormacionId = () => document.querySelector('[name="formacion_id"]')?.value ?? '';
 

@@ -56,7 +56,8 @@ class CursoService
         private BonificacionService $bonificacion,
         private LimitesImparticionService $limites,
         private DisponibilidadDocenteService $disponibilidadDocente,
-        private ContratoDocenteService $contratosDocente,
+        private ContratoDocenteService $contratosDocente,        
+        private DisponibilidadAulaService $disponibilidadAula,
     ) {}
 
     /* ------------------------------------------------------------------ */
@@ -323,6 +324,9 @@ class CursoService
             $this->limites->comprobarDuracion($curso);
             $this->limites->comprobarCalendario($curso);
 
+            // El aula no puede estar ocupada por otro curso del centro (mismo día y horas solapadas)
+            $this->disponibilidadAula->comprobarLibre($curso);
+
             // La empresa del presupuesto entra en el curso con el precio pactado
             $this->comercial->vincularPresupuesto($curso);
 
@@ -347,6 +351,9 @@ class CursoService
         return DB::transaction(function () use ($curso, $datos, $cal) {
             $antes = $curso->only(CalendarioCursoService::CAMPOS);
             $antesFundae = $curso->only(ComunicacionFundaeService::CAMPOS);
+            
+            $aulaAntes = trim((string) $curso->aula);
+            $centroAntes = (int) $curso->centro_id;
 
             $curso->update($this->conDatosDeAccion($datos, $curso));
             $this->fundae->alCambiarCurso($curso, $antesFundae);
@@ -362,6 +369,14 @@ class CursoService
             // Límites de FUNDAE con las horas y el calendario nuevos
             $this->limites->comprobarDuracion($curso);
             $this->limites->comprobarCalendario($curso);
+
+            // Solo se comprueba el aula si cambia el aula o el centro, o si se añaden o cambian días.
+            // Así un curso que ya chocaba antes se puede seguir editando por otros motivos.
+            $cambiaAula = trim((string) $curso->aula) !== $aulaAntes || (int) $curso->centro_id !== $centroAntes;
+
+            if ($cambiaAula || ($cambios['anadidos'] ?? 0) > 0 || ($cambios['actualizados'] ?? 0) > 0) {
+                $this->disponibilidadAula->comprobarLibre($curso);
+            }
 
             return $cambios;
         });
