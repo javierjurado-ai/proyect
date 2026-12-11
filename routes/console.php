@@ -8,5 +8,12 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Actualiza curso.estado_curso con los cambios por fecha. Ver "Tareas programadas" en el README.
-Schedule::command('cursos:sincronizar-estado')->dailyAt('00:10')->withoutOverlapping();
+// Actualiza curso.estado_curso a medianoche y cada hora en horario laboral (08:00 a 18:00).
+Schedule::command('cursos:sincronizar-estado')
+    ->hourly()
+    ->between('08:00', '18:00')
+    ->withoutOverlapping();
+
+Schedule::command('cursos:sincronizar-estado')
+    ->dailyAt('00:10')
+    ->withoutOverlapping();
