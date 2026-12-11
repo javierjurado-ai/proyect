@@ -540,7 +540,7 @@
                     · curso {{ mb_strtolower($curso->estado()->texto()) }}: calendario solo de consulta
                 @endif
             </p>
-            <x-calendario.calendario :url="$bloqueado ? null : route('curso.dia.create', $curso)" :seleccionable="!$bloqueado" :inicial="\Illuminate\Support\Carbon::parse($curso->fecha_inicio)->toDateString()" :eventos="$eventosCalendario" />
+            <x-calendario.calendario :url="$bloqueado ? null : route('curso.dia.crearCalendario', $curso)" :seleccionable="!$bloqueado" :inicial="\Illuminate\Support\Carbon::parse($curso->fecha_inicio)->toDateString()" :eventos="$eventosCalendario" />
         </x-slot:calendario>
 
         {{-- Carrito y pedidos de material: solo administrador y coordinador --}}

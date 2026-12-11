@@ -97,7 +97,7 @@ class FormacionController extends Controller
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
-    public function store(Request $request)
+    public function crearFormacion(Request $request)
     {
         $datos = $request->validate(FormacionService::reglas(), FormacionService::mensajes());
         // El checkbox sin marcar no se envía: se guarda como 0
@@ -179,20 +179,6 @@ class FormacionController extends Controller
         }
 
         return response()->json($formacion);
-    }
-
-    public function crearFormacion(Request $request)
-    {
-        $datos = $request->validate(FormacionService::reglas());
-
-        try {
-            // Sin los campos vacíos: si no se envía 'activo', la BD pone 1 por defecto
-            $formacion = $this->formacionService->crear(array_filter($datos, fn ($v) => $v !== null));
-        } catch (Throwable $e) {
-            return $this->errorJson($e, 'No se ha podido crear la formación.');
-        }
-
-        return response()->json($formacion, 201);
     }
 
     public function actualizarFormacion(Request $request, $id)

@@ -70,7 +70,7 @@
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
         <form id="persona-form" method="POST"
-            action="{{ $editando ? route('persona.actualizarPersona', $persona->id) : route('persona.formularioPersona') }}">
+            action="{{ $editando ? route('persona.actualizarPersona', $persona->id) : route('persona.guardarPersona') }}">
             @csrf
             <input type="hidden" name="volver" value="{{ $volver ?? '' }}">
             @if ($editando)

@@ -65,7 +65,7 @@ class PresupuestoController extends Controller
     }
 
     // ?empresa_id= deja la empresa elegida
-    public function create(Request $request)
+    public function crearFormulario(Request $request)
     {
         try {
             return $this->formulario(null, $request->integer('empresa_id') ?: null);
@@ -74,7 +74,7 @@ class PresupuestoController extends Controller
         }
     }
 
-    public function store(Request $request)
+    public function crearPresupuesto(Request $request)
     {
         $datos = $this->validar($request);
 
@@ -88,7 +88,7 @@ class PresupuestoController extends Controller
         }
     }
 
-    public function edit($id)
+    public function editarPresupuesto($id)
     {
         $presupuesto = Presupuesto::findOrFail($id);
         if (! $presupuesto->estado_presupuesto?->editable()) {
@@ -102,7 +102,7 @@ class PresupuestoController extends Controller
         }
     }
 
-    public function update(Request $request, $id)
+    public function actualizarPresupuesto(Request $request, $id)
     {
         $presupuesto = Presupuesto::findOrFail($id);
         if (! $presupuesto->estado_presupuesto?->editable()) {
@@ -188,7 +188,7 @@ class PresupuestoController extends Controller
     }
 
     // Elimina el presupuesto desde la tabla web
-    public function destroy($id)
+    public function eliminarPresupuesto($id)
     {
         $presupuesto = Presupuesto::findOrFail($id);
         $volver = redirect()->route('presupuesto.indice');

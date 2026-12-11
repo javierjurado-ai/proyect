@@ -26,6 +26,7 @@ use App\Http\Controllers\FacturacionController;
 use App\Http\Controllers\AlmacenController;
 use App\Http\Controllers\ArticuloController;
 use App\Http\Controllers\ComercialController;
+use App\Http\Controllers\CursoCoordinacionController;
 use App\Http\Controllers\CursoEmpresaController;
 use App\Http\Controllers\MovimientoAlmacenController;
 use App\Http\Controllers\FacturaController;
@@ -121,7 +122,7 @@ Route::middleware('auth', 'activo')->group(function () {
 
         Route::get('/view/formulario/crearCurso', [CursoController::class, 'crearFormulario'])->name('curso.crearFormulario');
         Route::post('/view/formularioCurso', [CursoController::class, 'agregarCurso'])->name('curso.agregarCurso');
-        Route::get('/curso/{curso}/calendario/crear', [CursoController::class, 'crearFormularioDia'])->name('curso.dia.create');
+        Route::get('/curso/{curso}/calendario/crear', [CursoController::class, 'crearFormularioDia'])->name('curso.dia.crearCalendario');
         Route::post('/curso/{curso}/calendario', [CursoController::class, 'guardarDia'])->name('curso.calendario.guardarDia');
         Route::post('/curso/{curso}/calendario/generar', [CursoController::class, 'generarDias'])->name('curso.calendario.generar');
         Route::get('/curso/{curso}/calendario/{dia}/editar', [CursoController::class, 'editarFormularioDia'])->name('curso.calendario.editarDia')->whereNumber('dia');
@@ -131,7 +132,7 @@ Route::middleware('auth', 'activo')->group(function () {
         // Rutas web para la gestión de Centros (Editar, Actualizar y Eliminar)
         Route::get('/view/listadoCentro', [CentroController::class, 'indice'])->name('centro.indice');
         Route::get('/view/formulario/crearCentro', [CentroController::class, 'crearFormulario'])->name('centro.crearFormulario');
-        Route::post('/view/formulario/crearCentro', [CentroController::class, 'store'])->name('centro.crearCentro');
+        Route::post('/view/formulario/crearCentro', [CentroController::class, 'crearCentro'])->name('centro.crearCentro');
         Route::get('/view/formulario/editarCentro/{id}', [CentroController::class, 'editarCentroFormulario'])->name('centro.editarCentro')->whereNumber('id');
         Route::put('/view/formulario/actualizarCentro/{id}', [CentroController::class, 'actualizarCentroWeb'])->name('centro.actualizarCentro')->whereNumber('id');
         
@@ -151,7 +152,7 @@ Route::middleware('auth', 'activo')->group(function () {
         Route::get('/view/listadoFormacion', [FormacionController::class, 'indice'])->name('formacion.indice');
         Route::get('/view/formacion/{id}', [FormacionController::class, 'visualizar'])->name('formacion.visualizar')->whereNumber('id');
         Route::get('/view/formulario/crearFormacion', [FormacionController::class, 'crearFormulario'])->name('formacion.crearFormulario');
-        Route::post('/view/formulario/crearFormacion', [FormacionController::class, 'store'])->name('formacion.crearFormacion');
+        Route::post('/view/formulario/crearFormacion', [FormacionController::class, 'crearFormacion'])->name('formacion.crearFormacion');
         Route::get('/view/formulario/editarFormacion/{id}', [FormacionController::class, 'editarFormacionFormulario'])->name('formacion.editarFormacion')->whereNumber('id');
         Route::put('/view/formulario/actualizarFormacion/{id}', [FormacionController::class, 'actualizarFormacionWeb'])->name('formacion.actualizarFormacion')->whereNumber('id');
         
@@ -159,11 +160,11 @@ Route::middleware('auth', 'activo')->group(function () {
 
         // Rutas web para la gestión de Presupuestos (Editar, Actualizar y Eliminar)
         Route::get('/view/listadoPresupuesto', [PresupuestoController::class, 'indice'])->name('presupuesto.indice');
-        Route::get('/view/formulario/crearPresupuesto', [PresupuestoController::class, 'create'])->name('presupuesto.crearFormulario');
-        Route::post('/view/formulario/crearPresupuesto', [PresupuestoController::class, 'store'])->name('presupuesto.crearPresupuesto');
-        Route::get('/view/formulario/editarPresupuesto/{id}', [PresupuestoController::class, 'edit'])->name('presupuesto.editarPresupuesto')->whereNumber('id');
-        Route::put('/view/formulario/actualizarPresupuesto/{id}', [PresupuestoController::class, 'update'])->name('presupuesto.actualizarPresupuesto')->whereNumber('id');
-        Route::delete('/presupuesto/{id}', [PresupuestoController::class, 'destroy'])->name('presupuesto.eliminarPresupuesto')->whereNumber('id');
+        Route::get('/view/formulario/crearPresupuesto', [PresupuestoController::class, 'crearFormulario'])->name('presupuesto.crearFormulario');
+        Route::post('/view/formulario/crearPresupuesto', [PresupuestoController::class, 'crearPresupuesto'])->name('presupuesto.crearPresupuesto');
+        Route::get('/view/formulario/editarPresupuesto/{id}', [PresupuestoController::class, 'editarPresupuesto'])->name('presupuesto.editarPresupuesto')->whereNumber('id');
+        Route::put('/view/formulario/actualizarPresupuesto/{id}', [PresupuestoController::class, 'actualizarPresupuesto'])->name('presupuesto.actualizarPresupuesto')->whereNumber('id');
+        Route::delete('/presupuesto/{id}', [PresupuestoController::class, 'eliminarPresupuesto'])->name('presupuesto.eliminarPresupuesto')->whereNumber('id');
         Route::patch('/presupuesto/{presupuesto}/aceptar', [PresupuestoController::class, 'aceptar'])
             ->name('presupuesto.aceptar');
 
@@ -393,27 +394,27 @@ Route::middleware('auth', 'activo')->group(function () {
 
     // Trabajo del coordinador dentro del curso: FUNDAE, asistencia, cierre, diplomas y expediente
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
-        Route::patch('/curso/{curso}/fundae/{comunicacion}/enviada', [\App\Http\Controllers\CursoCoordinacionController::class, 'enviarComunicacion'])->name('curso.fundae.enviar');
-        Route::post('/curso/{curso}/fundae', [\App\Http\Controllers\CursoCoordinacionController::class, 'nuevaComunicacion'])->name('curso.fundae.nueva');
-        Route::delete('/curso/{curso}/fundae/{comunicacion}', [\App\Http\Controllers\CursoCoordinacionController::class, 'borrarComunicacion'])->name('curso.fundae.borrar');
-        Route::get('/curso/{curso}/fundae/{comunicacion}/justificante', [\App\Http\Controllers\CursoCoordinacionController::class, 'verJustificante'])->name('curso.fundae.justificante');
-        Route::post('/curso/{curso}/asistencia/{dia}', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarAsistencia'])->name('curso.asistencia.guardar')->whereNumber('dia');
-        Route::post('/curso/{curso}/datos-alumnos', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarDatosAlumnos'])->name('curso.alumnos.datos');
-        Route::post('/curso/{curso}/teleformacion', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarTeleformacion'])->name('curso.asistencia.teleformacion');
-        Route::post('/curso/{curso}/plataforma', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarPlataforma'])->name('curso.plataforma.guardar');
-        Route::post('/curso/{curso}/tutorias', [\App\Http\Controllers\CursoCoordinacionController::class, 'guardarTutoria'])->name('curso.tutoria.guardar');
-        Route::delete('/curso/{curso}/tutorias/{tutoria}', [\App\Http\Controllers\CursoCoordinacionController::class, 'borrarTutoria'])->name('curso.tutoria.borrar')->whereNumber('tutoria');
-        Route::get('/view/curso/{curso}/hoja-firmas', [\App\Http\Controllers\CursoCoordinacionController::class, 'hojaFirmas'])->name('curso.firmas.hoja');
-        Route::post('/curso/{curso}/firmas/{dia}', [\App\Http\Controllers\CursoCoordinacionController::class, 'subirFirmas'])->name('curso.firmas.subir')->whereNumber('dia');
-        Route::get('/curso/{curso}/firmas/{dia}', [\App\Http\Controllers\CursoCoordinacionController::class, 'verFirmas'])->name('curso.firmas.ver')->whereNumber('dia');
-        Route::post('/curso/{curso}/cerrar', [\App\Http\Controllers\CursoCoordinacionController::class, 'cerrar'])->name('curso.cerrar');
-        Route::post('/curso/{curso}/reabrir', [\App\Http\Controllers\CursoCoordinacionController::class, 'reabrir'])->name('curso.reabrir');
-        Route::post('/curso/{curso}/cancelar', [\App\Http\Controllers\CursoCoordinacionController::class, 'cancelar'])->name('curso.cancelar');
-        Route::get('/view/curso/{curso}/diplomas', [\App\Http\Controllers\CursoCoordinacionController::class, 'diplomas'])->name('curso.diplomas');
-        Route::post('/curso/{curso}/seguimiento-alumnos', [\App\Http\Controllers\CursoCoordinacionController::class, 'seguimientoAlumnos'])->name('curso.seguimiento');
-        Route::post('/curso/{curso}/documentos', [\App\Http\Controllers\CursoCoordinacionController::class, 'subirDocumento'])->name('curso.documento.subir');
-        Route::get('/curso/{curso}/documentos/{documento}', [\App\Http\Controllers\CursoCoordinacionController::class, 'verDocumento'])->name('curso.documento.ver');
-        Route::delete('/curso/{curso}/documentos/{documento}', [\App\Http\Controllers\CursoCoordinacionController::class, 'borrarDocumento'])->name('curso.documento.borrar');
+        Route::patch('/curso/{curso}/fundae/{comunicacion}/enviada', [CursoCoordinacionController::class, 'enviarComunicacion'])->name('curso.fundae.enviar');
+        Route::post('/curso/{curso}/fundae', [CursoCoordinacionController::class, 'nuevaComunicacion'])->name('curso.fundae.nueva');
+        Route::delete('/curso/{curso}/fundae/{comunicacion}', [CursoCoordinacionController::class, 'borrarComunicacion'])->name('curso.fundae.borrar');
+        Route::get('/curso/{curso}/fundae/{comunicacion}/justificante', [CursoCoordinacionController::class, 'verJustificante'])->name('curso.fundae.justificante');
+        Route::post('/curso/{curso}/asistencia/{dia}', [CursoCoordinacionController::class, 'guardarAsistencia'])->name('curso.asistencia.guardar')->whereNumber('dia');
+        Route::post('/curso/{curso}/datos-alumnos', [CursoCoordinacionController::class, 'guardarDatosAlumnos'])->name('curso.alumnos.datos');
+        Route::post('/curso/{curso}/teleformacion', [CursoCoordinacionController::class, 'guardarTeleformacion'])->name('curso.asistencia.teleformacion');
+        Route::post('/curso/{curso}/plataforma', [CursoCoordinacionController::class, 'guardarPlataforma'])->name('curso.plataforma.guardar');
+        Route::post('/curso/{curso}/tutorias', [CursoCoordinacionController::class, 'guardarTutoria'])->name('curso.tutoria.guardar');
+        Route::delete('/curso/{curso}/tutorias/{tutoria}', [CursoCoordinacionController::class, 'borrarTutoria'])->name('curso.tutoria.borrar')->whereNumber('tutoria');
+        Route::get('/view/curso/{curso}/hoja-firmas', [CursoCoordinacionController::class, 'hojaFirmas'])->name('curso.firmas.hoja');
+        Route::post('/curso/{curso}/firmas/{dia}', [CursoCoordinacionController::class, 'subirFirmas'])->name('curso.firmas.subir')->whereNumber('dia');
+        Route::get('/curso/{curso}/firmas/{dia}', [CursoCoordinacionController::class, 'verFirmas'])->name('curso.firmas.ver')->whereNumber('dia');
+        Route::post('/curso/{curso}/cerrar', [CursoCoordinacionController::class, 'cerrar'])->name('curso.cerrar');
+        Route::post('/curso/{curso}/reabrir', [CursoCoordinacionController::class, 'reabrir'])->name('curso.reabrir');
+        Route::post('/curso/{curso}/cancelar', [CursoCoordinacionController::class, 'cancelar'])->name('curso.cancelar');
+        Route::get('/view/curso/{curso}/diplomas', [CursoCoordinacionController::class, 'diplomas'])->name('curso.diplomas');
+        Route::post('/curso/{curso}/seguimiento-alumnos', [CursoCoordinacionController::class, 'seguimientoAlumnos'])->name('curso.seguimiento');
+        Route::post('/curso/{curso}/documentos', [CursoCoordinacionController::class, 'subirDocumento'])->name('curso.documento.subir');
+        Route::get('/curso/{curso}/documentos/{documento}', [CursoCoordinacionController::class, 'verDocumento'])->name('curso.documento.ver');
+        Route::delete('/curso/{curso}/documentos/{documento}', [CursoCoordinacionController::class, 'borrarDocumento'])->name('curso.documento.borrar');
     });
 
     Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
@@ -421,15 +422,13 @@ Route::middleware('auth', 'activo')->group(function () {
         // Personas
         Route::get('/view/persona', [PersonaController::class, 'indice'])->name('persona.indice');
         // Las personas no se borran: se quedan como histórico (cursos, contratos, facturas, FUNDAE…)
-        Route::get('/view/formularioPersona', [PersonaController::class, 'create'])->name('persona.formularioPersona');
-        Route::get('/view/formularioPersona/crear', [PersonaController::class, 'create'])->name('persona.crearPersona');
-        Route::post('/view/formularioPersona', [PersonaController::class, 'store'])->name('persona.formularioPersona'); // actualmente guarda la persona y la redirige a la vista de la persona creada
+        Route::get('/view/formularioPersona', [PersonaController::class, 'formularioPersona'])->name('persona.formularioPersona');
+        Route::post('/view/formularioPersona', [PersonaController::class, 'guardarPersona'])->name('persona.guardarPersona'); // actualmente guarda la persona y la redirige a la vista de la persona creada
         Route::get('/view/formularioPersona/{id}/editar', [PersonaController::class, 'editarFormulario'])->name('persona.editarPersona')->whereNumber('id');
-        Route::post('/persona', [PersonaController::class, 'agregarPersona'])->name('persona.crearPersona'); //posiblemente no apunta a nada
         Route::get('/view/formularioPersona/{id}/baja', [PersonaController::class, 'bajaUsuario'])->name('persona.baja')->whereNumber('id');
         Route::get('/view/formularioPersona/{id}/alta', [PersonaController::class, 'altaUsuario'])->name('persona.alta')->whereNumber('id');
-        Route::post('/persona', [PersonaController::class, 'agregarPersona'])->name('persona.crearPersona');
-        Route::put('/persona/{id}', [PersonaController::class, 'update'])->name('persona.actualizarPersona');
+        Route::post('/persona', [PersonaController::class, 'guardarPersona'])->name('persona.crearPersona');
+        Route::put('/persona/{id}', [PersonaController::class, 'actualizarPersona'])->name('persona.actualizarPersona');
         Route::get('/persona/listar', [PersonaController::class, 'listarPersona']);
         Route::get('/persona/{id}', [PersonaController::class, 'obtenerUsuarioPorID']);
         Route::get('/persona/{persona}/ver', [PersonaController::class, 'visualizarPersona'])->name('persona.visualizar');
@@ -437,11 +436,7 @@ Route::middleware('auth', 'activo')->group(function () {
         // Alumnos del curso
         Route::get('/view/formulario/crearTablaAlumno/{id}', [CursoController::class, 'crearTablaPorAlumno'])->name('curso.crearTablaPorAlumno');
         Route::get('/curso/{curso}/alumnos', [CursoController::class, 'agregarAlumnos'])->name('curso.alumno.agregarAlumno');
-        Route::post('/curso/{curso}/alumnos', [CursoController::class, 'guardarAlumnos'])->name('curso.alumno.guardarAlumno');
         Route::delete('/curso/{curso}/alumno/{cursoAlumno}', [CursoController::class, 'eliminarCursoAlumno'])->name('curso.alumno.eliminarAlumno');
-        Route::get('/persona/{curso}/crear', [PersonaController::class, 'create'])->name('persona.crear');
-        Route::post('/curso/rolAlumno/{id}', [CursoController::class, 'agregarRolAlumno']);
-        Route::post('/curso/CursoAlumno/{id}', [CursoController::class, 'agregarCursoAlumno']);
 
         // Docentes del curso
         Route::get('/view/formulario/crearTablaDocente/{id}', [CursoController::class, 'crearTablaPorDocente'])->name('curso.crearTablaPorDocente');
@@ -449,7 +444,6 @@ Route::middleware('auth', 'activo')->group(function () {
         Route::post('/curso/{curso}/docentes', [CursoController::class, 'guardarDocentes'])->name('curso.docente.guardarDocente');
         Route::post('/curso/rolDocente/{id}', [CursoController::class, 'agregarRolDocente']);
         Route::post('/curso/CursoDocente/{id}', [CursoController::class, 'agregarCursoDocente']);
-        Route::post('/curso/{curso}/estado', [\App\Http\Controllers\CursoCoordinacionController::class, 'cambiarEstado'])->name('curso.estado');
 
         // Listados de alumnos y docentes
         Route::get('/view/alumnos', [AlumnoController::class, 'indice'])->name('alumno.indice');

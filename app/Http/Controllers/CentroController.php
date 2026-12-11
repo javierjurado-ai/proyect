@@ -97,7 +97,7 @@ class CentroController extends Controller
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
-    public function store(Request $request)
+    public function crearCentro(Request $request)
     {
         $datos = $request->validate($this->reglas(), $this->mensajes());
 

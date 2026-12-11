@@ -61,7 +61,7 @@
         </x-interfaz.panel.tarjeta>
 
         {{-- Últimas altas --}}
-        <x-interfaz.panel.tarjeta titulo="Últimas altas" :enlace="route('persona.crearPersona')" texto-enlace="Nueva persona">
+        <x-interfaz.panel.tarjeta titulo="Últimas altas" :enlace="route('persona.formularioPersona')" texto-enlace="Nueva persona">
             <ul class="flex flex-col gap-3">
                 @foreach ($altas as $nombre)
                     <li class="flex items-center gap-3">
