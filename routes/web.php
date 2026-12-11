@@ -105,7 +105,7 @@ Route::middleware('auth', 'activo')->group(function () {
 
         // Formulario web de Contactos de Centro
         Route::get('/view/formulario/crearContactoCentro', [CentroController::class, 'crearContactoFormulario'])->name('centro_contactos.crearCentro');
-        Route::post('/view/formularioContactoCentro', [CentroController::class, 'storeContacto'])->name('centro_contactos.store');
+        Route::post('/view/formularioContactoCentro', [CentroController::class, 'crearContacto'])->name('centro_contactos.store');
 
         // Rutas web para la gestión de Cursos (Editar, Actualizar y Eliminar)
         Route::get('/view/formulario/crearTablaCurso', [CursoController::class, 'crearTabla'])->name('curso.crearTablaCurso');

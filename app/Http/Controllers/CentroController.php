@@ -186,7 +186,7 @@ class CentroController extends Controller
     }
 
     // Guarda el contacto enviado desde el formulario y vuelve con mensaje
-    public function storeContacto(Request $request)
+    public function crearContacto(Request $request)
     {
         $datos = $request->validate($this->reglasContacto(), $this->mensajes());
 

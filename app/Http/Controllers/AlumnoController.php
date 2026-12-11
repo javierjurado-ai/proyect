@@ -73,20 +73,6 @@ class AlumnoController extends Controller
             'Alumno dado de alta de nuevo.');
     }
 
-    private function cambiarEstado(\Closure $accion, string $ok): RedirectResponse
-    {
-        try {
-            $accion();
-
-            return back()->with('ok', $ok);
-        } catch (\DomainException $e) {
-            return back()->with('error', $e->getMessage());
-        } catch (Throwable $e) {
-            report($e);
-
-            return back()->with('error', 'No se ha podido cambiar el estado.');
-        }
-    }
 
     private function soloAdministradorYCoordinador(): void
     {
