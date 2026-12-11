@@ -24,9 +24,9 @@ return new class extends Migration
             $table->double('horas_presenciales')->nullable();
             $table->double('horas_virtuales')->nullable();
 
-            $table->index(['persona_id'], 'fk_curso_docente_persona1_idx');
-            $table->index(['empresa_id'], 'fk_curso_docente_empresa1_idx');
-            $table->index(['curso_id'], 'fk_curso_docente_curso1_idx');
+            $table->indice(['persona_id'], 'fk_curso_docente_persona1_idx');
+            $table->indice(['empresa_id'], 'fk_curso_docente_empresa1_idx');
+            $table->indice(['curso_id'], 'fk_curso_docente_curso1_idx');
 
             $table->foreign('curso_id', 'fk_curso_docente_curso1')->references('id')->on('curso');
             $table->foreign('empresa_id', 'fk_curso_docente_empresa1')->references('id')->on('empresa');

@@ -79,8 +79,8 @@
 
         @unless ($incrustado)
             <div class="flex flex-wrap justify-end gap-3">
-                @if (\Illuminate\Support\Facades\Route::has('docente.index'))
-                    <a href="{{ route('docente.index') }}"
+                @if (\Illuminate\Support\Facades\Route::has('docente.indice'))
+                    <a href="{{ route('docente.indice') }}"
                         class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100">
                         Cancelar
                     </a>

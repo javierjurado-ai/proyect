@@ -57,7 +57,7 @@
 
     <x-interfaz.panel.cabecera :titulo="$nombreCompleto" subtitulo="Docente · {{ $persona->DNI ?: $persona->NIE }}">
         <x-slot:acciones>
-            <a href="{{ route('docente.index') }}"
+            <a href="{{ route('docente.indice') }}"
                class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver a docentes
             </a>

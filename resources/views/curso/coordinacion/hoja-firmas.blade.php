@@ -17,7 +17,7 @@
         body { margin: 0; background: #e7e5e4; color: #1e293b; font: 9pt/1.35 'Helvetica Neue', Arial, sans-serif; }
         .hoja { width: 297mm; min-height: 210mm; margin: 16px auto; padding: 10mm; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, .15); page-break-after: always; }
         .hoja:last-child { page-break-after: auto; }
-        .barra { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; gap: 8px; padding: 10px; background: #082A2F; }
+        .barra { position: sticky; top: 0; z-indice: 2; display: flex; justify-content: center; gap: 8px; padding: 10px; background: #082A2F; }
         .barra button, .barra a { padding: 8px 16px; border: 0; border-radius: 6px; font: 600 13px Arial, sans-serif; cursor: pointer; text-decoration: none; }
         .barra button { background: #fbbf24; color: #082A2F; }
         .barra a { color: #fff; border: 1px solid rgba(255, 255, 255, .4); }

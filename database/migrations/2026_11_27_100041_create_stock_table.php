@@ -14,7 +14,7 @@ return new class extends Migration
             $table->integer('cantidad')->default(0);
             $table->primary(['almacen_id', 'articulo_id']);
 
-            $table->index(['articulo_id'], 'fk_stock_articulo_idx');
+            $table->indice(['articulo_id'], 'fk_stock_articulo_idx');
 
             $table->foreign('almacen_id', 'fk_stock_almacen')->references('id')->on('almacen');
             $table->foreign('articulo_id', 'fk_stock_articulo')->references('id')->on('articulo');

@@ -8,8 +8,8 @@
         :titulo="$editando ? 'Editar formación' : 'Nueva formación'"
         subtitulo="Los campos marcados con * son obligatorios">
         <x-slot:acciones>
-            @if (\Illuminate\Support\Facades\Route::has('formacion.index'))
-                <a href="{{ route('formacion.index') }}"
+            @if (\Illuminate\Support\Facades\Route::has('formacion.indice'))
+                <a href="{{ route('formacion.indice') }}"
                    class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                     ← Volver a formaciones
                 </a>
@@ -34,7 +34,7 @@
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
         <form id="formacion-form" method="POST"
-              action="{{ $editando ? route('formacion.update', $formacion->id) : route('formacion.store') }}">
+              action="{{ $editando ? route('formacion.actualizarFormacion', $formacion->id) : route('formacion.crearFormacion') }}">
             @csrf
             @if ($editando)
                 @method('PUT')
@@ -114,8 +114,8 @@
             </fieldset>
 
             <div class="flex flex-wrap justify-end gap-3">
-                @if (\Illuminate\Support\Facades\Route::has('formacion.index'))
-                    <a href="{{ route('formacion.index') }}"
+                @if (\Illuminate\Support\Facades\Route::has('formacion.indice'))
+                    <a href="{{ route('formacion.indice') }}"
                        class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100">
                         Cancelar
                     </a>

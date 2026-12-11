@@ -17,7 +17,7 @@
         <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
     @endif
 
-    <form id="filtros-docentes" method="GET" action="{{ route('docente.index') }}"
+    <form id="filtros-docentes" method="GET" action="{{ route('docente.indice') }}"
           class="mb-6 flex flex-wrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
 

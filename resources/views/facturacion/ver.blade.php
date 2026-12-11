@@ -30,7 +30,7 @@
 
 <x-interfaz.layout.app :titulo="'Factura ' . $titulo" :rol="$rol" :usuario="$nombre">
 
-    <a href="{{ route('facturacion.index', ['pestana' => $estado === 'BORRADOR' ? 'borradores' : 'todas']) }}"
+    <a href="{{ route('facturacion.indice', ['pestana' => $estado === 'BORRADOR' ? 'borradores' : 'todas']) }}"
         class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← Facturas</a>
 
     <x-interfaz.panel.cabecera :titulo="($esRect ? 'Rectificativa ' : 'Factura ') . $titulo" :subtitulo="($factura->cliente_nombre ?? $factura->empresa?->nombre) .

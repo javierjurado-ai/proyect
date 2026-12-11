@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * El coordinador solo entra en sus cursos (los que tiene en curso_contacto).
- * Mira el parámetro {curso} de cualquier ruta y el {id} de las rutas de curso con nombre (curso.edit…).
+ * Mira el parámetro {curso} de cualquier ruta y el {id} de las rutas de curso con nombre (curso.editarCurso…).
  * El administrador (aunque sea también coordinador) y el resto de roles no se ven afectados.
  */
 class CursoDelCoordinador

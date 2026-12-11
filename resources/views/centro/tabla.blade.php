@@ -4,7 +4,7 @@
             {{-- CELDA DE ACCIONES (con stopPropagation para que los botones sigan funcionando independientes) --}}
             <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
                 <div class="inline-flex items-center gap-2">
-                    <x-tabla.boton-editar :href="route('centro.edit', $centro->id)" />
+                    <x-tabla.boton-editar :href="route('centro.editarCentro', $centro->id)" />
                    
                 </div>
             </td>

@@ -15,11 +15,11 @@ ALTER TABLE peticion_producto
 -- Pedido cuyo alquiler cobra cada línea de factura
 ALTER TABLE factura_linea
     ADD COLUMN peticiones_logistica_id INT NULL AFTER articulo_id,
-    ADD INDEX fk_flin_peticion_idx (peticiones_logistica_id),
+    ADD indice fk_flin_peticion_idx (peticiones_logistica_id),
     ADD CONSTRAINT fk_flin_peticion FOREIGN KEY (peticiones_logistica_id)
         REFERENCES peticiones_logistica (id);
 
 -- Deshacer:
--- ALTER TABLE factura_linea DROP FOREIGN KEY fk_flin_peticion, DROP INDEX fk_flin_peticion_idx, DROP COLUMN peticiones_logistica_id;
+-- ALTER TABLE factura_linea DROP FOREIGN KEY fk_flin_peticion, DROP indice fk_flin_peticion_idx, DROP COLUMN peticiones_logistica_id;
 -- ALTER TABLE peticion_producto DROP COLUMN precio_alquiler, DROP COLUMN alquiler_por, DROP COLUMN dias_alquiler, DROP COLUMN importe_alquiler;
 -- ALTER TABLE articulo DROP COLUMN precio_alquiler, DROP COLUMN alquiler_por;

@@ -2,8 +2,8 @@
 
     <x-interfaz.panel.cabecera titulo="Artículos" subtitulo="Catálogo de material y stock total sumando todos los almacenes">
         <x-slot:acciones>
-            <a href="{{ route('compra.create') }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Registrar compra</a>
-            <a href="{{ route('articulo.create') }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">+ Nuevo artículo</a>
+            <a href="{{ route('compra.formularioCompra') }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Registrar compra</a>
+            <a href="{{ route('articulo.formularioArticulo') }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">+ Nuevo artículo</a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
@@ -17,7 +17,7 @@
     </div>
 
     {{-- Filtros en una sol fila (filtrado en vivo, sin botón Buscar) --}}
-    <form id="filtros-articulos" method="GET" action="{{ route('articulo.index') }}"
+    <form id="filtros-articulos" method="GET" action="{{ route('articulo.indice') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
         <div class="min-w-32 flex-1">
@@ -107,8 +107,8 @@
                 <tr class="hover:bg-stone-50 {{ $a->activo ? '' : 'text-slate-400' }}">
                     <td class="whitespace-nowrap px-4 py-3 text-center">
                         <div class="inline-flex items-center gap-2">
-                            <x-tabla.boton-editar :href="route('articulo.edit', $a->id)" />
-                            <x-tabla.boton-eliminar :action="route('articulo.destroy', $a->id)" mensaje="¿Eliminar este artículo? Solo se puede si nunca se ha movido." />
+                            <x-tabla.boton-editar :href="route('articulo.editarArticulo', $a->id)" />
+                            <x-tabla.boton-eliminar :action="route('articulo.eliminarArticulo', $a->id)" mensaje="¿Eliminar este artículo? Solo se puede si nunca se ha movido." />
                         </div>
                     </td>
                     <td class="px-4 py-3">

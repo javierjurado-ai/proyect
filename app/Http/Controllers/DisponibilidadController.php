@@ -19,12 +19,12 @@ class DisponibilidadController extends Controller
     ///////////////////Calendario////////////////////////
 
     // ?almacen_id=, ?desde=Y-m-d
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         try {
             [$rol, $nombre] = $this->rolYNombre();
 
-            $datos = $this->disponibilidad->datosIndex(
+            $datos = $this->disponibilidad->datosindice(
                 $request->integer('almacen_id') ?: null,
                 // Por defecto, el almacén del que es responsable (o el primero)
                 $this->misAlmacenes()->first()?->id,
@@ -34,7 +34,7 @@ class DisponibilidadController extends Controller
             $this->errorVista($e, 'No se ha podido cargar el calendario de disponibilidad.');
         }
 
-        return view('disponibilidad.index', compact('rol', 'nombre') + $datos);
+        return view('disponibilidad.indice', compact('rol', 'nombre') + $datos);
     }
 
     ///////////////////Auxiliares////////////////////////

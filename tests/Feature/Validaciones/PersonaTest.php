@@ -35,7 +35,7 @@ class PersonaTest extends TestCase
 
     private function guardar(array $cambios)
     {
-        return $this->from(route('persona.create'))->post(route('persona.store'), $this->datos($cambios));
+        return $this->from(route('persona.crearPersona'))->post(route('persona.formularioPersona'), $this->datos($cambios));
     }
 
     public function test_con_un_dni_valido_se_guarda(): void
@@ -106,7 +106,7 @@ class PersonaTest extends TestCase
 
     public function test_campos_obligatorios(): void
     {
-        $this->from(route('persona.create'))->post(route('persona.store'), [])
+        $this->from(route('persona.crearPersona'))->post(route('persona.formularioPersona'), [])
             ->assertSessionHasErrors(['nombre', 'primer_apellido', 'fecha_nacimiento', 'genero', 'email', 'numero_seguridad_social', 'LOPD']);
     }
 

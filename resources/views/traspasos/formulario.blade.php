@@ -5,7 +5,7 @@
 
 <x-interfaz.layout.app titulo="Pedir material a otro almacén" :rol="$rol" :usuario="$nombre">
 
-    <a href="{{ route('traspaso.index') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← Traspasos entre almacenes</a>
+    <a href="{{ route('traspaso.indice') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← Traspasos entre almacenes</a>
 
     <x-interfaz.panel.cabecera titulo="Pedir material a otro almacén"
         subtitulo="El otro almacén verá la petición en «Traspasos · Me piden» y te lo enviará" />
@@ -17,7 +17,7 @@
             Hace falta tener al menos dos almacenes para pedir material entre ellos.
         </p>
     @else
-        <form method="POST" action="{{ route('traspaso.store') }}" class="flex flex-col gap-6">
+        <form method="POST" action="{{ route('traspaso.crearTraspaso') }}" class="flex flex-col gap-6">
             @csrf
 
             <x-interfaz.panel.tarjeta titulo="Origen y destino">
@@ -82,7 +82,7 @@
             </x-interfaz.panel.tarjeta>
 
             <div class="flex justify-end gap-3">
-                <a href="{{ route('traspaso.index') }}" class="rounded-lg border border-stone-300 bg-white px-5 py-2.5 text-sm font-semibold text-marca-900 hover:bg-stone-50">Cancelar</a>
+                <a href="{{ route('traspaso.indice') }}" class="rounded-lg border border-stone-300 bg-white px-5 py-2.5 text-sm font-semibold text-marca-900 hover:bg-stone-50">Cancelar</a>
                 <button type="submit" class="rounded-lg bg-marca-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-marca-900">Enviar petición</button>
             </div>
         </form>

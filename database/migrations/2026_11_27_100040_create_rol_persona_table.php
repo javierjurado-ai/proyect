@@ -14,8 +14,8 @@ return new class extends Migration
             $table->integer('persona_id');
 
             $table->unique(['persona_id', 'rol_id'], 'uq_rol_persona');
-            $table->index(['rol_id'], 'fk_rol_persona_rol1_idx');
-            $table->index(['persona_id'], 'fk_rol_persona_persona1_idx');
+            $table->indice(['rol_id'], 'fk_rol_persona_rol1_idx');
+            $table->indice(['persona_id'], 'fk_rol_persona_persona1_idx');
 
             $table->foreign('persona_id', 'fk_rol_persona_persona1')->references('id')->on('persona');
             $table->foreign('rol_id', 'fk_rol_persona_rol1')->references('id')->on('rol');

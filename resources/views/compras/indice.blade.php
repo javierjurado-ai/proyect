@@ -7,7 +7,7 @@
     <x-interfaz.panel.cabecera titulo="Compras"
         :subtitulo="$rol === 'LOGISTA' ? 'Facturas de proveedor que has registrado tú' : 'Facturas recibidas de proveedores'">
         <x-slot:acciones>
-            <a href="{{ route('compra.create') }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">+ Registrar compra</a>
+            <a href="{{ route('compra.formularioCompra') }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">+ Registrar compra</a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
@@ -20,7 +20,7 @@
         <x-interfaz.panel.metrica titulo="Registradas este mes" :valor="$resumen['esteMes']" />
     </div>
 
-    <form id="filtros-compras" method="GET" action="{{ route('compra.index') }}"
+    <form id="filtros-compras" method="GET" action="{{ route('compra.indice') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
         <input type="hidden" name="estado" value="{{ $filtro }}" data-fijo>
@@ -76,7 +76,7 @@
     <x-interfaz.panel.tarjeta titulo="Facturas de compra">
         <nav aria-label="Filtrar por estado" class="mb-4 flex flex-wrap gap-1">
             @foreach ($pestanas as $clave => [$texto, $cuenta])
-                <a href="{{ route('compra.index', array_merge(array_filter(request()->except('estado'), fn ($v) => $v !== null && $v !== ''), ['estado' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
+                <a href="{{ route('compra.indice', array_merge(array_filter(request()->except('estado'), fn ($v) => $v !== null && $v !== ''), ['estado' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
                     class="rounded-lg px-3 py-2 text-sm font-semibold {{ $filtro === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-100' }}">
                     {{ $texto }} <span class="opacity-70">{{ $cuenta }}</span>
                 </a>

@@ -13,7 +13,7 @@ return new class extends Migration
             $table->integer('peticiones_logistica_id');
             $table->string('titulo', 45);
 
-            $table->index(['peticiones_logistica_id'], 'fk_peticion_peticiones_logistica1_idx');
+            $table->indice(['peticiones_logistica_id'], 'fk_peticion_peticiones_logistica1_idx');
 
             $table->foreign('peticiones_logistica_id', 'fk_peticion_peticiones_logistica1')->references('id')->on('peticiones_logistica');
         });

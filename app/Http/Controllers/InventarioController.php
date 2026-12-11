@@ -144,7 +144,7 @@ class InventarioController extends Controller
 
     private function volverAlAlmacen(Almacen $almacen): RedirectResponse
     {
-        return redirect()->route('almacen.index', ['almacen_id' => $almacen->id]);
+        return redirect()->route('almacen.indice', ['almacen_id' => $almacen->id]);
     }
 
     // Error en un formulario o acción: se registra y se vuelve atrás conservando lo escrito

@@ -12,7 +12,7 @@ return new class extends Migration
             // Mismo tipo que peticion_ticket.id: integer con signo
             $table->integer('peticion_ticket_id')->after('persona_id');
 
-            $table->index(['peticion_ticket_id'], 'fk_peticion_mensajes_peticion_ticket1_idx');
+            $table->indice(['peticion_ticket_id'], 'fk_peticion_mensajes_peticion_ticket1_idx');
 
             $table->foreign('peticion_ticket_id', 'fk_peticion_mensajes_peticion_ticket1')
                 ->references('id')->on('peticion_ticket')
@@ -24,7 +24,7 @@ return new class extends Migration
     {
         Schema::table('peticion_mensajes', function (Blueprint $table) {
             $table->dropForeign('fk_peticion_mensajes_peticion_ticket1');
-            $table->dropIndex('fk_peticion_mensajes_peticion_ticket1_idx');
+            $table->dropindice('fk_peticion_mensajes_peticion_ticket1_idx');
             $table->dropColumn('peticion_ticket_id');
         });
     }

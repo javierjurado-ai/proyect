@@ -20,12 +20,12 @@ class AlumnoController extends Controller
     public function __construct(private AlumnoService $alumnoService) {}
 
 
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         $this->soloAdministradorYCoordinador();
 
         try {
-            return view('alumno.index', $this->alumnoService->datosIndex(
+            return view('alumno.indice', $this->alumnoService->datosindice(
                 trim((string) $request->query('buscar', '')),
                 $request->integer('curso') ?: null,
                 // Filtros nuevos de la barra (fechas, formación, empresa...)

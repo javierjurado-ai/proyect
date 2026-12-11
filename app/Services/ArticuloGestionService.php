@@ -32,9 +32,9 @@ class ArticuloGestionService
     /*  Listado y ficha                                                    */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista articulo.index (menos rol y nombre)
+    // Datos de la vista articulo.indice (menos rol y nombre)
     // $filtros (opcional) sale de filtrosDe(): proveedor, almacén con stock, nº de serie y situación del stock
-    public function datosIndex(string $buscar, string $tipo, string $estado, array $filtros = []): array
+    public function datosindice(string $buscar, string $tipo, string $estado, array $filtros = []): array
     {
         $f = $filtros + ['proveedorNombre' => '', 'almacenId' => null, 'serie' => '', 'situacionStock' => ''];
 
@@ -96,7 +96,7 @@ class ArticuloGestionService
         );
     }
 
-    // Filtros nuevos de la barra (buscar, tipo y estado ya los recibe datosIndex), ya limpios
+    // Filtros nuevos de la barra (buscar, tipo y estado ya los recibe datosindice), ya limpios
     public function filtrosDe(Request $request): array
     {
         return [

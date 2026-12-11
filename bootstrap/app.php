@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Middleware\ComprobarRol;
+use App\Http\Middleware\ComprobarUsuarioActivo;
+use App\Http\Middleware\CursoEditable;
+use App\Http\Middleware\TokenTemporal;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,9 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'token.temporal' => \App\Http\Middleware\TokenTemporal::class,
-            'rol'            => \App\Http\Middleware\ComprobarRol::class,
-            'curso.editable' => \App\Http\Middleware\CursoEditable::class,
+            'token.temporal' => TokenTemporal::class,
+            'rol'            => ComprobarRol::class,
+            'curso.editable' => CursoEditable::class,
+            'activo'         => ComprobarUsuarioActivo::class
         ]);
 
         // El coordinador solo entra en sus propios cursos

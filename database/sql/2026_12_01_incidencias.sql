@@ -21,14 +21,14 @@ CREATE TABLE incidencia (
     resuelta_at DATETIME NULL,                 -- null = unidad en reparación pendiente
     resuelta_por INT NULL,
     PRIMARY KEY (id),
-    INDEX fk_incid_peticion_idx (peticiones_logistica_id),
-    INDEX fk_incid_producto_idx (peticion_producto_id),
-    INDEX fk_incid_mov_idx (movimiento_almacen_id),
-    INDEX fk_incid_articulo_idx (articulo_id),
-    INDEX fk_incid_serie_idx (articulo_serie_id),
-    INDEX fk_incid_empresa_idx (empresa_id),
-    INDEX fk_incid_persona_idx (persona_id),
-    INDEX fk_incid_resuelta_idx (resuelta_por),
+    indice fk_incid_peticion_idx (peticiones_logistica_id),
+    indice fk_incid_producto_idx (peticion_producto_id),
+    indice fk_incid_mov_idx (movimiento_almacen_id),
+    indice fk_incid_articulo_idx (articulo_id),
+    indice fk_incid_serie_idx (articulo_serie_id),
+    indice fk_incid_empresa_idx (empresa_id),
+    indice fk_incid_persona_idx (persona_id),
+    indice fk_incid_resuelta_idx (resuelta_por),
     CONSTRAINT fk_incid_peticion FOREIGN KEY (peticiones_logistica_id) REFERENCES peticiones_logistica (id),
     CONSTRAINT fk_incid_producto FOREIGN KEY (peticion_producto_id) REFERENCES peticion_producto (id),
     CONSTRAINT fk_incid_mov FOREIGN KEY (movimiento_almacen_id) REFERENCES movimiento_almacen (id),
@@ -46,10 +46,10 @@ ALTER TABLE peticion_producto
 -- Línea de factura que cobra el cargo de una incidencia
 ALTER TABLE factura_linea
     ADD COLUMN incidencia_id INT NULL AFTER peticiones_logistica_id,
-    ADD INDEX fk_flin_incidencia_idx (incidencia_id),
+    ADD indice fk_flin_incidencia_idx (incidencia_id),
     ADD CONSTRAINT fk_flin_incidencia FOREIGN KEY (incidencia_id) REFERENCES incidencia (id);
 
 -- Deshacer:
--- ALTER TABLE factura_linea DROP FOREIGN KEY fk_flin_incidencia, DROP INDEX fk_flin_incidencia_idx, DROP COLUMN incidencia_id;
+-- ALTER TABLE factura_linea DROP FOREIGN KEY fk_flin_incidencia, DROP indice fk_flin_incidencia_idx, DROP COLUMN incidencia_id;
 -- ALTER TABLE peticion_producto DROP COLUMN cantidad_perdida;
 -- DROP TABLE incidencia;

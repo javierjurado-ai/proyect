@@ -23,7 +23,7 @@ class CentroService
     /*  Listado y ficha                                                    */
     /* ------------------------------------------------------------------ */
 
-    // Listado de la vista centro.index. $filtros sale de filtrosDe(); sin filtros devuelve todo, como antes.
+    // Listado de la vista centro.indice. $filtros sale de filtrosDe(); sin filtros devuelve todo, como antes.
     public function listado(array $filtros = []): LengthAwarePaginator
     {
         $f = $filtros + ['centroNombre' => '', 'empresaNombre' => '', 'provincia' => '', 'municipio' => '',

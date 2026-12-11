@@ -48,7 +48,7 @@
                                     </button>
                                 </form>
                                 @if ($cc->alumnos_count === 0)
-                                    <form method="POST" action="{{ route('empresa.ccc.destroy', [$empresa, $cc]) }}"
+                                    <form method="POST" action="{{ route('empresa.ccc.eliminarccc', [$empresa, $cc]) }}"
                                           onsubmit="return confirm('¿Borrar la cuenta {{ $cc->formateada() }}?')">
                                         @csrf @method('DELETE')
                                         <button class="text-xs font-semibold text-red-700 hover:underline">Borrar</button>
@@ -63,7 +63,7 @@
     @endif
 
     @if ($puedeEditarCcc)
-        <form method="POST" action="{{ route('empresa.ccc.store', $empresa) }}" class="mt-4 grid grid-cols-1 items-end gap-3 border-t border-stone-200 pt-4 sm:grid-cols-4">
+        <form method="POST" action="{{ route('empresa.ccc.guardarccc', $empresa) }}" class="mt-4 grid grid-cols-1 items-end gap-3 border-t border-stone-200 pt-4 sm:grid-cols-4">
             @csrf
             <label class="text-xs text-slate-600 sm:col-span-2">Código de cuenta de cotización (11 dígitos)
                 <input name="ccc" value="{{ old('ccc') }}" required maxlength="20" placeholder="28 1234567 89" inputmode="numeric" class="{{ $campo }} font-mono">

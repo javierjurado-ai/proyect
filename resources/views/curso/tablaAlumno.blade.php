@@ -1,7 +1,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 @php
     $tituloCurso = $curso->formacion?->nombre ?? 'Curso ' . $curso->codigo_accion . '/' . $curso->codigo_grupo;
-    $action = route('curso.alumno.create', $curso);
+    $action = route('curso.alumno.agregarAlumno', $curso);
 
     $lista = $personasDisponibles
         ->map(
@@ -24,7 +24,7 @@
                 class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver al curso
             </a>
-            <a href="{{ route('persona.create') }}"
+            <a href="{{ route('persona.crearPersona') }}"
                 class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
                 Nueva persona
             </a>

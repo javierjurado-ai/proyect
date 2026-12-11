@@ -73,7 +73,7 @@ class CccTest extends TestCase
         $empresa = $this->empresaDePrueba();
 
         $this->from(route('empresa.visualizar', $empresa))
-            ->post(route('empresa.ccc.store', $empresa), ['ccc' => '28123456799'])
+            ->post(route('empresa.ccc.guardarccc', $empresa), ['ccc' => '28123456799'])
             ->assertRedirect();
 
         $this->assertSame(0, EmpresaCcc::where('empresa_id', $empresa->id)->count());

@@ -22,14 +22,14 @@ return new class extends Migration
             $table->string('referencia', 45)->nullable();
             $table->string('observaciones', 200)->nullable();
 
-            $table->index(['almacen_origen_id'], 'fk_mov_origen_idx');
-            $table->index(['almacen_destino_id'], 'fk_mov_destino_idx');
-            $table->index(['curso_id'], 'fk_mov_curso_idx');
-            $table->index(['peticiones_logistica_id'], 'fk_mov_peticion_idx');
-            $table->index(['proveedor_id'], 'fk_mov_proveedor_idx');
-            $table->index(['factura_empresa_proveedora_id'], 'fk_mov_fprov_idx');
-            $table->index(['persona_id'], 'fk_mov_persona_idx');
-            $table->index(['fecha'], 'idx_mov_fecha');
+            $table->indice(['almacen_origen_id'], 'fk_mov_origen_idx');
+            $table->indice(['almacen_destino_id'], 'fk_mov_destino_idx');
+            $table->indice(['curso_id'], 'fk_mov_curso_idx');
+            $table->indice(['peticiones_logistica_id'], 'fk_mov_peticion_idx');
+            $table->indice(['proveedor_id'], 'fk_mov_proveedor_idx');
+            $table->indice(['factura_empresa_proveedora_id'], 'fk_mov_fprov_idx');
+            $table->indice(['persona_id'], 'fk_mov_persona_idx');
+            $table->indice(['fecha'], 'idx_mov_fecha');
 
             $table->foreign('curso_id', 'fk_mov_curso')->references('id')->on('curso');
             $table->foreign('almacen_destino_id', 'fk_mov_destino')->references('id')->on('almacen');

@@ -3,7 +3,7 @@
     <x-interfaz.panel.cabecera :titulo="'Aulas'" subtitulo="Gestión y control de aulas disponibles">
         <x-slot:acciones>
             {{-- Las aulas se crean desde un centro: primero se elige el centro --}}
-            <a href="{{ route('centro.index') }}"
+            <a href="{{ route('centro.indice') }}"
                class="inline-flex items-center gap-1 rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">
                 + Nueva aula (elige centro)
             </a>
@@ -58,8 +58,8 @@
                                 <td class="px-4 py-3">{{ ucfirst(strtolower($aula->uso_aula->value)) }}</td>
                                 <td class="px-4 py-3 text-center whitespace-nowrap">
                                     <div class="inline-flex items-center gap-2">
-                                        <x-tabla.boton-editar :href="route('aula.edit', $aula->id)" />
-                                        <x-tabla.boton-eliminar :action="route('aula.destroy', $aula->id)" />
+                                        <x-tabla.boton-editar :href="route('aula.editarAula', $aula->id)" />
+                                        <x-tabla.boton-eliminar :action="route('aula.eliminarAula', $aula->id)" />
                                     </div>
                                 </td>
                             </tr>

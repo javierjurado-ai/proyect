@@ -10,13 +10,13 @@
     <x-interfaz.panel.cabecera titulo="Pedidos de material"
         subtitulo="Las crean los coordinadores para sus cursos; desde aquí se sirven y se registra la devolución">
         <x-slot:acciones>
-            <a href="{{ route('almacen.index') }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Ver stock</a>
+            <a href="{{ route('almacen.indice') }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Ver stock</a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
     <x-interfaz.panel.avisos />
 
-    <form id="filtros-pedidos" method="GET" action="{{ route('pedidosLogistica.index') }}"
+    <form id="filtros-pedidos" method="GET" action="{{ route('pedidosLogistica.indice') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
         <input type="hidden" name="estado" value="{{ $filtro }}" data-fijo>
@@ -85,7 +85,7 @@
     <x-interfaz.panel.tarjeta titulo="Peticiones de cursos">
         <nav aria-label="Filtrar por estado" class="mb-4 flex flex-wrap gap-1">
             @foreach ($pestanas as $clave => [$texto, $cuenta])
-                <a href="{{ route('pedidosLogistica.index', array_merge(array_filter(request()->except(['estado', 'page']), fn ($v) => $v !== null && $v !== ''), ['estado' => $clave])) }}"
+                <a href="{{ route('pedidosLogistica.indice', array_merge(array_filter(request()->except(['estado', 'page']), fn ($v) => $v !== null && $v !== ''), ['estado' => $clave])) }}"
                     @if ($filtro === $clave) aria-current="page" @endif
                     class="rounded-lg px-3 py-2 text-sm font-semibold {{ $filtro === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-100' }}">
                     {{ $texto }} <span class="opacity-70">{{ $cuenta }}</span>

@@ -33,10 +33,10 @@ return new class extends Migration
             $table->string('emisor_clave', 15)->storedAs('coalesce(concat(\'E\',empresa_id),concat(\'D\',docente_id))');
 
             $table->unique(['emisor_clave', 'numero_factura'], 'uq_fprov_emisor_numero');
-            $table->index(['empresa_id'], 'fk_fprov_empresa_idx');
-            $table->index(['docente_id'], 'fk_fprov_docente_idx');
-            $table->index(['curso_id'], 'fk_fprov_curso_idx');
-            $table->index(['persona_id'], 'fk_fprov_persona_idx');
+            $table->indice(['empresa_id'], 'fk_fprov_empresa_idx');
+            $table->indice(['docente_id'], 'fk_fprov_docente_idx');
+            $table->indice(['curso_id'], 'fk_fprov_curso_idx');
+            $table->indice(['persona_id'], 'fk_fprov_persona_idx');
 
             $table->foreign('curso_id', 'fk_fprov_curso')->references('id')->on('curso');
             $table->foreign('docente_id', 'fk_fprov_docente')->references('id')->on('persona');

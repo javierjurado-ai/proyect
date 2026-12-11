@@ -28,8 +28,8 @@ class DocenteService
     /*  Listado y ficha                                                    */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista docente.index. $filtros (opcional) sale de filtrosDe(): fechas, formación, empresa y estado
-    public function datosIndex(string $buscar, ?int $cursoId, array $filtros = []): array
+    // Datos de la vista docente.indice. $filtros (opcional) sale de filtrosDe(): fechas, formación, empresa y estado
+    public function datosindice(string $buscar, ?int $cursoId, array $filtros = []): array
     {
         $hoy = today()->toDateString();
         $f   = $filtros + ['situacion' => '', 'fInicio' => '', 'fFin' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'estado' => ''];
@@ -70,7 +70,7 @@ class DocenteService
         return array_merge(compact('docentes', 'cursos', 'buscar', 'cursoId', 'formacionesFiltro', 'empresasFiltro'), $f);
     }
 
-    // Filtros nuevos de la barra (buscar y curso ya los recibe datosIndex), ya limpios
+    // Filtros nuevos de la barra (buscar y curso ya los recibe datosindice), ya limpios
     public function filtrosDe(Request $request): array
     {
         return [

@@ -82,7 +82,7 @@
                                 Ver
                             </a>
                         @else
-                            <x-tabla.boton-editar :href="route('curso.edit', $curso->id)" />
+                            <x-tabla.boton-editar :href="route('curso.editarCurso', $curso->id)" />
                         @endif
                     </div>
                 </td>

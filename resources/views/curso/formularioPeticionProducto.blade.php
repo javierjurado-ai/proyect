@@ -11,7 +11,7 @@
 
     <x-interfaz.panel.cabecera :titulo="$editando ? 'Editar petición logística' : 'Nueva petición logística'" subtitulo="Los campos marcados con * son obligatorios">
         <x-slot:acciones>
-            <a href="{{ route('logistica.index') }}"
+            <a href="{{ route('logistica.indice') }}"
                 class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver
             </a>
@@ -107,7 +107,7 @@
             </fieldset>
 
             <div class="flex flex-wrap justify-end gap-3">
-                <a href="{{ route('logistica.index') }}"
+                <a href="{{ route('logistica.indice') }}"
                     class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100">
                     Cancelar
                 </a>

@@ -22,12 +22,12 @@ class AlmacenController extends Controller
     ///////////////////Listado y ficha////////////////////////
 
     // Almacén elegido (?almacen_id=): su stock y sus últimos movimientos, y la lista de todos los almacenes
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         try {
             [$rol, $nombre] = $this->rolYNombre();
 
-            return view('almacen.index', compact('rol', 'nombre') + $this->almacenService->datosIndex(
+            return view('almacen.indice', compact('rol', 'nombre') + $this->almacenService->datosindice(
                 (int) $request->query('almacen_id'),
                 fn () => $this->misAlmacenes()->first()
             ));
@@ -56,7 +56,7 @@ class AlmacenController extends Controller
         try {
             $almacen = $this->almacenService->crear($datos);
 
-            return redirect()->route('almacen.index', ['almacen_id' => $almacen->id])
+            return redirect()->route('almacen.indice', ['almacen_id' => $almacen->id])
                 ->with('exito', 'Almacén «' . $almacen->nombre . '» creado.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido guardar el almacén.');
@@ -84,7 +84,7 @@ class AlmacenController extends Controller
         try {
             $this->almacenService->actualizar($almacen, $datos);
 
-            return redirect()->route('almacen.index', $almacen->activo ? ['almacen_id' => $almacen->id] : [])
+            return redirect()->route('almacen.indice', $almacen->activo ? ['almacen_id' => $almacen->id] : [])
                 ->with('exito', 'Almacén «' . $almacen->nombre . '» actualizado.');
         } catch (\DomainException $e) {
             return back()->withInput()->withErrors(['activo' => $e->getMessage()]);
@@ -101,7 +101,7 @@ class AlmacenController extends Controller
         try {
             $this->almacenService->eliminar($almacen);
 
-            return redirect()->route('almacen.index')->with('exito', 'Almacén eliminado.');
+            return redirect()->route('almacen.indice')->with('exito', 'Almacén eliminado.');
         } catch (\DomainException $e) {
             return back()->withErrors(['almacen' => $e->getMessage()]);
         } catch (QueryException $e) {

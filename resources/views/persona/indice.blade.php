@@ -6,7 +6,7 @@
 
     <x-interfaz.panel.cabecera titulo="Usuario y Roles" subtitulo="{{ $total }} registrados">
         <x-slot:acciones>
-            <a href="{{ route('persona.crearFormulario') }}"
+            <a href="{{ route('persona.formularioPersona') }}"
                class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
                 Nueva Persona
             </a>
@@ -19,7 +19,7 @@
         </div>
     @endif
 
-    <form id="filtros-usuarios" method="GET" action="{{ route('persona.index') }}"
+    <form id="filtros-usuarios" method="GET" action="{{ route('persona.indice') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
         <div class="min-w-32 flex-1">

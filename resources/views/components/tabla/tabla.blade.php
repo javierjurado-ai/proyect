@@ -3,7 +3,7 @@
     'columnas' => [],
     'vacio' => 'Todavía no hay registros.',
     'paginacion' => null,
-    'centrado' => true, // true: títulos y contenido centrados por defecto
+    'centrado' => true, 
 ])
 
 @php

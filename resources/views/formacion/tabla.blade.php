@@ -7,7 +7,7 @@
             {{-- ACCIONES --}}
             <td class="px-4 py-3 text-center whitespace-nowrap">
                 <div class="inline-flex items-center gap-2">
-                    <x-tabla.boton-editar :href="route('formacion.edit', $formacion->id)" />
+                    <x-tabla.boton-editar :href="route('formacion.editarFormacion', $formacion->id)" />
                     
                 </div>
             </td>

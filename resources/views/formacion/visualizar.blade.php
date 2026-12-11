@@ -12,11 +12,11 @@
     <x-interfaz.panel.cabecera :titulo="$formacion->nombre"
         :subtitulo="($formacion->codigo_accion ? 'Acción ' . $formacion->codigo_accion . ' · ' : '') . ($formacion->tieneDatosDeAccion() ? $formacion->describir() : 'Sin datos de la acción')">
         <x-slot:acciones>
-            <a href="{{ route('formacion.index') }}"
+            <a href="{{ route('formacion.indice') }}"
                class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver a formaciones
             </a>
-            <a href="{{ route('formacion.edit', $formacion->id) }}"
+            <a href="{{ route('formacion.editarFormacion', $formacion->id) }}"
                class="inline-flex items-center gap-1 rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">
                 Editar
             </a>

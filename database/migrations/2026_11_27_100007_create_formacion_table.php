@@ -16,7 +16,7 @@ return new class extends Migration
             $table->tinyInteger('activo')->default(1);
             $table->integer('area_profesional_id');
 
-            $table->index(['area_profesional_id'], 'fk_formacion_area_profesional1_idx');
+            $table->indice(['area_profesional_id'], 'fk_formacion_area_profesional1_idx');
 
             $table->foreign('area_profesional_id', 'fk_formacion_area_profesional1')->references('id')->on('area_profesional');
         });

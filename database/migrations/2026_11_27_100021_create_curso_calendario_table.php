@@ -17,7 +17,7 @@ return new class extends Migration
             $table->time('hora_inicio2')->nullable();
             $table->time('hora_fin2')->nullable();
 
-            $table->index(['curso_id'], 'fk_curso_calendario_curso1_idx');
+            $table->indice(['curso_id'], 'fk_curso_calendario_curso1_idx');
 
             $table->foreign('curso_id', 'fk_curso_calendario_curso1')->references('id')->on('curso');
         });

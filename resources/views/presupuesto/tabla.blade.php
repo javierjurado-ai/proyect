@@ -29,8 +29,8 @@
             {{-- ACCIONES --}}
             <td class="px-4 py-3 text-center whitespace-nowrap">
                 <div class="inline-flex items-center gap-2">
-                    <x-tabla.boton-editar :href="route('presupuesto.edit', $p->id)" />
-                    <x-tabla.boton-eliminar :action="route('presupuesto.destroy', $p->id)" />
+                    <x-tabla.boton-editar :href="route('presupuesto.editarPresupuesto', $p->id)" />
+                    <x-tabla.boton-eliminar :action="route('presupuesto.eliminarPresupuesto', $p->id)" />
                 </div>
             </td>
             <td class="px-4 py-3 font-medium text-slate-800">{{ $p->formacion->nombre ?? '—' }}</td>

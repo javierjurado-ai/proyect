@@ -7,7 +7,7 @@
 
     <x-interfaz.panel.cabecera titulo="Traspasos entre almacenes" subtitulo="Material que otros almacenes te piden y lo que tú les pides a ellos">
         <x-slot:acciones>
-            <a href="{{ route('traspaso.create', ['destino' => $almacen?->id]) }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">+ Pedir a otro almacén</a>
+            <a href="{{ route('traspaso.formularioTraspaso', ['destino' => $almacen?->id]) }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">+ Pedir a otro almacén</a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
@@ -16,7 +16,7 @@
     @if (! $almacen)
         <p class="rounded-lg border border-dashed border-slate-300 py-10 text-center text-slate-500">No hay almacenes dados de alta.</p>
     @else
-        <form id="filtros-traspasos" method="GET" action="{{ route('traspaso.index') }}"
+        <form id="filtros-traspasos" method="GET" action="{{ route('traspaso.indice') }}"
               class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
             <input type="hidden" name="lado" value="{{ $lado }}" data-fijo>
@@ -99,7 +99,7 @@
         <nav aria-label="Dirección" class="mb-6 grid gap-3 sm:grid-cols-2">
             @foreach (['mepiden' => ['Me piden', $porEnviar ? $porEnviar . ' por enviar desde ' . $almacen->nombre : 'Nada por enviar'],
                        'pedido'  => ['He pedido', $enCamino ? $enCamino . ' pendientes de llegar a ' . $almacen->nombre : 'Nada pendiente de llegar']] as $clave => [$titulo, $sub])
-                <a href="{{ route('traspaso.index', array_merge(array_filter(request()->except(['lado', 'almacen_id', 'otro_almacen', 'page']), fn ($v) => $v !== null && $v !== ''), ['almacen_id' => $almacen->id, 'lado' => $clave])) }}" @if ($lado === $clave) aria-current="page" @endif
+                <a href="{{ route('traspaso.indice', array_merge(array_filter(request()->except(['lado', 'almacen_id', 'otro_almacen', 'page']), fn ($v) => $v !== null && $v !== ''), ['almacen_id' => $almacen->id, 'lado' => $clave])) }}" @if ($lado === $clave) aria-current="page" @endif
                     class="rounded-xl border-2 px-4 py-3 {{ $lado === $clave ? 'border-marca-950 bg-marca-950 text-white' : 'border-stone-200 bg-white text-slate-800 hover:border-stone-300' }}">
                     <span class="block font-bold">{{ $titulo }}</span>
                     <span class="mt-1 block text-sm opacity-85">{{ $sub }}</span>

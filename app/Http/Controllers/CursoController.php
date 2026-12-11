@@ -52,7 +52,7 @@ class CursoController extends Controller
             $filtros = $this->cursoService->filtros($request->query());
             $puedeGestionar = in_array($rol, [TipoRol::Administrador->value, TipoRol::Coordinador->value], true);
 
-            return view('curso.index', array_merge(
+            return view('curso.indice', array_merge(
                 $filtros,
                 $this->cursoService->listado($filtros, $rol, $personaId),
                 $this->cursoService->opcionesFiltro(),
@@ -780,7 +780,7 @@ class CursoController extends Controller
 
     private function volverAAulas(?int $centroId): RedirectResponse
     {
-        return $centroId ? redirect()->to("/view/centro/{$centroId}") : redirect()->route('aula.index');
+        return $centroId ? redirect()->to("/view/centro/{$centroId}") : redirect()->route('aula.indice');
     }
 
     // Error en un formulario o acción: se vuelve atrás conservando lo escrito.

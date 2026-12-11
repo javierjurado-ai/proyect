@@ -19,7 +19,7 @@ class FundaeExportacionController extends Controller
     public function __construct(private XmlFundaeService $xml) {}
 
     // ?tipo=inicio|fin|acciones&anio=2026
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         $tipo = array_key_exists($request->query('tipo'), XmlFundaeService::TIPOS) ? $request->query('tipo') : 'inicio';
         $anio = (int) ($request->query('anio') ?: today()->year);

@@ -23,9 +23,9 @@ return new class extends Migration
             $table->integer('persona_id');
             $table->integer('empresa_id');
 
-            $table->index(['curso_id'], 'fk_curso_alumno_curso1_idx');
-            $table->index(['persona_id'], 'fk_curso_alumno_persona1_idx');
-            $table->index(['empresa_id'], 'fk_curso_alumno_empresa1_idx');
+            $table->indice(['curso_id'], 'fk_curso_alumno_curso1_idx');
+            $table->indice(['persona_id'], 'fk_curso_alumno_persona1_idx');
+            $table->indice(['empresa_id'], 'fk_curso_alumno_empresa1_idx');
 
             $table->foreign('curso_id', 'fk_curso_alumno_curso1')->references('id')->on('curso');
             $table->foreign('empresa_id', 'fk_curso_alumno_empresa1')->references('id')->on('empresa');

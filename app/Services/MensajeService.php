@@ -16,7 +16,7 @@ class MensajeService
     /*  Conversaciones                                                     */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista ticket.index: tickets del curso y, si hay uno abierto, sus mensajes
+    // Datos de la vista ticket.indice: tickets del curso y, si hay uno abierto, sus mensajes
     public function datosTicket(Curso $curso, ?PeticionTicket $ticket, int $personaId): array
     {
         $conversaciones = PeticionTicket::with('ultimoMensaje')

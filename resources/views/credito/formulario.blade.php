@@ -1,7 +1,7 @@
 @php
     $editando = isset($credito);
     $euros = fn($n) => number_format((float) $n, 2, ',', '.') . ' €';
-    $volver = route('credito.index', ['anio' => $editando ? $credito->año : $anioPorDefecto ?? null]);
+    $volver = route('credito.indice', ['anio' => $editando ? $credito->año : $anioPorDefecto ?? null]);
 @endphp
 
 <x-interfaz.layout.app :titulo="$editando ? 'Editar crédito' : 'Registrar crédito'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
@@ -45,7 +45,7 @@
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
         <form id="credito-form" method="POST"
-            action="{{ $editando ? route('credito.update', $credito->id) : route('credito.store') }}">
+            action="{{ $editando ? route('credito.actualizarCredito', $credito->id) : route('credito.guardarCredito') }}">
             @csrf
             @if ($editando)
                 @method('PUT')
@@ -216,7 +216,7 @@
                 campo('anio')?.addEventListener('change', (e) => {
                     const y = parseInt(e.target.value, 10);
                     if (y >= 2000 && y <= 2100 && y !== anio) {
-                        const url = new URL(@js(route('credito.create')), window.location.origin);
+                        const url = new URL(@js(route('credito.formularioCredito')), window.location.origin);
                         url.searchParams.set('anio', y);
                         if (empresa?.value) url.searchParams.set('empresa_id', empresa.value);
                         window.location.href = url.toString();

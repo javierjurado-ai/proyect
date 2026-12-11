@@ -31,7 +31,7 @@ class FormacionService
     /*  Consulta                                                           */
     /* ------------------------------------------------------------------ */
 
-    // Listado de la vista formacion.index, con el número de cursos de cada una.
+    // Listado de la vista formacion.indice, con el número de cursos de cada una.
     // $filtros sale de filtrosDe(); sin filtros devuelve el listado completo, como antes.
     public function paginar(array $filtros = []): LengthAwarePaginator
     {

@@ -38,9 +38,9 @@ class FacturaEmpresaProveedoraService
     /*  Vistas web                                                         */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista compras.index ($filtro: pendientes|pagadas|anuladas|todas)
+    // Datos de la vista compras.indice ($filtro: pendientes|pagadas|anuladas|todas)
     // $filtros (opcional) sale de filtrosDe(). El resumen de arriba no depende de los filtros.
-    public function datosIndex(string $filtro, array $filtros = []): array
+    public function datosindice(string $filtro, array $filtros = []): array
     {
         $f = $filtros + ['fDesde' => '', 'fHasta' => '', 'numeroFactura' => '', 'proveedorTexto' => '', 'conceptoTexto' => '', 'vencimiento' => ''];
 

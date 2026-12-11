@@ -32,7 +32,7 @@ class MensajeController extends Controller
         // Un ticket de otro curso no se abre desde este
         abort_unless($delCurso, 404);
 
-        return view('ticket.index', $datos);
+        return view('ticket.indice', $datos);
     }
 
     ///////////////////Mensajes////////////////////////
@@ -67,7 +67,7 @@ class MensajeController extends Controller
             return response()->json($this->mensajeService->formato($mensaje));
         }
 
-        return redirect()->route('ticket.index', [$curso, $ticket]);
+        return redirect()->route('ticket.indice', [$curso, $ticket]);
     }
 
     ///////////////////Auxiliares////////////////////////

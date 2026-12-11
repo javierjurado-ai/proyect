@@ -38,8 +38,8 @@
                     ($horasDiaMaximas && $horasDia > $horasDiaMaximas
                         ? ' (más de ' . $horasDiaMaximas . ' h: FUNDAE no lo admite)'
                         : ''),
-                'editar' => $bloqueado ? null : route('curso.calendario.edit', [$curso, $dia]),
-                'cancelar' => $bloqueado ? null : route('curso.calendario.destroy', [$curso, $dia]),
+                'editar' => $bloqueado ? null : route('curso.calendario.editarDia', [$curso, $dia]),
+                'cancelar' => $bloqueado ? null : route('curso.calendario.eliminarDia', [$curso, $dia]),
             ];
 
             return $tramos->map(
@@ -390,7 +390,7 @@
                                 $curso->estado(),
                                 [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
                                 true))
-                            <a href="{{ route('curso.alumno.create', $curso) }}"
+                            <a href="{{ route('curso.alumno.agregarAlumno', $curso) }}"
                                 class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
                                 + Nuevo alumno
                             </a>
@@ -442,7 +442,7 @@
                                 <td class="px-4 py-3 text-center whitespace-nowrap">
                                     @unless ($bloqueado)
                                         <div class="inline-flex items-center gap-2">
-                                            <x-tabla.boton-eliminar :action="route('curso.alumno.destroy', [$curso->id, $cursoAlumno->id])" />
+                                            <x-tabla.boton-eliminar :action="route('curso.alumno.eliminarAlumno', [$curso->id, $cursoAlumno->id])" />
                                         </div>
                                     @endunless
                                 </td>
@@ -460,7 +460,7 @@
                                 $curso->estado(),
                                 [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
                                 true))
-                            <a href="{{ route('curso.docente.create', $curso) }}"
+                            <a href="{{ route('curso.docente.agregarDocente', $curso) }}"
                                 class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
                                 + Nuevo docente
                             </a>
@@ -557,7 +557,7 @@
                             @endif
                         </p>
                         @unless ($bloqueado)
-                            <a href="{{ route('curso.logistica.store', $curso) }}" class="...">+ Añadir material</a>
+                            <a href="{{ route('curso.logistica.formularioLogistica', $curso) }}" class="...">+ Añadir material</a>
                         @endunless
                     </div>
 
@@ -671,7 +671,7 @@
 
                             @unless ($bloqueado)
                                 <div class="mt-2 flex justify-end">
-                                    <a href="{{ route('ticket.index', $curso) }}" class="...">Abrir Ticket</a>
+                                    <a href="{{ route('ticket.indice', $curso) }}" class="...">Abrir Ticket</a>
                                 </div>
                             @endunless
                         </div>

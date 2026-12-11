@@ -1,7 +1,7 @@
 @php
     // Obtenemos el ID del centro tanto si estamos editando ($aula->centro_id) como si estamos creando ($centro->id)
     $centroId = isset($aula) ? $aula->centro_id : $centro->id;
-    $rutaVolver = $centroId ? url("/view/centro/{$centroId}") : route('aula.index');
+    $rutaVolver = $centroId ? url("/view/centro/{$centroId}") : route('aula.indice');
 @endphp
 
 <x-interfaz.layout.app :titulo="isset($aula) ? 'Editar aula' : 'Nueva aula'" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
@@ -22,7 +22,7 @@
     @endif
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
-        <form id="formAula" method="POST" action="{{ isset($aula) ? route('aula.update', $aula->id) : route('aula.store', $centro->id) }}">
+        <form id="formAula" method="POST" action="{{ isset($aula) ? route('aula.actualizarAula', $aula->id) : route('aula.guardarAula', $centro->id) }}">
             @csrf
             @if(isset($aula))
                 @method('PUT')

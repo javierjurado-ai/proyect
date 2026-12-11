@@ -31,10 +31,10 @@ class FacturacionService
     /*  Pantallas                                                          */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista facturacion.index ($pestana ya validada: pendientes|borradores|cobro|todas)
+    // Datos de la vista facturacion.indice ($pestana ya validada: pendientes|borradores|cobro|todas)
     // $filtros (opcional) sale de filtrosDe(). Empresa, formación, acción y grupo se aplican en todas las pestañas;
     // fechas, nº de factura y "solo vencidas", solo en las pestañas de facturas.
-    public function datosIndex(string $pestana, int $anio, array $filtros = [], ?int $coordinadorId = null): array
+    public function datosindice(string $pestana, int $anio, array $filtros = [], ?int $coordinadorId = null): array
     {
         $f = $filtros + [
             'empresaNombre' => '',
@@ -144,7 +144,7 @@ class FacturacionService
         );
     }
 
-    // Filtros de la barra (la pestaña y el año ya los recibe datosIndex), ya limpios
+    // Filtros de la barra (la pestaña y el año ya los recibe datosindice), ya limpios
     public function filtrosDe(Request $request): array
     {
         $fecha = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';

@@ -38,7 +38,7 @@ class PresupuestoController extends Controller
      * ========================================================= */
 
     // ?estado=abiertos|ENVIADO|ACEPTADO|...|caducados|todos, ?mios=1, ?buscar=
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         try {
             [$rol, $nombre] = $this->rolYNombre();
@@ -58,7 +58,7 @@ class PresupuestoController extends Controller
                 $this->presupuestoService->filtrosDe($request)
             );
 
-            return view('presupuesto.index', $datos + compact('rol', 'nombre', 'esComercial', 'esCoordinador', 'esAdminOCoordinador', 'filtro', 'puedeGestionar'));
+            return view('presupuesto.indice', $datos + compact('rol', 'nombre', 'esComercial', 'esCoordinador', 'esAdminOCoordinador', 'filtro', 'puedeGestionar'));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de presupuestos.');
         }
@@ -154,7 +154,7 @@ class PresupuestoController extends Controller
             return back()->with('error', 'No se ha podido guardar el presupuesto firmado.');
         }
 
-        return redirect()->route('presupuesto.index')->with('ok', 'Presupuesto firmado guardado y aceptado.');
+        return redirect()->route('presupuesto.indice')->with('ok', 'Presupuesto firmado guardado y aceptado.');
     }
 
     public function imprimir($id)
@@ -191,7 +191,7 @@ class PresupuestoController extends Controller
     public function destroy($id)
     {
         $presupuesto = Presupuesto::findOrFail($id);
-        $volver = redirect()->route('presupuesto.index');
+        $volver = redirect()->route('presupuesto.indice');
 
         try {
             $this->presupuestoService->eliminar($presupuesto);

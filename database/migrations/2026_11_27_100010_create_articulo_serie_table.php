@@ -18,8 +18,8 @@ return new class extends Migration
             $table->date('fecha_alta');
 
             $table->unique(['articulo_id', 'numero_serie'], 'uq_articulo_serie');
-            $table->index(['almacen_id'], 'fk_articulo_serie_almacen_idx');
-            $table->index(['curso_id'], 'fk_articulo_serie_curso_idx');
+            $table->indice(['almacen_id'], 'fk_articulo_serie_almacen_idx');
+            $table->indice(['curso_id'], 'fk_articulo_serie_curso_idx');
 
             $table->foreign('almacen_id', 'fk_articulo_serie_almacen')->references('id')->on('almacen');
             $table->foreign('articulo_id', 'fk_articulo_serie_articulo')->references('id')->on('articulo');

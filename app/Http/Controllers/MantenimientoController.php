@@ -23,7 +23,7 @@ class MantenimientoController extends Controller
     public function __construct(private MantenimientoService $mantenimiento) {}
 
     // ?filtro=curso|revision|historial
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         [$rol, $nombre] = $this->rolYNombre();
         $filtro = in_array($request->query('filtro'), ['curso', 'revision', 'historial'], true) ? $request->query('filtro') : 'curso';
@@ -63,7 +63,7 @@ class MantenimientoController extends Controller
         $tipos = TipoMantenimiento::opciones();
 
         // La vista recibe cada filtro y cada lista de opciones como variable propia ($equipo, $articulosFiltro...)
-        return view('mantenimiento.index', array_merge(
+        return view('mantenimiento.indice', array_merge(
             compact('rol', 'nombre', 'filtro', 'pestanas', 'enCurso', 'revisiones', 'historial', 'proveedores', 'tipos'),
             $filtros,
             $this->mantenimiento->opcionesFiltro()

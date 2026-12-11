@@ -35,7 +35,7 @@
         <button
             type="button"
             id="{{ $uid }}_btn"
-            tabindex="-1"
+            tabindice="-1"
             class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600"
         >
             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

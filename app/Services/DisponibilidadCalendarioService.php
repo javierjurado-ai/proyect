@@ -19,11 +19,11 @@
     private const DIAS_CALENDARIO = 28;
 
     /* ------------------------------------------------------------------ */
-    /*  Calendario (vista disponibilidad.index)                            */
+    /*  Calendario (vista disponibilidad.indice)                            */
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista: almacenes, almacén elegido, primer día, días y filas por artículo
-    public function datosIndex(?int $almacenId, ?int $almacenPorDefecto, ?string $desde): array
+    public function datosindice(?int $almacenId, ?int $almacenPorDefecto, ?string $desde): array
     {
         $almacenes = Almacen::where('activo', true)->orderBy('nombre')->get();
 

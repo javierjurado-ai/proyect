@@ -16,7 +16,7 @@
 
 <x-interfaz.layout.app :titulo="$traspaso ? 'Traspaso' : 'Petición de material'" :rol="$rol" :usuario="$nombre">
 
-    <a href="{{ $traspaso ? route('traspaso.index') : route('pedidosLogistica.index') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">
+    <a href="{{ $traspaso ? route('traspaso.indice') : route('pedidosLogistica.indice') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">
         ← {{ $traspaso ? 'Traspasos entre almacenes' : 'Pedidos de material' }}
     </a>
 
@@ -182,7 +182,7 @@
                     $nombreCursoR = fn ($c) => $c?->formacion?->nombre ?? ($c ? 'Curso ' . $c->codigo_accion . '/' . $c->codigo_grupo : 'curso');
                 @endphp
                 <x-interfaz.panel.tarjeta titulo="Disponibilidad en sus fechas"
-                    :enlace="route('disponibilidad.index', ['almacen_id' => $peticion->almacen_id, 'desde' => $periodo[0]->max(today())->toDateString()])" textoEnlace="Ver calendario">
+                    :enlace="route('disponibilidad.indice', ['almacen_id' => $peticion->almacen_id, 'desde' => $periodo[0]->max(today())->toDateString()])" textoEnlace="Ver calendario">
                     <p class="mb-3 text-sm text-slate-600">
                         Del {{ $periodo[0]->format('d/m/Y') }} al {{ $periodo[1]->format('d/m/Y') }} en {{ $peticion->almacen?->nombre }},
                         contando lo que reservan otros pedidos y lo que vuelve antes.
@@ -221,7 +221,7 @@
 
             @if ($peticion->incidencias->isNotEmpty())
                 @php $colorTipo = ['DANADO' => 'rojo', 'INCOMPLETO' => 'ambar', 'PERDIDO' => 'gris']; @endphp
-                <x-interfaz.panel.tarjeta titulo="Incidencias" :enlace="route('incidencia.index', ['filtro' => 'todas'])" textoEnlace="Ver todas">
+                <x-interfaz.panel.tarjeta titulo="Incidencias" :enlace="route('incidencia.indice', ['filtro' => 'todas'])" textoEnlace="Ver todas">
                     <ul class="flex flex-col divide-y divide-stone-200 text-sm">
                         @foreach ($peticion->incidencias->sortByDesc('fecha') as $inc)
                             <li class="flex flex-wrap items-start justify-between gap-3 py-3">
@@ -350,7 +350,7 @@
                                     @if (! $traspaso)
                                         <div class="mt-2 flex flex-wrap items-center gap-2">
                                             <span><strong>{{ $s->almacen?->nombre }}</strong> tiene {{ $s->cantidad }} de {{ mb_strtolower($l['producto']->articulo?->nombre) }}.</span>
-                                            <a href="{{ route('traspaso.create', ['origen' => $s->almacen_id, 'destino' => $peticion->almacen_id, 'articulo_id' => $l['producto']->articulo_id, 'cantidad' => min($l['falta'], $s->cantidad), 'curso_id' => $peticion->curso_id]) }}"
+                                            <a href="{{ route('traspaso.formularioTraspaso', ['origen' => $s->almacen_id, 'destino' => $peticion->almacen_id, 'articulo_id' => $l['producto']->articulo_id, 'cantidad' => min($l['falta'], $s->cantidad), 'curso_id' => $peticion->curso_id]) }}"
                                                 class="inline-flex items-center rounded-lg bg-red-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-900">
                                                 Pedir {{ min($l['falta'], $s->cantidad) }} a {{ $s->almacen?->nombre }}
                                             </a>

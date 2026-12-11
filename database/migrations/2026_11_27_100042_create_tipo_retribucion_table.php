@@ -16,7 +16,7 @@ return new class extends Migration
             $table->date('fecha');
             $table->integer('curso_docente_id');
 
-            $table->index(['curso_docente_id'], 'fk_tipo_retribucion_curso_docente1_idx');
+            $table->indice(['curso_docente_id'], 'fk_tipo_retribucion_curso_docente1_idx');
 
             $table->foreign('curso_docente_id', 'fk_tipo_retribucion_curso_docente1')->references('id')->on('curso_docente');
         });

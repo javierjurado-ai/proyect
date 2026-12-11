@@ -16,7 +16,7 @@ return new class extends Migration
             $table->enum('forma_pago', ['TRANSFERENCIA', 'DOMICILIACION', 'TARJETA', 'EFECTIVO']);
             $table->string('referencia', 60)->nullable();
 
-            $table->index(['factura_id'], 'fk_cobro_factura_idx');
+            $table->indice(['factura_id'], 'fk_cobro_factura_idx');
 
             $table->foreign('factura_id', 'fk_cobro_factura')->references('id')->on('factura');
         });

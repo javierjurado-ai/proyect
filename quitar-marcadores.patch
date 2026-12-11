@@ -21,13 +21,13 @@ Claude-Session: https://claude.ai/code/session_01KwD8f5H4cPDuANQmqubTuS
  app/Http/Controllers/EmpresaController.php    |   8 -
  .../Controllers/PresupuestoController.php     | 142 +-----------------
  app/Models/Presupuesto.php                    |   2 -
- resources/views/credito/index.blade.php       |   2 +-
+ resources/views/credito/indice.blade.php       |   2 +-
  resources/views/curso/tabla.blade.php         |   4 -
  .../views/presupuesto/formulario.blade.php    |   9 --
  6 files changed, 3 insertions(+), 164 deletions(-)
 
 diff --git a/app/Http/Controllers/EmpresaController.php b/app/Http/Controllers/EmpresaController.php
-index 5ff7a0a..054a94b 100644
+indice 5ff7a0a..054a94b 100644
 --- a/app/Http/Controllers/EmpresaController.php
 +++ b/app/Http/Controllers/EmpresaController.php
 @@ -126,20 +126,12 @@ public function mostrarFormulario()
@@ -52,7 +52,7 @@ index 5ff7a0a..054a94b 100644
  
      // Muestra el formulario de edición de la empresa
 diff --git a/app/Http/Controllers/PresupuestoController.php b/app/Http/Controllers/PresupuestoController.php
-index ed4e270..f9e538d 100644
+indice ed4e270..f9e538d 100644
 --- a/app/Http/Controllers/PresupuestoController.php
 +++ b/app/Http/Controllers/PresupuestoController.php
 @@ -2,13 +2,10 @@
@@ -70,7 +70,7 @@ index ed4e270..f9e538d 100644
  use App\Models\Enums\EstadoPresupuesto;
  use App\Models\Enums\Modalidad;
  use App\Models\Enums\NivelFormacion;
-@@ -55,7 +52,6 @@ public function index(Request $request)
+@@ -55,7 +52,6 @@ public function indice(Request $request)
  
          $base = fn () => Presupuesto::query()
              // El coordinador solo ve los presupuestos en los que está asignado
@@ -78,7 +78,7 @@ index ed4e270..f9e538d 100644
              ->when($esCoordinador, fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
              ->when($request->boolean('mios'), fn ($q) => $q->whereIn('id', PresupuestoPersona::where('persona_id', $personaId)->select('presupuesto_id')))
              ->when($request->filled('buscar'), fn ($q) => $q->where(fn ($w) => $w
-@@ -70,19 +66,6 @@ public function index(Request $request)
+@@ -70,19 +66,6 @@ public function indice(Request $request)
              ->orderByRaw('CASE WHEN estado_presupuesto IN (?, ?) THEN 0 ELSE 1 END', $abiertos)
              ->orderByDesc('id')
              ->paginate(20)
@@ -98,8 +98,8 @@ index ed4e270..f9e538d 100644
              ->withQueryString();
  
          $contar = fn ($q) => $q->count();
-@@ -99,20 +82,10 @@ public function index(Request $request)
-         return view('presupuesto.index', compact('presupuestos', 'rol', 'nombre', 'esComercial', 'esCoordinador', 'filtro', 'pestanas', 'importeAbierto', 'puedeGestionar'));
+@@ -99,20 +82,10 @@ public function indice(Request $request)
+         return view('presupuesto.indice', compact('presupuestos', 'rol', 'nombre', 'esComercial', 'esCoordinador', 'filtro', 'pestanas', 'importeAbierto', 'puedeGestionar'));
      }
  
 -<<<<<<< HEAD
@@ -271,7 +271,7 @@ index ed4e270..f9e538d 100644
 -}
 ->>>>>>> 5c2a40dd0f4f117b51fa65c99145629d2bc1a93e
 diff --git a/app/Models/Presupuesto.php b/app/Models/Presupuesto.php
-index 876cbf5..f7c7445 100644
+indice 876cbf5..f7c7445 100644
 --- a/app/Models/Presupuesto.php
 +++ b/app/Models/Presupuesto.php
 @@ -39,8 +39,6 @@ class Presupuesto extends Model
@@ -283,10 +283,10 @@ index 876cbf5..f7c7445 100644
      ];
  
      protected $casts = [
-diff --git a/resources/views/credito/index.blade.php b/resources/views/credito/index.blade.php
-index 0d878a8..be954e4 100644
---- a/resources/views/credito/index.blade.php
-+++ b/resources/views/credito/index.blade.php
+diff --git a/resources/views/credito/indice.blade.php b/resources/views/credito/indice.blade.php
+indice 0d878a8..be954e4 100644
+--- a/resources/views/credito/indice.blade.php
++++ b/resources/views/credito/indice.blade.php
 @@ -257,4 +257,4 @@ class="inline-flex shrink-0 items-center rounded-lg bg-marca-800 px-3 py-1.5 tex
              @endif
          </x-interfaz.panel.tarjeta>
@@ -295,7 +295,7 @@ index 0d878a8..be954e4 100644
 \ No newline at end of file
 +</x-interfaz.layout.app>
 diff --git a/resources/views/curso/tabla.blade.php b/resources/views/curso/tabla.blade.php
-index 28339aa..5329205 100644
+indice 28339aa..5329205 100644
 --- a/resources/views/curso/tabla.blade.php
 +++ b/resources/views/curso/tabla.blade.php
 @@ -1,7 +1,3 @@
@@ -307,7 +307,7 @@ index 28339aa..5329205 100644
  @php
      $puedeGestionar = in_array($rol, [
 diff --git a/resources/views/presupuesto/formulario.blade.php b/resources/views/presupuesto/formulario.blade.php
-index 26c0525..f9479d9 100644
+indice 26c0525..f9479d9 100644
 --- a/resources/views/presupuesto/formulario.blade.php
 +++ b/resources/views/presupuesto/formulario.blade.php
 @@ -3,15 +3,6 @@

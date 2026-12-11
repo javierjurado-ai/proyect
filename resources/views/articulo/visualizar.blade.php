@@ -9,8 +9,8 @@
 
     <x-interfaz.panel.cabecera :titulo="$articulo->nombre" :subtitulo="$articulo->codigo . ' · ' . $texto($articulo->tipo)">
         <x-slot:acciones>
-            <a href="{{ route('articulo.index') }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">← Volver a artículos</a>
-            <a href="{{ route('articulo.edit', $articulo->id) }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">Editar</a>
+            <a href="{{ route('articulo.indice') }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">← Volver a artículos</a>
+            <a href="{{ route('articulo.editarArticulo', $articulo->id) }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">Editar</a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
@@ -56,7 +56,7 @@
                 @foreach ($stockPorAlmacen as $s)
                     <tr class="hover:bg-stone-50">
                         <td class="px-4 py-3">
-                            <a href="{{ route('almacen.index', ['almacen_id' => $s->almacen_id]) }}" class="text-marca-900 hover:underline">{{ $s->almacen?->nombre }}</a>
+                            <a href="{{ route('almacen.indice', ['almacen_id' => $s->almacen_id]) }}" class="text-marca-900 hover:underline">{{ $s->almacen?->nombre }}</a>
                         </td>
                         <td class="px-4 py-3 text-right font-semibold">{{ $s->cantidad }}</td>
                     </tr>

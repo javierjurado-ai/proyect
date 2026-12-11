@@ -29,7 +29,7 @@ class ComprobarRol
             }
 
             return redirect()
-                ->route('inicio.index')
+                ->route('inicio.indice')
                 ->withErrors(['permiso' => 'No tienes permiso para acceder a esa sección.']);
         }
 

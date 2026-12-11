@@ -42,7 +42,7 @@
                                 @if ($puedeEditarComercial)<span class="text-xs text-marca-800">Editar</span>@endif
                             </summary>
                             @if ($puedeEditarComercial)
-                                <form method="POST" action="{{ route('empresa.contacto.update', [$empresa, $c]) }}" class="mt-2 grid grid-cols-2 gap-2">
+                                <form method="POST" action="{{ route('empresa.contacto.actualizarContacto', [$empresa, $c]) }}" class="mt-2 grid grid-cols-2 gap-2">
                                     @csrf @method('PUT')
                                     <input name="nombre" value="{{ $c->nombre }}" required maxlength="100" class="{{ $campo }}">
                                     <input name="cargo" value="{{ $c->cargo }}" maxlength="80" placeholder="Cargo" class="{{ $campo }}">
@@ -51,7 +51,7 @@
                                     <label class="flex items-center gap-2 text-xs"><input type="checkbox" name="principal" value="1" @checked($c->principal)> Principal</label>
                                     <button class="{{ $boton }}">Guardar</button>
                                 </form>
-                                <form method="POST" action="{{ route('empresa.contacto.destroy', [$empresa, $c]) }}" onsubmit="return confirm('¿Borrar este contacto?')" class="mt-1 text-right">
+                                <form method="POST" action="{{ route('empresa.contacto.eliminarContacto', [$empresa, $c]) }}" onsubmit="return confirm('¿Borrar este contacto?')" class="mt-1 text-right">
                                     @csrf @method('DELETE')
                                     <button class="text-xs font-semibold text-red-700 hover:underline">Borrar</button>
                                 </form>
@@ -63,7 +63,7 @@
                 @endforelse
             </ul>
             @if ($puedeEditarComercial)
-                <form method="POST" action="{{ route('empresa.contacto.store', $empresa) }}" class="grid grid-cols-2 gap-2 rounded-lg bg-stone-50 p-3">
+                <form method="POST" action="{{ route('empresa.contacto.guardarContacto', $empresa) }}" class="grid grid-cols-2 gap-2 rounded-lg bg-stone-50 p-3">
                     @csrf
                     <input name="nombre" required maxlength="100" placeholder="Nombre *" class="{{ $campo }}">
                     <input name="cargo" maxlength="80" placeholder="Cargo" class="{{ $campo }}">
@@ -107,7 +107,7 @@
         </x-interfaz.panel.tarjeta>
 
         {{-- Presupuestos --}}
-        <x-interfaz.panel.tarjeta titulo="Presupuestos" :enlace="route('presupuesto.create', ['empresa_id' => $empresa->id])" textoEnlace="Nuevo presupuesto">
+        <x-interfaz.panel.tarjeta titulo="Presupuestos" :enlace="route('presupuesto.crearFormulario', ['empresa_id' => $empresa->id])" textoEnlace="Nuevo presupuesto">
             <ul class="divide-y divide-stone-100 text-sm">
                 @forelse ($comercial['presupuestos'] as $p)
                     <li class="flex items-center justify-between gap-2 py-2">

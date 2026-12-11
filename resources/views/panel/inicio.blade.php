@@ -3,7 +3,7 @@
     $tareas = [
         ['etiqueta' => 'Urgente',   'color' => 'rojo',  'titulo' => 'Comunicación FUNDAE sin enviar', 'detalle' => 'Fecha límite: mañana',  'accion' => 'Revisar', 'href' => '/comunicacionFundae/listar'],
         ['etiqueta' => 'Pendiente', 'color' => 'ambar', 'titulo' => 'Asignar aula a 2 cursos',        'detalle' => 'Cursos sin aula',       'accion' => 'Asignar', 'href' => route('curso.crearTablaCurso')],
-        ['etiqueta' => 'Revisar',   'color' => 'azul',  'titulo' => 'Presupuesto pendiente de envío', 'detalle' => 'Empresa Ejemplo S.L.',  'accion' => 'Abrir',   'href' => route('presupuesto.index')],
+        ['etiqueta' => 'Revisar',   'color' => 'azul',  'titulo' => 'Presupuesto pendiente de envío', 'detalle' => 'Empresa Ejemplo S.L.',  'accion' => 'Abrir',   'href' => route('presupuesto.indice')],
     ];
 
     $cursos = [
@@ -20,7 +20,7 @@
             . ($n > 2 ? ' y ' . ($n - 2) . ' más' : ''),
         'Completar',
         // Si solo hay una, el botón lleva directo a su edición
-        $n === 1 ? route('empresa.editar', $empresasIncompletas->first()['id']) : $ruta('empresa.index')];
+        $n === 1 ? route('empresa.editar', $empresasIncompletas->first()['id']) : $ruta('empresa.indice')];
 }
 @endphp
 
@@ -61,7 +61,7 @@
         </x-interfaz.panel.tarjeta>
 
         {{-- Últimas altas --}}
-        <x-interfaz.panel.tarjeta titulo="Últimas altas" :enlace="route('persona.create')" texto-enlace="Nueva persona">
+        <x-interfaz.panel.tarjeta titulo="Últimas altas" :enlace="route('persona.crearPersona')" texto-enlace="Nueva persona">
             <ul class="flex flex-col gap-3">
                 @foreach ($altas as $nombre)
                     <li class="flex items-center gap-3">

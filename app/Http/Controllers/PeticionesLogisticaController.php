@@ -23,7 +23,7 @@ class PeticionesLogisticaController extends Controller
 
     public function __construct(private PeticionesLogisticaService $logistica) {}
 
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         try {
             $usuario = $this->logistica->usuario(Auth::user()->persona_id);
@@ -36,12 +36,12 @@ class PeticionesLogisticaController extends Controller
                 ? (int) Auth::user()->persona_id
                 : null;
 
-            $datos = $this->logistica->datosIndex($coordinadorId);
+            $datos = $this->logistica->datosindice($coordinadorId);
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el inicio de logística.');
         }
 
-        return view('logistica.index', $usuario + $datos);
+        return view('logistica.indice', $usuario + $datos);
     }
 
 
@@ -123,7 +123,7 @@ class PeticionesLogisticaController extends Controller
             $this->errorVista($e, 'No se han podido cargar los pedidos.');
         }
 
-        return view('pedidosLogistica.index', compact('rol', 'nombre') + $datos);
+        return view('pedidosLogistica.indice', compact('rol', 'nombre') + $datos);
     }
 
     public function vistaPeticion($id)
@@ -187,7 +187,7 @@ class PeticionesLogisticaController extends Controller
             $this->errorVista($e, 'No se han podido cargar los traspasos.');
         }
 
-        return view('traspasos.index', compact('rol', 'nombre') + $datos);
+        return view('traspasos.indice', compact('rol', 'nombre') + $datos);
     }
 
 
@@ -237,7 +237,7 @@ class PeticionesLogisticaController extends Controller
         }
 
         return redirect()
-            ->route('traspaso.index', ['almacen_id' => $datos['almacen_destino_id'], 'lado' => 'pedido'])
+            ->route('traspaso.indice', ['almacen_id' => $datos['almacen_destino_id'], 'lado' => 'pedido'])
             ->with('exito', 'Petición enviada. El otro almacén la verá en «Me piden».');
     }
 
