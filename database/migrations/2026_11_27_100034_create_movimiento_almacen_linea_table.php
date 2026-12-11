@@ -16,9 +16,9 @@ return new class extends Migration
             $table->integer('cantidad');
             $table->decimal('coste_unitario', 10, 2)->default(0.00);
 
-            $table->index(['movimiento_almacen_id'], 'fk_mov_lin_mov_idx');
-            $table->index(['articulo_id'], 'fk_mov_lin_articulo_idx');
-            $table->index(['articulo_serie_id'], 'fk_mov_lin_serie_idx');
+            $table->indice(['movimiento_almacen_id'], 'fk_mov_lin_mov_idx');
+            $table->indice(['articulo_id'], 'fk_mov_lin_articulo_idx');
+            $table->indice(['articulo_serie_id'], 'fk_mov_lin_serie_idx');
 
             $table->foreign('articulo_id', 'fk_mov_lin_articulo')->references('id')->on('articulo');
             $table->foreign('movimiento_almacen_id', 'fk_mov_lin_mov')->references('id')->on('movimiento_almacen');

@@ -33,10 +33,10 @@ return new class extends Migration
             $table->string('observaciones', 300)->nullable();
 
             $table->unique(['serie_factura_id', 'numero'], 'uq_factura_serie_numero');
-            $table->index(['empresa_id'], 'fk_factura_empresa_idx');
-            $table->index(['curso_id'], 'fk_factura_curso_idx');
-            $table->index(['factura_rectificada_id'], 'fk_factura_rect_idx');
-            $table->index(['persona_id'], 'fk_factura_persona_idx');
+            $table->indice(['empresa_id'], 'fk_factura_empresa_idx');
+            $table->indice(['curso_id'], 'fk_factura_curso_idx');
+            $table->indice(['factura_rectificada_id'], 'fk_factura_rect_idx');
+            $table->indice(['persona_id'], 'fk_factura_persona_idx');
 
             $table->foreign('curso_id', 'fk_factura_curso')->references('id')->on('curso');
             $table->foreign('empresa_id', 'fk_factura_empresa')->references('id')->on('empresa');

@@ -9,13 +9,13 @@
             ? 'Tienes ' . $porServir . ($porServir === 1 ? ' petición de curso' : ' peticiones de cursos') . ' y ' . $traspasosPorEnviar . ($traspasosPorEnviar === 1 ? ' traspaso' : ' traspasos') . ' por enviar'
             : 'No hay nada por servir. ¡Todo al día!'">
         <x-slot:acciones>
-            @if ($ruta('compra.create'))
-                <a href="{{ $ruta('compra.create') }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">
+            @if ($ruta('compra.formularioCompra'))
+                <a href="{{ $ruta('compra.formularioCompra') }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">
                     + Registrar compra
                 </a>
             @endif
-            @if ($ruta('pedidosLogistica.index'))
-                <a href="{{ $ruta('pedidosLogistica.index') }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">
+            @if ($ruta('pedidosLogistica.indice'))
+                <a href="{{ $ruta('pedidosLogistica.indice') }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">
                     Ver peticiones
                 </a>
             @endif
@@ -49,7 +49,7 @@
     <div class="grid gap-6 lg:grid-cols-3">
 
         {{-- Peticiones por servir --}}
-        <x-interfaz.panel.tarjeta titulo="Peticiones por servir" class="lg:col-span-2" :enlace="$ruta('pedidosLogistica.index')" texto-enlace="Ver todas">
+        <x-interfaz.panel.tarjeta titulo="Peticiones por servir" class="lg:col-span-2" :enlace="$ruta('pedidosLogistica.indice')" texto-enlace="Ver todas">
             @if (empty($peticiones))
                 <p class="text-sm text-slate-500">No hay peticiones pendientes.</p>
             @else

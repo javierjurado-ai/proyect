@@ -40,14 +40,14 @@
     <x-interfaz.panel.cabecera :titulo="'Hola, ' . $primerNombre" :subtitulo="$subtitulo">
         <x-slot:acciones>
             @if ($puedeGestionar)
-                @if ($ruta('compra.create'))
-                    <a href="{{ $ruta('compra.create') }}"
+                @if ($ruta('compra.formularioCompra'))
+                    <a href="{{ $ruta('compra.formularioCompra') }}"
                         class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">
                         + Registrar compra
                     </a>
                 @endif
-                @if ($ruta('pedidosLogistica.index'))
-                    <a href="{{ $ruta('pedidosLogistica.index') }}"
+                @if ($ruta('pedidosLogistica.indice'))
+                    <a href="{{ $ruta('pedidosLogistica.indice') }}"
                         class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">
                         Ver peticiones
                     </a>
@@ -89,7 +89,7 @@
 
     <div class="grid gap-6 lg:grid-cols-3">
 
-        <x-interfaz.panel.tarjeta :titulo="$esCoordinador ? 'Logística de mis cursos' : 'Peticiones por servir'" class="lg:col-span-2" :enlace="$esCoordinador ? null : $ruta('pedidosLogistica.index')" texto-enlace="Ver todas">
+        <x-interfaz.panel.tarjeta :titulo="$esCoordinador ? 'Logística de mis cursos' : 'Peticiones por servir'" class="lg:col-span-2" :enlace="$esCoordinador ? null : $ruta('pedidosLogistica.indice')" texto-enlace="Ver todas">
             @if (empty($peticiones))
                 <p class="text-sm text-slate-500">
                     {{ $esCoordinador ? 'No hay peticiones de logística en tus cursos.' : 'No hay peticiones pendientes.' }}

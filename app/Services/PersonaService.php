@@ -93,7 +93,7 @@ class PersonaService
         return Persona::all();
     }
 
-    // Listado de la vista persona.index con los filtros de la barra (sigue sin paginar, como antes).
+    // Listado de la vista persona.indice con los filtros de la barra (sigue sin paginar, como antes).
     // listar() se queda igual porque también lo usa la API.
     public function listado(array $filtros = []): LengthAwarePaginator
     {

@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS empresa_contacto (
     principal TINYINT(1) NOT NULL DEFAULT 0,
     observaciones VARCHAR(255) NULL,
     PRIMARY KEY (id),
-    INDEX fk_contacto_empresa_idx (empresa_id),
+    indice fk_contacto_empresa_idx (empresa_id),
     CONSTRAINT fk_contacto_empresa FOREIGN KEY (empresa_id) REFERENCES empresa (id)
 );
 CALL com_fk('presupuesto', 'fk_presupuesto_contacto', 'contacto_id', 'empresa_contacto');
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS accion_comercial (
     proxima_accion VARCHAR(200) NULL,
     proxima_hecha_at DATETIME NULL,
     PRIMARY KEY (id),
-    INDEX idx_accion_proxima (proxima_fecha),
+    indice idx_accion_proxima (proxima_fecha),
     CONSTRAINT fk_accion_empresa FOREIGN KEY (empresa_id) REFERENCES empresa (id),
     CONSTRAINT fk_accion_persona FOREIGN KEY (persona_id) REFERENCES persona (id),
     CONSTRAINT fk_accion_contacto FOREIGN KEY (contacto_id) REFERENCES empresa_contacto (id)
@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS objetivo_comercial (
     anio SMALLINT NOT NULL,
     importe DECIMAL(12,2) NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE INDEX uq_objetivo_persona_anio (persona_id, anio),
+    UNIQUE indice uq_objetivo_persona_anio (persona_id, anio),
     CONSTRAINT fk_objetivo_persona FOREIGN KEY (persona_id) REFERENCES persona (id)
 );
 

@@ -19,8 +19,8 @@ class FormacionController extends Controller
 
     ///////////////////Listado y formularios (web)////////////////////////
 
-    // Listado de formaciones (vista formacion/index.blade.php)
-    public function index(Request $request)
+    // Listado de formaciones (vista formacion/indice.blade.php)
+    public function indice(Request $request)
     {
         try {
             $usuario = $this->formacionService->rolYNombre(Auth::user()->persona_id);
@@ -38,7 +38,7 @@ class FormacionController extends Controller
         }
 
         // La vista recibe cada filtro y cada lista de opciones como variable propia ($fInicio, $formacionesFiltro...)
-        return view('formacion.index', array_merge(compact('formaciones', 'rol', 'nombre'), $filtros, $opciones));
+        return view('formacion.indice', array_merge(compact('formaciones', 'rol', 'nombre'), $filtros, $opciones));
     }
 
     // Ficha de solo lectura: datos de la acción, sus cursos y sus presupuestos
@@ -97,7 +97,7 @@ class FormacionController extends Controller
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
-    public function store(Request $request)
+    public function crearFormacion(Request $request)
     {
         $datos = $request->validate(FormacionService::reglas(), FormacionService::mensajes());
         // El checkbox sin marcar no se envía: se guarda como 0
@@ -109,7 +109,7 @@ class FormacionController extends Controller
             return $this->errorAtras($e, 'No se ha podido guardar la formación.');
         }
 
-        return redirect()->route('formacion.index')->with('ok', 'Formación guardada correctamente.');
+        return redirect()->route('formacion.indice')->with('ok', 'Formación guardada correctamente.');
     }
 
     // Actualiza la formación enviada desde el formulario web
@@ -131,7 +131,7 @@ class FormacionController extends Controller
             return $this->errorAtras($e, 'No se ha podido actualizar la formación.');
         }
 
-        return redirect()->route('formacion.index')->with('ok', 'Formación actualizada correctamente.');
+        return redirect()->route('formacion.indice')->with('ok', 'Formación actualizada correctamente.');
     }
 
     // Elimina la formación desde la tabla web
@@ -145,14 +145,14 @@ class FormacionController extends Controller
         } catch (QueryException $e) {
             report($e);
 
-            return redirect()->route('formacion.index')->with('error', 'No se puede eliminar: la formación tiene cursos asociados.');
+            return redirect()->route('formacion.indice')->with('error', 'No se puede eliminar: la formación tiene cursos asociados.');
         } catch (Throwable $e) {
             report($e);
 
-            return redirect()->route('formacion.index')->with('error', 'No se ha podido eliminar la formación.');
+            return redirect()->route('formacion.indice')->with('error', 'No se ha podido eliminar la formación.');
         }
 
-        return redirect()->route('formacion.index')->with('ok', 'Formación eliminada correctamente.');
+        return redirect()->route('formacion.indice')->with('ok', 'Formación eliminada correctamente.');
     }
 
     ///////////////////API REST////////////////////////
@@ -179,20 +179,6 @@ class FormacionController extends Controller
         }
 
         return response()->json($formacion);
-    }
-
-    public function crearFormacion(Request $request)
-    {
-        $datos = $request->validate(FormacionService::reglas());
-
-        try {
-            // Sin los campos vacíos: si no se envía 'activo', la BD pone 1 por defecto
-            $formacion = $this->formacionService->crear(array_filter($datos, fn ($v) => $v !== null));
-        } catch (Throwable $e) {
-            return $this->errorJson($e, 'No se ha podido crear la formación.');
-        }
-
-        return response()->json($formacion, 201);
     }
 
     public function actualizarFormacion(Request $request, $id)

@@ -27,10 +27,10 @@ class AlmacenGestionService
     /* ------------------------------------------------------------------ */
 
     /**
-     * Datos de la vista almacen.index (menos rol y nombre).
+     * Datos de la vista almacen.indice (menos rol y nombre).
      * $porDefecto: función que devuelve el almacén a mostrar si no se ha elegido uno válido.
      */
-    public function datosIndex(int $almacenId, callable $porDefecto): array
+    public function datosindice(int $almacenId, callable $porDefecto): array
     {
         // Para el selector, solo los activos; en la tabla de abajo salen todos
         $almacenes = Almacen::where('activo', true)->orderBy('nombre')->get();

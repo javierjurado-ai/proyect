@@ -14,7 +14,7 @@ return new class extends Migration
             $table->string('contrasena', 255);
             $table->integer('persona_id');
 
-            $table->index(['persona_id'], 'fk_usuario_persona1_idx');
+            $table->indice(['persona_id'], 'fk_usuario_persona1_idx');
 
             $table->foreign('persona_id', 'fk_usuario_persona1')->references('id')->on('persona');
         });

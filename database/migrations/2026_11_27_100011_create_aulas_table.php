@@ -19,8 +19,8 @@ return new class extends Migration
             $table->integer('curso_id')->nullable();
             $table->integer('centro_id');
 
-            $table->index(['curso_id'], 'fk_aulas_curso1_idx');
-            $table->index(['centro_id'], 'fk_aulas_centro1_idx');
+            $table->indice(['curso_id'], 'fk_aulas_curso1_idx');
+            $table->indice(['centro_id'], 'fk_aulas_centro1_idx');
 
             $table->foreign('centro_id', 'fk_aulas_centro1')->references('id')->on('centro');
             $table->foreign('curso_id', 'fk_aulas_curso1')->references('id')->on('curso');

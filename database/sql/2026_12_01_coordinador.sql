@@ -47,8 +47,8 @@ CREATE TABLE IF NOT EXISTS curso_asistencia (
     horas DECIMAL(5,2) NULL,                       -- si llegó tarde o se fue antes; vacío = toda la sesión
     observaciones VARCHAR(200) NULL,
     PRIMARY KEY (id),
-    UNIQUE INDEX uq_asistencia_sesion_alumno (curso_calendario_id, curso_alumno_id),
-    INDEX fk_asistencia_alumno_idx (curso_alumno_id),
+    UNIQUE indice uq_asistencia_sesion_alumno (curso_calendario_id, curso_alumno_id),
+    indice fk_asistencia_alumno_idx (curso_alumno_id),
     CONSTRAINT fk_asistencia_sesion FOREIGN KEY (curso_calendario_id) REFERENCES curso_calendario (id) ON DELETE CASCADE,
     CONSTRAINT fk_asistencia_alumno FOREIGN KEY (curso_alumno_id) REFERENCES curso_alumno (id) ON DELETE CASCADE
 );
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS curso_documento (
     subido_por INT NOT NULL,
     fecha_subida DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    INDEX fk_documento_curso_idx (curso_id),
+    indice fk_documento_curso_idx (curso_id),
     CONSTRAINT fk_documento_curso FOREIGN KEY (curso_id) REFERENCES curso (id)
 );
 

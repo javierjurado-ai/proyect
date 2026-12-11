@@ -23,8 +23,8 @@ class CreditoFormativoController extends Controller
 
     ///////////////////Listado////////////////////////
 
-    // Listado de créditos de un año (vista credito/index.blade.php). ?anio=2026
-    public function index(Request $request)
+    // Listado de créditos de un año (vista credito/indice.blade.php). ?anio=2026
+    public function indice(Request $request)
     {
         $anioActual = today()->year;
         $anio = $request->integer('anio', $anioActual);
@@ -34,7 +34,7 @@ class CreditoFormativoController extends Controller
 
         try {
             // Filtros de la barra (empresa, cif, estado, libre, avisos); el año sigue como antes
-            return view('credito.index', $this->creditoService->datosIndex(
+            return view('credito.indice', $this->creditoService->datosindice(
                 $anio,
                 $this->creditoService->filtrosDe($request),
                 Auth::user()->persona_id // para mostrar solo los créditos de su coordinador
@@ -77,7 +77,7 @@ class CreditoFormativoController extends Controller
             $this->creditoService->crear($datos, Auth::user()->persona_id);
 
             return redirect()
-                ->route('credito.index', ['anio' => $datos['año']])
+                ->route('credito.indice', ['anio' => $datos['año']])
                 ->with('exito', 'Crédito formativo registrado correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido guardar el crédito formativo.');
@@ -106,7 +106,7 @@ class CreditoFormativoController extends Controller
             $this->creditoService->actualizar($credito, $datos);
 
             return redirect()
-                ->route('credito.index', ['anio' => $datos['año']])
+                ->route('credito.indice', ['anio' => $datos['año']])
                 ->with('exito', 'Crédito formativo actualizado correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido actualizar el crédito formativo.');
@@ -123,19 +123,19 @@ class CreditoFormativoController extends Controller
             $this->creditoService->eliminar($credito);
 
             return redirect()
-                ->route('credito.index', ['anio' => $anio])
+                ->route('credito.indice', ['anio' => $anio])
                 ->with('exito', 'Crédito formativo eliminado.');
         } catch (QueryException $e) {
             report($e);
 
             return redirect()
-                ->route('credito.index', ['anio' => $anio])
+                ->route('credito.indice', ['anio' => $anio])
                 ->withErrors(['credito' => 'No se puede eliminar: el crédito tiene datos relacionados.']);
         } catch (Throwable $e) {
             report($e);
 
             return redirect()
-                ->route('credito.index', ['anio' => $anio])
+                ->route('credito.indice', ['anio' => $anio])
                 ->withErrors(['credito' => 'No se ha podido eliminar el crédito formativo.']);
         }
     }

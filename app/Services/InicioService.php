@@ -28,7 +28,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Datos de la página de inicio: cada rol tiene su propio panel (views/<rol>/index.blade.php).
+ * Datos de la página de inicio: cada rol tiene su propio panel (views/<rol>/indice.blade.php).
  */
 class InicioService
 {
@@ -246,7 +246,7 @@ class InicioService
         foreach ($proximos as $curso) {
             $empieza = 'Empieza el ' . $curso->fecha_inicio->locale('es')->isoFormat('dddd D/M');
             if (! $curso->aula && ! in_array($curso->id, $conAulaVirtual)) {
-                $tareas[] = ['etiqueta' => 'Sin aula', 'color' => 'ambar', 'titulo' => $this->nombreCurso($curso), 'detalle' => $empieza, 'accion' => 'Asignar aula', 'url' => route('curso.edit', $curso->id)];
+                $tareas[] = ['etiqueta' => 'Sin aula', 'color' => 'ambar', 'titulo' => $this->nombreCurso($curso), 'detalle' => $empieza, 'accion' => 'Asignar aula', 'url' => route('curso.editarCurso', $curso->id)];
             }
             if (! in_array($curso->id, $conDocente)) {
                 $tareas[] = ['etiqueta' => 'Sin docente', 'color' => 'ambar', 'titulo' => $this->nombreCurso($curso), 'detalle' => $empieza, 'accion' => 'Asignar docente', 'url' => $enCurso($curso, 'docentes')];
@@ -263,7 +263,7 @@ class InicioService
         if ($logisticaPendiente) {
             $tareas[] = ['etiqueta' => 'Logística', 'color' => 'azul',
                 'titulo'  => $logisticaPendiente . ($logisticaPendiente === 1 ? ' petición pendiente' : ' peticiones pendientes'),
-                'detalle' => 'Material de tus cursos por preparar', 'accion' => 'Revisar', 'url' => route('logistica.index')];
+                'detalle' => 'Material de tus cursos por preparar', 'accion' => 'Revisar', 'url' => route('logistica.indice')];
         }
 
         // --- Agenda de la semana (lunes a viernes): sesiones reales del calendario ---

@@ -6,14 +6,14 @@
 
 <x-interfaz.layout.app titulo="Registrar compra" :rol="$rol" :usuario="$nombre">
 
-    <a href="{{ route('compra.index') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← Compras</a>
+    <a href="{{ route('compra.indice') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← Compras</a>
 
     <x-interfaz.panel.cabecera titulo="Registrar compra"
         subtitulo="Copia los datos de la factura del proveedor. Si marcas la entrada, el material entra en el almacén al guardar." />
 
     <x-interfaz.panel.avisos />
 
-    <form method="POST" action="{{ route('compra.store') }}" class="flex flex-col gap-6">
+    <form method="POST" action="{{ route('compra.agregarCompra') }}" class="flex flex-col gap-6">
         @csrf
 
         <x-interfaz.panel.tarjeta titulo="Datos de la factura">
@@ -97,7 +97,7 @@
         </x-interfaz.panel.tarjeta>
 
         <div class="flex justify-end gap-3">
-            <a href="{{ route('compra.index') }}" class="rounded-lg border border-stone-300 bg-white px-5 py-2.5 text-sm font-semibold text-marca-900 hover:bg-stone-50">Cancelar</a>
+            <a href="{{ route('compra.indice') }}" class="rounded-lg border border-stone-300 bg-white px-5 py-2.5 text-sm font-semibold text-marca-900 hover:bg-stone-50">Cancelar</a>
             <button type="submit" class="rounded-lg bg-marca-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-marca-900">Guardar compra</button>
         </div>
     </form>

@@ -12,7 +12,7 @@
         subtitulo="{{ $abiertosTotal ?? $pestanas['abiertos'][1] }} abiertos por {{ $euros($importeAbierto) }}">
         <x-slot:acciones>
             @if ($esComercial)
-                <a href="{{ route('presupuesto.create') }}"
+                <a href="{{ route('presupuesto.crearFormulario') }}"
                     class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
                     Nuevo presupuesto
                 </a>
@@ -27,7 +27,7 @@
         <div class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
     @endif
 
-    <form id="filtros-presupuestos" method="GET" action="{{ route('presupuesto.index') }}"
+    <form id="filtros-presupuestos" method="GET" action="{{ route('presupuesto.indice') }}"
         class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
         <input type="hidden" name="estado" value="{{ $filtro }}" data-fijo>
@@ -237,7 +237,7 @@
                                                 @endif
 
                                                 @if ($estado === \App\Models\Enums\EstadoPresupuesto::Pendiente)
-                                                    <a href="{{ route('presupuesto.edit', $p->id) }}"
+                                                    <a href="{{ route('presupuesto.editarPresupuesto', $p->id) }}"
                                                         class="rounded-lg border border-marca-800 bg-white px-3 py-1.5 text-xs font-semibold text-marca-800 hover:bg-stone-50">Modificar</a>
                                                 @endif
                                             @endunless

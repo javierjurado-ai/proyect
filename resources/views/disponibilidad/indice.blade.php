@@ -14,7 +14,7 @@
     <x-interfaz.panel.avisos />
 
     <x-interfaz.panel.tarjeta :titulo="($almacen?->nombre ?? 'Sin almacenes') . ' · ' . $desde->format('d/m') . ' al ' . $dias->last()->format('d/m/Y')">
-        <form method="GET" action="{{ route('disponibilidad.index') }}" class="mb-4 flex flex-wrap items-end gap-3 text-sm">
+        <form method="GET" action="{{ route('disponibilidad.indice') }}" class="mb-4 flex flex-wrap items-end gap-3 text-sm">
             <label class="text-slate-600">Almacén
                 <select name="almacen_id" onchange="this.form.submit()" class="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2">
                     @foreach ($almacenes as $a)
@@ -28,10 +28,10 @@
             </label>
             <div class="flex gap-2">
                 @if ($desde->gt(today()))
-                    <a href="{{ route('disponibilidad.index', ['almacen_id' => $almacen?->id, 'desde' => $anterior->toDateString()]) }}"
+                    <a href="{{ route('disponibilidad.indice', ['almacen_id' => $almacen?->id, 'desde' => $anterior->toDateString()]) }}"
                         class="rounded-lg border border-stone-300 bg-white px-3 py-2 font-semibold text-marca-900 hover:bg-stone-50">← 4 semanas</a>
                 @endif
-                <a href="{{ route('disponibilidad.index', ['almacen_id' => $almacen?->id, 'desde' => $siguiente->toDateString()]) }}"
+                <a href="{{ route('disponibilidad.indice', ['almacen_id' => $almacen?->id, 'desde' => $siguiente->toDateString()]) }}"
                     class="rounded-lg border border-stone-300 bg-white px-3 py-2 font-semibold text-marca-900 hover:bg-stone-50">4 semanas →</a>
             </div>
             @if ($conFalta)

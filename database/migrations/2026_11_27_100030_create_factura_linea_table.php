@@ -24,9 +24,9 @@ return new class extends Migration
             $table->decimal('base', 10, 2);
             $table->decimal('cuota_iva', 10, 2)->default(0.00);
 
-            $table->index(['factura_id'], 'fk_flin_factura_idx');
-            $table->index(['curso_id'], 'fk_flin_curso_idx');
-            $table->index(['articulo_id'], 'fk_flin_articulo_idx');
+            $table->indice(['factura_id'], 'fk_flin_factura_idx');
+            $table->indice(['curso_id'], 'fk_flin_curso_idx');
+            $table->indice(['articulo_id'], 'fk_flin_articulo_idx');
 
             $table->foreign('articulo_id', 'fk_flin_articulo')->references('id')->on('articulo');
             $table->foreign('curso_id', 'fk_flin_curso')->references('id')->on('curso');

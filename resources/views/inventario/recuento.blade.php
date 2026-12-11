@@ -4,7 +4,7 @@
 
 <x-interfaz.layout.app titulo="Recuento" :rol="$rol" :usuario="$nombre">
 
-    <a href="{{ route('almacen.index', ['almacen_id' => $almacen->id]) }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← {{ $almacen->nombre }}</a>
+    <a href="{{ route('almacen.indice', ['almacen_id' => $almacen->id]) }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← {{ $almacen->nombre }}</a>
 
     <x-interfaz.panel.cabecera :titulo="'Recuento · ' . $almacen->nombre"
         subtitulo="Cuenta lo que hay de verdad. Al guardar se ajustan solas las diferencias con lo que dice el sistema." />

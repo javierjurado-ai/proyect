@@ -8,8 +8,8 @@
         :titulo="$editando ? 'Editar centro' : 'Nuevo centro'"
         subtitulo="Los campos marcados con * son obligatorios">
         <x-slot:acciones>
-            @if (\Illuminate\Support\Facades\Route::has('centro.index'))
-                <a href="{{ route('centro.index') }}"
+            @if (\Illuminate\Support\Facades\Route::has('centro.indice'))
+                <a href="{{ route('centro.indice') }}"
                    class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                     ← Volver a centros
                 </a>
@@ -34,7 +34,7 @@
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
         <form id="centro-form" method="POST"
-              action="{{ $editando ? route('centro.update', $centro->id) : route('centro.store') }}">
+              action="{{ $editando ? route('centro.actualizarCentro', $centro->id) : route('centro.crearCentro') }}">
             @csrf
             @if ($editando)
                 @method('PUT')
@@ -119,8 +119,8 @@
             </fieldset>
 
             <div class="flex flex-wrap justify-end gap-3">
-                @if (\Illuminate\Support\Facades\Route::has('centro.index'))
-                    <a href="{{ route('centro.index') }}"
+                @if (\Illuminate\Support\Facades\Route::has('centro.indice'))
+                    <a href="{{ route('centro.indice') }}"
                        class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100">
                         Cancelar
                     </a>

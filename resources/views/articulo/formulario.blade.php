@@ -9,7 +9,7 @@
         :titulo="$editando ? 'Editar artículo' : 'Nuevo artículo'"
         subtitulo="Los campos marcados con * son obligatorios. El stock no se escribe aquí: entra registrando una compra.">
         <x-slot:acciones>
-            <a href="{{ $editando ? route('articulo.visualizar', $articulo->id) : route('articulo.index') }}"
+            <a href="{{ $editando ? route('articulo.visualizar', $articulo->id) : route('articulo.indice') }}"
                class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver
             </a>
@@ -23,7 +23,7 @@
     @endif
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
-        <form id="articulo-form" method="POST" action="{{ $editando ? route('articulo.update', $articulo->id) : route('articulo.store') }}">
+        <form id="articulo-form" method="POST" action="{{ $editando ? route('articulo.actualizarArticulo', $articulo->id) : route('articulo.guardarArticulo') }}">
             @csrf
             @if ($editando)
                 @method('PUT')
@@ -100,7 +100,7 @@
             </div>
 
             <div class="flex flex-wrap justify-end gap-3">
-                <a href="{{ $editando ? route('articulo.visualizar', $articulo->id) : route('articulo.index') }}"
+                <a href="{{ $editando ? route('articulo.visualizar', $articulo->id) : route('articulo.indice') }}"
                    class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100">
                     Cancelar
                 </a>

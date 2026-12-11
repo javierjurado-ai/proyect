@@ -18,8 +18,8 @@ return new class extends Migration
             $table->integer('responsable_id')->nullable();
             $table->boolean('activo')->default(true);
 
-            $table->index(['centro_id'], 'fk_almacen_centro_idx');
-            $table->index(['responsable_id'], 'fk_almacen_persona_idx');
+            $table->indice(['centro_id'], 'fk_almacen_centro_idx');
+            $table->indice(['responsable_id'], 'fk_almacen_persona_idx');
 
             $table->foreign('centro_id', 'fk_almacen_centro')->references('id')->on('centro');
             $table->foreign('responsable_id', 'fk_almacen_persona')->references('id')->on('persona');

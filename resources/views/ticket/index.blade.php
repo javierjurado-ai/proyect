@@ -12,7 +12,7 @@
                 @forelse ($conversaciones as $conversacion)
                     @php $ultimo = $conversacion->ultimoMensaje; @endphp
 
-                    <x-ticket.conversacion :href="route('ticket.index', [$curso, $conversacion])" :nombre="$conversacion->titulo ?? 'Ticket #' . $conversacion->id" :ultimo-mensaje="$ultimo?->mensaje" :hora="$ultimo
+                    <x-ticket.conversacion :href="route('ticket.indice', [$curso, $conversacion])" :nombre="$conversacion->titulo ?? 'Ticket #' . $conversacion->id" :ultimo-mensaje="$ultimo?->mensaje" :hora="$ultimo
                         ? ($ultimo->fecha_creada?->isToday()
                             ? substr($ultimo->hora_creada, 0, 5)
                             : $ultimo->fecha_creada?->format('d/m/Y'))
@@ -26,7 +26,7 @@
 
         {{-- ===== Ticket abierto ===== --}}
         @if ($conversacionActiva)
-            <x-ticket.cabecera :nombre="$conversacionActiva->titulo ?? 'Ticket #' . $conversacionActiva->id" :subtitulo="'Pedido #' . $conversacionActiva->peticiones_logistica_id" :volver="route('ticket.index', $curso)" />
+            <x-ticket.cabecera :nombre="$conversacionActiva->titulo ?? 'Ticket #' . $conversacionActiva->id" :subtitulo="'Pedido #' . $conversacionActiva->peticiones_logistica_id" :volver="route('ticket.indice', $curso)" />
 
             <div class="flex-1 overflow-y-auto bg-slate-100 px-4 py-3" data-chat-mensajes>
                 @php $fechaAnterior = null; @endphp

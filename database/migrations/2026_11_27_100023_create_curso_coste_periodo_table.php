@@ -14,7 +14,7 @@ return new class extends Migration
             $table->decimal('importe', 10, 2);
             $table->integer('coste_id');
 
-            $table->index(['coste_id'], 'fk_curso_coste_periodo_coste1_idx');
+            $table->indice(['coste_id'], 'fk_curso_coste_periodo_coste1_idx');
 
             $table->foreign('coste_id', 'fk_curso_coste_periodo_coste1')->references('id')->on('coste');
         });

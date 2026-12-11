@@ -11,7 +11,7 @@
 
     <x-interfaz.panel.avisos />
 
-    <form id="filtros-facturas" method="GET" action="{{ route('facturacion.index') }}"
+    <form id="filtros-facturas" method="GET" action="{{ route('facturacion.indice') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
         <input type="hidden" name="pestana" value="{{ $pestana }}" data-fijo>
@@ -98,7 +98,7 @@
     <div id="listado-facturas">
     <nav aria-label="Pestañas" class="mb-4 flex flex-wrap gap-1">
         @foreach ($pestanas as $clave => [$nombrePestana, $cuenta])
-            <a href="{{ route('facturacion.index', array_merge(array_filter(request()->except(['pestana', 'page']), fn ($v) => $v !== null && $v !== ''), ['pestana' => $clave])) }}" @if ($pestana === $clave) aria-current="page" @endif
+            <a href="{{ route('facturacion.indice', array_merge(array_filter(request()->except(['pestana', 'page']), fn ($v) => $v !== null && $v !== ''), ['pestana' => $clave])) }}" @if ($pestana === $clave) aria-current="page" @endif
                 class="rounded-lg px-3 py-2 text-sm font-semibold {{ $pestana === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-200' }}">
                 {{ $nombrePestana }} @if ($cuenta !== null)<span class="opacity-70">{{ $cuenta }}</span>@endif
             </a>

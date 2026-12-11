@@ -31,10 +31,10 @@ return new class extends Migration
             $table->integer('formacion_id')->nullable();
             $table->integer('empresa_id');
 
-            $table->index(['centro_id'], 'fk_curso_centro_idx');
-            $table->index(['presupuesto_id'], 'fk_curso_presupuesto1_idx');
-            $table->index(['formacion_id'], 'fk_curso_formacion1_idx');
-            $table->index(['empresa_id'], 'fk_curso_empresa1_idx');
+            $table->indice(['centro_id'], 'fk_curso_centro_idx');
+            $table->indice(['presupuesto_id'], 'fk_curso_presupuesto1_idx');
+            $table->indice(['formacion_id'], 'fk_curso_formacion1_idx');
+            $table->indice(['empresa_id'], 'fk_curso_empresa1_idx');
 
             $table->foreign('centro_id', 'fk_curso_centro')->references('id')->on('centro');
             $table->foreign('empresa_id', 'fk_curso_empresa1')->references('id')->on('empresa');

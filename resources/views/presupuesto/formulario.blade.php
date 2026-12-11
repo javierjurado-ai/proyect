@@ -9,7 +9,7 @@
 
     <x-interfaz.panel.cabecera :titulo="$editando ? 'Editar presupuesto ' . $presupuesto->numero : 'Nuevo presupuesto'" subtitulo="Los campos marcados con * son obligatorios">
         <x-slot:acciones>
-            <a href="{{ $editando ? route('presupuesto.ver', $presupuesto->id) : route('presupuesto.index') }}"
+            <a href="{{ $editando ? route('presupuesto.ver', $presupuesto->id) : route('presupuesto.indice') }}"
                 class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver
             </a>
@@ -24,7 +24,7 @@
     @endif
 
     <form id="formPresupuesto" method="POST"
-        action="{{ $editando ? route('presupuesto.update', $presupuesto->id) : route('presupuesto.store') }}"
+        action="{{ $editando ? route('presupuesto.actualizarPresupuesto', $presupuesto->id) : route('presupuesto.crearPresupuesto') }}"
         class="grid grid-cols-1 gap-6 xl:grid-cols-3">
         @csrf
         @if ($editando)
@@ -198,7 +198,7 @@
         </div>
     </dialog>
     @if ($editando)
-        <form id="delete-form" action="{{ route('presupuesto.destroy', $presupuesto->id) }}" method="POST"
+        <form id="delete-form" action="{{ route('presupuesto.eliminarPresupuesto', $presupuesto->id) }}" method="POST"
             style="display:none">
             @csrf
             @method('DELETE')

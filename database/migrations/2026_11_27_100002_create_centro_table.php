@@ -21,7 +21,7 @@ return new class extends Migration
             $table->enum('tipo_centro', ['INTERNO', 'EXTERNO']);
             $table->integer('empresa_id')->nullable();
 
-            $table->index(['empresa_id'], 'fk_centro_empresa1_idx');
+            $table->indice(['empresa_id'], 'fk_centro_empresa1_idx');
 
             $table->foreign('empresa_id', 'fk_centro_empresa1')->references('id')->on('empresa');
         });

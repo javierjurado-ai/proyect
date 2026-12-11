@@ -68,8 +68,8 @@ class PeticionesLogisticaService
         ];
     }
 
-    // Datos del panel logistica.index (peticiones pendientes, las 5 primeras con detalle)
-    public function datosIndex(?int $coordinadorId = null): array
+    // Datos del panel logistica.indice (peticiones pendientes, las 5 primeras con detalle)
+    public function datosindice(?int $coordinadorId = null): array
     {
         $esCoordinador = $coordinadorId !== null;
         $suyo = fn($c) => $c->where('persona_id', $coordinadorId);
@@ -288,7 +288,7 @@ class PeticionesLogisticaService
     /*  Vistas de pedidos                                                  */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista pedidosLogistica.index ($filtro: servir|fuera|cerradas|todas)
+    // Datos de la vista pedidosLogistica.indice ($filtro: servir|fuera|cerradas|todas)
     // $filtros (opcional) sale de filtrosPedidosDe(): fechas, formación, destino y material
     public function datosPedidos(string $filtro, $almacenId, array $filtros = []): array
     {
@@ -486,7 +486,7 @@ class PeticionesLogisticaService
     /*  Traspasos entre almacenes                                          */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista traspasos.index: los que me piden (salen de mi almacén) y los que he pedido (llegan a él)
+    // Datos de la vista traspasos.indice: los que me piden (salen de mi almacén) y los que he pedido (llegan a él)
     // $filtros (opcional) sale de filtrosTraspasosDe(): fechas, otro almacén, formación, material y estado
     public function datosTraspasos(Collection $misAlmacenes, $almacenId, string $lado, array $filtros = []): array
     {

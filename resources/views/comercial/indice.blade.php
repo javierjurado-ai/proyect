@@ -12,7 +12,7 @@
     <x-interfaz.panel.cabecera :titulo="'Hola, ' . $primerNombre" subtitulo="Quedan {{ $diasParaFinDeAnio }} días para que caduque el crédito de {{ $anio }}">
         <x-slot:acciones>
             <a href="{{ route('comercial.agenda') }}" class="{{ $boton }} border border-stone-300 bg-white text-marca-950 hover:bg-stone-50">Agenda</a>
-            <a href="{{ route('presupuesto.create') }}" class="{{ $boton }} bg-marca-800 text-white hover:bg-marca-900">+ Nuevo presupuesto</a>
+            <a href="{{ route('presupuesto.crearFormulario') }}" class="{{ $boton }} bg-marca-800 text-white hover:bg-marca-900">+ Nuevo presupuesto</a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
@@ -36,10 +36,10 @@
     </div>
 
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <x-interfaz.panel.tarjeta titulo="Embudo de presupuestos" :enlace="route('presupuesto.index')" textoEnlace="Ver presupuestos">
+        <x-interfaz.panel.tarjeta titulo="Embudo de presupuestos" :enlace="route('presupuesto.indice')" textoEnlace="Ver presupuestos">
             <div class="space-y-3">
                 @foreach ($embudo as $estado => $e)
-                    <a href="{{ route('presupuesto.index', ['estado' => $estado]) }}" class="block">
+                    <a href="{{ route('presupuesto.indice', ['estado' => $estado]) }}" class="block">
                         <div class="mb-1 flex justify-between text-sm">
                             <span class="font-medium text-slate-700">{{ $e['texto'] }} <span class="text-slate-400">({{ $e['n'] }})</span></span>
                             <span class="font-semibold">{{ $euros($e['importe']) }}</span>
@@ -85,14 +85,14 @@
             </ul>
         </x-interfaz.panel.tarjeta>
 
-        <x-interfaz.panel.tarjeta titulo="Clientes con crédito sin usar" :enlace="route('credito.index')" textoEnlace="Ver créditos">
+        <x-interfaz.panel.tarjeta titulo="Clientes con crédito sin usar" :enlace="route('credito.indice')" textoEnlace="Ver créditos">
             <ul class="divide-y divide-stone-100 text-sm">
                 @forelse ($creditoLibre as $f)
                     <li class="flex items-center justify-between gap-2 py-2">
                         <a href="{{ route('empresa.visualizar', ['empresa' => $f['empresa']->id, 'pestana' => 'comercial']) }}" class="font-semibold text-marca-800 hover:underline">{{ $f['empresa']->nombre }}</a>
                         <span class="flex items-center gap-3 whitespace-nowrap">
                             <span class="font-semibold text-emerald-700">{{ $euros($f['libre']) }}</span>
-                            <a href="{{ route('presupuesto.create', ['empresa_id' => $f['empresa']->id]) }}" class="text-xs font-semibold text-marca-800 hover:underline">Presupuesto</a>
+                            <a href="{{ route('presupuesto.crearFormulario', ['empresa_id' => $f['empresa']->id]) }}" class="text-xs font-semibold text-marca-800 hover:underline">Presupuesto</a>
                         </span>
                     </li>
                 @empty
@@ -101,7 +101,7 @@
             </ul>
         </x-interfaz.panel.tarjeta>
 
-        <x-interfaz.panel.tarjeta titulo="Facturado y pendiente de cobro" :enlace="route('facturacion.index')" textoEnlace="Ver facturas" class="lg:col-span-2">
+        <x-interfaz.panel.tarjeta titulo="Facturado y pendiente de cobro" :enlace="route('facturacion.indice')" textoEnlace="Ver facturas" class="lg:col-span-2">
             <p class="mb-3 text-sm text-slate-500">Total facturado {{ $euros($totalFacturado) }} · pendiente de cobro <strong class="text-amber-700">{{ $euros($totalPendiente) }}</strong></p>
             <x-tabla.tabla vacio="Todavía no hay facturas emitidas." :columnas="['Cliente', ['Facturado', 'right'], ['Pendiente', 'right']]">
                 @foreach ($cobros as $c)

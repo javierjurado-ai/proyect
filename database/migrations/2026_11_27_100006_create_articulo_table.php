@@ -25,7 +25,7 @@ return new class extends Migration
             $table->boolean('activo')->default(true);
 
             $table->unique(['codigo'], 'uq_articulo_codigo');
-            $table->index(['proveedor_habitual_id'], 'fk_articulo_proveedor_idx');
+            $table->indice(['proveedor_habitual_id'], 'fk_articulo_proveedor_idx');
 
             $table->foreign('proveedor_habitual_id', 'fk_articulo_proveedor')->references('id')->on('empresa');
         });

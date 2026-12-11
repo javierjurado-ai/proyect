@@ -15,7 +15,7 @@ return new class extends Migration
             $table->time('hora_creada');
             $table->integer('persona_id');
 
-            $table->index(['persona_id'], 'fk_peticion_mensajes_persona1_idx');
+            $table->indice(['persona_id'], 'fk_peticion_mensajes_persona1_idx');
 
             $table->foreign('persona_id', 'fk_peticion_mensajes_persona1')->references('id')->on('persona');
         });

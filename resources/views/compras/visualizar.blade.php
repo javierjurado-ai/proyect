@@ -20,7 +20,7 @@
 
 <x-interfaz.layout.app :titulo="'Compra ' . $compra->numero_factura" :rol="$rol" :usuario="$nombre">
 
-    <a href="{{ route('compra.index') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← Compras</a>
+    <a href="{{ route('compra.indice') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← Compras</a>
 
     <x-interfaz.panel.cabecera :titulo="'Factura ' . $compra->numero_factura"
         :subtitulo="($compra->nombre_emisor ?? 'Proveedor') . ' · registrada por ' . $registradaPor . ' el ' . $compra->fecha_registro->format('d/m/Y')">

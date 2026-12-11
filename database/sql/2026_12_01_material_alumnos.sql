@@ -10,9 +10,9 @@ CREATE TABLE entrega_material (
     observaciones VARCHAR(200) NULL,
     registrado_por INT NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE INDEX uq_entrega_curso_alumno (curso_id, persona_id),
-    INDEX fk_entrega_persona_idx (persona_id),
-    INDEX fk_entrega_registrado_idx (registrado_por),
+    UNIQUE indice uq_entrega_curso_alumno (curso_id, persona_id),
+    indice fk_entrega_persona_idx (persona_id),
+    indice fk_entrega_registrado_idx (registrado_por),
     CONSTRAINT fk_entrega_curso FOREIGN KEY (curso_id) REFERENCES curso (id),
     CONSTRAINT fk_entrega_persona FOREIGN KEY (persona_id) REFERENCES persona (id),
     CONSTRAINT fk_entrega_registrado FOREIGN KEY (registrado_por) REFERENCES persona (id)
@@ -28,8 +28,8 @@ CREATE TABLE recibi_material (
     subido_por INT NOT NULL,
     fecha_subida DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    INDEX fk_recibi_curso_idx (curso_id),
-    INDEX fk_recibi_subido_idx (subido_por),
+    indice fk_recibi_curso_idx (curso_id),
+    indice fk_recibi_subido_idx (subido_por),
     CONSTRAINT fk_recibi_curso FOREIGN KEY (curso_id) REFERENCES curso (id),
     CONSTRAINT fk_recibi_subido FOREIGN KEY (subido_por) REFERENCES persona (id)
 );

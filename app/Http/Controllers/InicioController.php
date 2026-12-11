@@ -9,17 +9,17 @@ use Illuminate\Support\Facades\Auth;
 use Throwable;
 use Illuminate\Routing\Controller;
 /**
- * Página de inicio: cada rol tiene su propio panel (views/<rol>/index.blade.php).
+ * Página de inicio: cada rol tiene su propio panel (views/<rol>/indice.blade.php).
  * La lógica, en InicioService.
  */
 class InicioController extends Controller
 {
     // Vista del panel de cada rol (los demás roles ven panel.inicio)
     private const VISTAS = [
-        'ADMINISTRADOR' => 'administrador.index',
-        'COORDINADOR'   => 'coordinador.index',
-        'COMERCIAL'     => 'comercial.index',
-        'LOGISTA'       => 'logistica.index',
+        'ADMINISTRADOR' => 'administrador.indice',
+        'COORDINADOR'   => 'coordinador.indice',
+        'COMERCIAL'     => 'comercial.indice',
+        'LOGISTA'       => 'logistica.indice',
     ];
 
     public function __construct(private InicioService $inicioService) {}

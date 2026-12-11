@@ -24,7 +24,7 @@
         >
             <x-slot:acciones>
                 <a
-                    href="{{ route('credito.create', ['anio' => $anio]) }}"
+                    href="{{ route('credito.formularioCredito', ['anio' => $anio]) }}"
                     class="{{ $boton }} bg-marca-800 text-white hover:bg-marca-900"
                 >
                     + Registrar crédito
@@ -92,7 +92,7 @@
         </div>
     </div>
 
-    <form id="filtros-creditos" method="GET" action="{{ route('credito.index') }}"
+    <form id="filtros-creditos" method="GET" action="{{ route('credito.indice') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
         @if ($puedeGestionar)
@@ -252,7 +252,7 @@
                         <div class="inline-flex items-center gap-2">
                             @if ($puedePresupuestar && $f->disponible > 0)
                                 <a
-                                    href="{{ route('presupuesto.create', ['empresa_id' => $f->credito->empresa_id]) }}"
+                                    href="{{ route('presupuesto.crearFormulario', ['empresa_id' => $f->credito->empresa_id]) }}"
                                     class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-marca-950 hover:bg-stone-50"
                                 >
                                     Presupuesto
@@ -260,7 +260,7 @@
                             @endif
 
                             @if ($puedeGestionar)
-                                <x-tabla.boton-editar :href="route('credito.edit', $f->credito->id)" />
+                                <x-tabla.boton-editar :href="route('credito.editarCredito', $f->credito->id)" />
 
                             @endif
                         </div>
@@ -299,7 +299,7 @@
                             </div>
 
                             <a
-                                href="{{ route('credito.create', ['empresa_id' => $e->id, 'anio' => $anio]) }}"
+                                href="{{ route('credito.formularioCredito', ['empresa_id' => $e->id, 'anio' => $anio]) }}"
                                 class="inline-flex shrink-0 items-center rounded-lg bg-marca-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-marca-900"
                             >
                                 Registrar crédito

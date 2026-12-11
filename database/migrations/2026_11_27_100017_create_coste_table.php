@@ -18,7 +18,7 @@ return new class extends Migration
             $table->integer('empresa_id');
 
             $table->unique(['curso_id', 'empresa_id'], 'uq_coste_curso_empresa');
-            $table->index(['empresa_id'], 'fk_coste_empresa1_idx');
+            $table->indice(['empresa_id'], 'fk_coste_empresa1_idx');
 
             $table->foreign('curso_id', 'fk_coste_curso1')->references('id')->on('curso');
             $table->foreign('empresa_id', 'fk_coste_empresa1')->references('id')->on('empresa');

@@ -12,9 +12,9 @@
                 <a href="{{ route('inventario.recuento', $almacen->id) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Recuento</a>
                 <a href="{{ route('inventario.ajuste', $almacen->id) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Ajuste o baja</a>
             @endif
-            <a href="{{ route('traspaso.create', ['destino' => $almacen?->id]) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Pedir a otro almacén</a>
-            <a href="{{ route('compra.create', ['almacen_id' => $almacen?->id]) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Registrar compra</a>
-            <a href="{{ route('almacen.create') }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">+ Nuevo almacén</a>
+            <a href="{{ route('traspaso.formularioTraspaso', ['destino' => $almacen?->id]) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Pedir a otro almacén</a>
+            <a href="{{ route('compra.formularioCompra', ['almacen_id' => $almacen?->id]) }}" class="inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-900 hover:bg-stone-50">Registrar compra</a>
+            <a href="{{ route('almacen.formularioAlmacen') }}" class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">+ Nuevo almacén</a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
@@ -23,7 +23,7 @@
     @if ($almacen)
         <div class="mb-6 flex flex-wrap items-center gap-3 text-sm">
             @if ($almacenes->count() > 1)
-                <form method="GET" action="{{ route('almacen.index') }}" class="flex items-center gap-2">
+                <form method="GET" action="{{ route('almacen.indice') }}" class="flex items-center gap-2">
                     <label for="almacen_id" class="text-slate-600">Almacén</label>
                     <select id="almacen_id" name="almacen_id" onchange="this.form.submit()" class="rounded-lg border border-slate-300 bg-white px-3 py-2">
                         @foreach ($almacenes as $a)
@@ -110,13 +110,13 @@
                 <tr class="hover:bg-stone-50 {{ $a->activo ? '' : 'text-slate-400' }}">
                     <td class="whitespace-nowrap px-4 py-3 text-center">
                         <div class="inline-flex items-center gap-2">
-                            <x-tabla.boton-editar :href="route('almacen.edit', $a->id)" />
-                            <x-tabla.boton-eliminar :action="route('almacen.destroy', $a->id)" mensaje="¿Eliminar este almacén? Solo se puede si nunca ha tenido movimientos." />
+                            <x-tabla.boton-editar :href="route('almacen.editarAlmacen', $a->id)" />
+                            <x-tabla.boton-eliminar :action="route('almacen.eliminarAlmacen', $a->id)" mensaje="¿Eliminar este almacén? Solo se puede si nunca ha tenido movimientos." />
                         </div>
                     </td>
                     <td class="px-4 py-3">
                         @if ($a->activo)
-                            <a href="{{ route('almacen.index', ['almacen_id' => $a->id]) }}" class="font-semibold text-marca-900 hover:underline">{{ $a->nombre }}</a>
+                            <a href="{{ route('almacen.indice', ['almacen_id' => $a->id]) }}" class="font-semibold text-marca-900 hover:underline">{{ $a->nombre }}</a>
                         @else
                             <span class="font-semibold">{{ $a->nombre }}</span>
                         @endif

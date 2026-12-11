@@ -1,63 +1,47 @@
 @php
-    $total   = method_exists($empresas, 'total') ? $empresas->total() : $empresas->count();
-    $esAdmin = $rol === \App\Models\Enums\TipoRol::Administrador->value;
+    $total = method_exists($centros, 'total') ? $centros->total() : $centros->count();
 
-    $hayFiltro = $tipo !== '' || !empty($empresaNombre) || !empty($cif) || !empty($provincia)
-        || !empty($municipio) || ($activo ?? '') !== '';
+    $hayFiltro = !empty($centroNombre) || !empty($empresaNombre) || !empty($provincia)
+        || !empty($municipio) || !empty($codigoPostal) || !empty($tipoCentro);
+
+    $textoSubtitulo = $total . ' registrados' . ($hayFiltro ? ' con este filtro' : '');
 @endphp
 
-<x-interfaz.layout.app titulo="Empresas" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
+<x-interfaz.layout.app titulo="Centros" :rol="$rol" :usuario="$nombre" :contadores="$contadores ?? []">
 
-    <x-interfaz.panel.cabecera titulo="Empresas" subtitulo="{{ $total }} registradas{{ $hayFiltro ? ' con este filtro' : '' }}">
+    <x-interfaz.panel.cabecera titulo="Centros" :subtitulo="$textoSubtitulo">
         <x-slot:acciones>
-            @if ($esAdmin)
-                <a href="{{ route('empresa.create') }}"
-                   class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                    Nueva empresa
-                </a>
-            @endif
+            <a href="{{ route('centro.crearFormulario') }}"
+               class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
+                Nuevo centro
+            </a>
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 
-    @if (session('ok'))
-        <div class="mb-4 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('ok') }}</div>
-    @endif
-    @if (session('error'))
-        <div class="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
-    @endif
-
-    <form id="filtros-empresas" method="GET" action="{{ route('empresa.index') }}"
+    <form id="filtros-centros" method="GET" action="{{ route('centro.indice') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
         <div class="min-w-32 flex-1">
             <x-formulario.buscador-desplegable
+                name="centro_nombre"
+                label="Nombre Centro"
+                placeholder="Escribe o selecciona..."
+                texto-todos="-- Todos los centros --"
+                :options="$centrosFiltro ?? []"
+                :value="$centroNombre ?? ''"
+            />
+        </div>
+
+        <div class="min-w-32 flex-1">
+            <x-formulario.buscador-desplegable
                 name="empresa"
-                label="Nombre Empresa"
+                label="Empresa"
                 placeholder="Escribe o selecciona..."
                 texto-todos="-- Todas las empresas --"
                 :options="$empresasFiltro ?? []"
                 :value="$empresaNombre ?? ''"
             />
         </div>
-
-        <div class="w-32 shrink-0">
-            <label for="cif" class="mb-1 block text-xs font-medium text-slate-700">CIF</label>
-            <input id="cif" name="cif" type="search" value="{{ $cif ?? '' }}" placeholder="CIF..."
-                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
-        </div>
-
-        @if (count($tipos) > 1)
-            <div class="w-36 shrink-0">
-                <label for="tipo" class="mb-1 block text-xs font-medium text-slate-700">Tipo</label>
-                <select id="tipo" name="tipo"
-                        class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-                    <option value="">Todas</option>
-                    @foreach ($tipos as $valor => $texto)
-                        <option value="{{ $valor }}" @selected($tipo === $valor)>{{ $texto }}s</option>
-                    @endforeach
-                </select>
-            </div>
-        @endif
 
         <div class="min-w-32 flex-1">
             <x-formulario.buscador-desplegable
@@ -81,13 +65,21 @@
             />
         </div>
 
+        <div class="w-24 shrink-0">
+            <label for="codigo_postal" class="mb-1 block text-xs font-medium text-slate-700">Cód. Postal</label>
+            <input id="codigo_postal" name="codigo_postal" type="search" value="{{ $codigoPostal ?? '' }}" placeholder="C.P..."
+                   inputmode="numeric" maxlength="5"
+                   class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-marca-700">
+        </div>
+
         <div class="w-32 shrink-0">
-            <label for="activo" class="mb-1 block text-xs font-medium text-slate-700">Estado</label>
-            <select id="activo" name="activo"
+            <label for="tipo_centro" class="mb-1 block text-xs font-medium text-slate-700">Tipo</label>
+            <select id="tipo_centro" name="tipo_centro"
                     class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-700">
-                <option value="">Todas</option>
-                <option value="1" @selected(($activo ?? '') === '1')>Activas</option>
-                <option value="0" @selected(($activo ?? '') === '0')>Inactivas</option>
+                <option value="">Todos</option>
+                @foreach ($tiposCentroFiltro ?? [] as $val => $text)
+                    <option value="{{ $val }}" @selected(($tipoCentro ?? '') === $val)>{{ $text }}</option>
+                @endforeach
             </select>
         </div>
 
@@ -99,20 +91,20 @@
         </div>
     </form>
 
-    <div id="listado-empresas">
-    <x-interfaz.panel.tarjeta titulo="Listado de empresas">
-        @include('empresa.tabla')
+    <div id="listado-centros">
+        <x-interfaz.panel.tarjeta titulo="Listado de centros">
+            @include('centro.tabla')
 
-        @if (method_exists($empresas, 'links'))
-            <div class="mt-4">{{ $empresas->links() }}</div>
-        @endif
-    </x-interfaz.panel.tarjeta>
+            @if (method_exists($centros, 'links'))
+                <div class="mt-4">{{ $centros->links() }}</div>
+            @endif
+        </x-interfaz.panel.tarjeta>
     </div>
 
     <script>
         (() => {
-            const form = document.getElementById('filtros-empresas');
-            const listado = document.getElementById('listado-empresas');
+            const form = document.getElementById('filtros-centros');
+            const listado = document.getElementById('listado-centros');
             const limpiar = document.getElementById('limpiar-filtros');
             let temporizador;
             let controlador;
@@ -133,7 +125,7 @@
                     });
                     const html = await respuesta.text();
                     const doc = new DOMParser().parseFromString(html, 'text/html');
-                    const nuevo = doc.getElementById('listado-empresas');
+                    const nuevo = doc.getElementById('listado-centros');
 
                     if (nuevo) {
                         listado.innerHTML = nuevo.innerHTML;

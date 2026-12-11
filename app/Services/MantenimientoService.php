@@ -179,7 +179,7 @@ class MantenimientoService
     }
 
     /* ------------------------------------------------------------------ */
-    /*  Barra de filtros del listado (vista mantenimiento.index)          */
+    /*  Barra de filtros del listado (vista mantenimiento.indice)          */
     /* ------------------------------------------------------------------ */
 
     // Filtros de la barra, ya limpios (las fechas solo se aceptan en formato AAAA-MM-DD).

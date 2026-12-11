@@ -21,7 +21,7 @@ class MaterialAlumnosController extends Controller
 
     public function __construct(private MaterialAlumnosService $servicio) {}
 
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         [$rol, $nombre] = $this->rolYNombre();
         $filtro = $request->query('filtro') === 'todos' ? 'todos' : 'pendientes';
@@ -44,7 +44,7 @@ class MaterialAlumnosController extends Controller
         }
         $cursos = Paginacion::coleccion($cursos);
 
-        return view('materialAlumnos.index', array_merge(
+        return view('materialAlumnos.indice', array_merge(
             compact('rol', 'nombre', 'cursos', 'situacion', 'filtro', 'pestanas', 'formacionesFiltro'),
             $filtros
         ));

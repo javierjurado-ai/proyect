@@ -25,17 +25,17 @@ class FacturaEmpresaProveedoraController extends Controller
     ///////////////////Vistas web////////////////////////
 
     // Listado de compras (?estado=pendientes|pagadas|anuladas). Un LOGISTA solo ve las suyas.
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         try {
             [$rol, $nombre] = $this->rolYNombre();
             // Filtros de la barra (fecha_desde, fecha_hasta, numero_factura, proveedor, concepto, vencimiento)
-            $datos = $this->compras->datosIndex((string) $request->query('estado', 'todas'), $this->compras->filtrosDe($request));
+            $datos = $this->compras->datosindice((string) $request->query('estado', 'todas'), $this->compras->filtrosDe($request));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de compras.');
         }
 
-        return view('compras.index', compact('rol', 'nombre') + $datos);
+        return view('compras.indice', compact('rol', 'nombre') + $datos);
     }
 
     // Formulario para registrar una compra (factura de proveedor con entrada en almacén)
@@ -106,7 +106,7 @@ class FacturaEmpresaProveedoraController extends Controller
         }
 
         if (! $request->expectsJson()) {
-            return redirect()->route('compra.index')->with('exito', 'Compra ' . $factura->numero_factura . ' registrada'
+            return redirect()->route('compra.indice')->with('exito', 'Compra ' . $factura->numero_factura . ' registrada'
                 . ($factura->movimientos->isNotEmpty() ? ' y material dado de entrada en el almacén.' : '.'));
         }
 

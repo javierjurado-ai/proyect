@@ -15,7 +15,7 @@ return new class extends Migration
             $table->date('fecha_envio');
             $table->integer('curso_id')->nullable();
 
-            $table->index(['curso_id'], 'fk_comunicacion_fundae_curso1_idx');
+            $table->indice(['curso_id'], 'fk_comunicacion_fundae_curso1_idx');
 
             $table->foreign('curso_id', 'fk_comunicacion_fundae_curso1')->references('id')->on('curso');
         });

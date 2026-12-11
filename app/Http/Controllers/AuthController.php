@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Enums\EstadoUsuario;
 use App\Models\Usuario;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Routing\Controller;
+
 class AuthController extends Controller
 {
     public function mostrarInicioSesion()
@@ -28,6 +30,11 @@ class AuthController extends Controller
             return response()->json(['message' => 'Usuario o contraseña incorrectos.'], 401);
         }
 
+        // Usuario dado de baja: no puede entrar
+        if ($usuario->estado_usuario === EstadoUsuario::Baja) {
+            return response()->json(['message' => 'Tu usuario está dado de baja.'], 403);
+        }
+
         Auth::login($usuario, $request->boolean('recordar'));
         $request->session()->regenerate();
 
@@ -44,26 +51,6 @@ class AuthController extends Controller
         ]);
     }
 
-    // Solo un administrador conectado puede crear usuarios (la ruta está dentro de 'auth')
-    public function crearUsuario(Request $request)
-    {
-       $rol = \App\Models\Rol::principal(Auth::user()->persona_id);
-       abort_unless($rol === 'ADMINISTRADOR', 403, 'Solo un administrador puede crear usuarios.');
-        $datos = $request->validate([
-            'usuario'    => ['required', 'string', 'max:45', 'unique:usuario,usuario'],
-            'contrasena' => ['required', 'min:8', 'max:250', 'confirmed'],
-            // Una persona solo puede tener un usuario
-            'persona_id' => ['required', 'exists:persona,id', 'unique:usuario,persona_id'],
-        ], [
-            'persona_id.unique' => 'Esta persona ya tiene un usuario.',
-            'contrasena.min'    => 'La contraseña debe tener al menos :min caracteres.',
-        ]);
-
-        Usuario::create($datos);
-
-        // El administrador sigue conectado como él mismo (antes se cambiaba al usuario nuevo)
-        return redirect('/persona/listar')->with('ok', 'Usuario creado correctamente.');
-    }
 
     public function logout(Request $request)
     {

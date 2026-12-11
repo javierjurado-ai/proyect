@@ -32,7 +32,7 @@
                     @if ($deBaja)
                         <x-tabla.boton-editar :href="route('persona.alta', $persona->id)" texto="Alta persona" variante="alta" />
                     @else
-                        <x-tabla.boton-editar :href="route('persona.edit', $persona->id)" />
+                        <x-tabla.boton-editar :href="route('persona.editarPersona', $persona->id)" />
                         <x-tabla.boton-editar :href="route('persona.baja', $persona->id)" texto="Baja persona" variante="baja" />
                     @endif
                 </div>

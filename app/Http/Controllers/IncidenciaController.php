@@ -24,19 +24,19 @@ class IncidenciaController extends Controller
     ///////////////////Listado////////////////////////
 
     // ?filtro=reparacion|cargos|todas
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         $filtro = in_array($request->query('filtro'), self::FILTROS, true) ? $request->query('filtro') : 'reparacion';
 
         try {
             [$rol, $nombre] = $this->rolYNombre();
             // Filtros de la barra (fecha_desde, fecha_hasta, material, formacion_nombre, empresa, tipo)
-            $datos = $this->incidenciaService->datosIndex($filtro, $this->incidenciaService->filtrosDe($request));
+            $datos = $this->incidenciaService->datosindice($filtro, $this->incidenciaService->filtrosDe($request));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de incidencias.');
         }
 
-        return view('incidencias.index', compact('rol', 'nombre') + $datos);
+        return view('incidencias.indice', compact('rol', 'nombre') + $datos);
     }
 
     ///////////////////Acciones////////////////////////

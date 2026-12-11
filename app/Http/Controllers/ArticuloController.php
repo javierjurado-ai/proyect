@@ -27,12 +27,12 @@ class ArticuloController extends Controller
     ///////////////////Listado y ficha////////////////////////
 
     // Catálogo con su stock total (?buscar=, ?tipo=, ?estado=activos|inactivos|todos)
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         try {
             [$rol, $nombre] = $this->rolYNombre();
 
-            return view('articulo.index', compact('rol', 'nombre') + $this->articuloService->datosIndex(
+            return view('articulo.indice', compact('rol', 'nombre') + $this->articuloService->datosindice(
                 trim((string) $request->query('buscar', '')),
                 (string) $request->query('tipo', ''),
                 (string) $request->query('estado', 'activos'),
@@ -123,7 +123,7 @@ class ArticuloController extends Controller
         try {
             $this->articuloService->eliminar($articulo);
 
-            return redirect()->route('articulo.index')->with('exito', 'Artículo eliminado.');
+            return redirect()->route('articulo.indice')->with('exito', 'Artículo eliminado.');
         } catch (\DomainException $e) {
             return back()->withErrors(['articulo' => $e->getMessage()]);
         } catch (QueryException $e) {

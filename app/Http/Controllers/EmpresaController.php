@@ -23,8 +23,8 @@ class EmpresaController extends Controller
      *  FORMULARIO Y TABLA (web)
      * ========================================================= */
 
-    // Muestra el listado de empresas (vista empresa/index.blade.php)
-    public function index(Request $request)
+    // Muestra el listado de empresas (vista empresa/indice.blade.php)
+    public function indice(Request $request)
     {
         try {
             $acceso = $this->empresaService->datosAcceso(Auth::user()->persona_id);
@@ -42,7 +42,7 @@ class EmpresaController extends Controller
             // Filtros nuevos de la barra (empresa, cif, provincia, municipio, activo)
             $filtros = $this->empresaService->filtrosDe($request);
 
-            return view('empresa.index', $acceso + [
+            return view('empresa.indice', $acceso + [
                 'empresas' => $this->empresaService->listado($acceso['rol'], $tipo, filtros: $filtros),
                 'tipos'    => $this->empresaService->tiposConTexto($acceso['rol']),
                 'tipo'     => $tipo,
@@ -93,7 +93,7 @@ class EmpresaController extends Controller
         try {
             $this->empresaService->crear($datos);
 
-            return redirect()->route('empresa.index')->with('ok', 'Empresa guardada correctamente.');
+            return redirect()->route('empresa.indice')->with('ok', 'Empresa guardada correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido guardar la empresa.');
         }
@@ -123,7 +123,7 @@ class EmpresaController extends Controller
         try {
             $this->empresaService->actualizar($empresa, $datos, $this->rolActual());
 
-            return redirect()->route('empresa.index')->with('ok', 'Empresa actualizada correctamente.');
+            return redirect()->route('empresa.indice')->with('ok', 'Empresa actualizada correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido actualizar la empresa.');
         }
@@ -134,7 +134,7 @@ class EmpresaController extends Controller
     {
         $empresa = Empresa::with('roles')->findOrFail($id);
         $this->comprobarVisible($empresa);
-        $volver = redirect()->route('empresa.index');
+        $volver = redirect()->route('empresa.indice');
 
         try {
             $this->empresaService->eliminar($empresa, $this->rolActual());

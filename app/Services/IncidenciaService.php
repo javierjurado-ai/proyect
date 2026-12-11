@@ -276,12 +276,12 @@ class IncidenciaService
     }
 
     /* ------------------------------------------------------------------ */
-    /*  Listado (vista incidencias.index)                                  */
+    /*  Listado (vista incidencias.indice)                                  */
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista ($filtro ya validado: reparacion|cargos|todas). Como mucho 200 incidencias.
     // $filtros (opcional) sale de filtrosDe(); las pestañas y el listado usan los mismos filtros.
-    public function datosIndex(string $filtro, array $filtros = []): array
+    public function datosindice(string $filtro, array $filtros = []): array
     {
         $f = $filtros + ['fDesde' => '', 'fHasta' => '', 'materialTexto' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'tipo' => ''];
 

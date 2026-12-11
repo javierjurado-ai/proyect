@@ -9,33 +9,33 @@
             'franja' => 'bg-marca-800',
             'items'  => [
                 ['Cursos',      $totalCursos,      'curso.crearTablaCurso', null],
-                ['Formaciones', $totalFormaciones, 'formacion.index',       null],
-                ['Aulas',       $totalAulas,       'aula.index',            null],
-                ['Centros',     $totalCentros,     'centro.index',          null],
-                ['Alumnos',     $totalAlumnos,     'alumno.index',          null],
-                ['Docentes',    $totalDocentes,    'docente.index',         null],
+                ['Formaciones', $totalFormaciones, 'formacion.indice',       null],
+                ['Aulas',       $totalAulas,       'aula.indice',            null],
+                ['Centros',     $totalCentros,     'centro.indice',          null],
+                ['Alumnos',     $totalAlumnos,     'alumno.indice',          null],
+                ['Docentes',    $totalDocentes,    'docente.indice',         null],
             ],
         ],
         [
             'titulo' => 'Gestión',
             'franja' => 'bg-amber-400',
             'items'  => [
-                ['Comunicaciones FUNDAE', $fundaePendientes, 'fundae.index',
+                ['Comunicaciones FUNDAE', $fundaePendientes, 'fundae.indice',
                     $fundaeVencidas ? [$fundaeVencidas . ' vencida' . ($fundaeVencidas > 1 ? 's' : ''), 'text-red-700'] : ($fundaePendientes ? ['pendientes', 'text-slate-500'] : null)],
-                ['Logística', $logisticaPendiente, 'logistica.index',
+                ['Logística', $logisticaPendiente, 'logistica.indice',
                     $logisticaPendiente ? ['pendientes', 'text-amber-700'] : null],
-                ['Empresas',     $totalEmpresas,     'empresa.index',     null],
-                ['Presupuestos', $totalPresupuestos, 'presupuesto.index', null],
+                ['Empresas',     $totalEmpresas,     'empresa.indice',     null],
+                ['Presupuestos', $totalPresupuestos, 'presupuesto.indice', null],
             ],
         ],
         [
             'titulo' => 'Administración',
             'franja' => 'bg-violet-500',
             'items'  => [
-                ['Usuarios', $totalUsuarios, 'usuario.index',
+                ['Usuarios', $totalUsuarios, 'usuario.indice',
                     $usuariosSinRol ? [$usuariosSinRol . ' sin rol', 'text-red-700'] : null],
-                ['Personal con rol', $totalPersonal, 'usuario.index', null],
-                ['Créditos ' . $anio, $totalCreditos, 'credito.index',
+                ['Personal con rol', $totalPersonal, 'usuario.indice', null],
+                ['Créditos ' . $anio, $totalCreditos, 'credito.indice',
                     $empresasSinCredito->isNotEmpty() ? [$empresasSinCredito->count() . ' empresas sin crédito', 'text-amber-700'] : null],
             ],
         ],
@@ -46,20 +46,20 @@
 
     if ($usuariosSinRol) {
         $revisar[] = ['Accesos', 'rojo', $usuariosSinRol . ' usuario' . ($usuariosSinRol > 1 ? 's' : '') . ' sin rol',
-            'No puede' . ($usuariosSinRol > 1 ? 'n' : '') . ' entrar: le sale «No tienes acceso»', 'Asignar rol', $ruta('usuario.index')];
+            'No puede' . ($usuariosSinRol > 1 ? 'n' : '') . ' entrar: le sale «No tienes acceso»', 'Asignar rol', $ruta('usuario.indice')];
     }
     if ($personasSinUsuario) {
         $revisar[] = ['Accesos', 'ambar', $personasSinUsuario . ' persona' . ($personasSinUsuario > 1 ? 's' : '') . ' con rol y sin usuario',
-            'Tienen rol de coordinador, comercial o administrador, pero no cuenta para entrar', 'Crear usuario', $ruta('usuario.index')];
+            'Tienen rol de coordinador, comercial o administrador, pero no cuenta para entrar', 'Crear usuario', $ruta('usuario.indice')];
     }
     if ($fundaeVencidas) {
         $revisar[] = ['FUNDAE', 'rojo', $fundaeVencidas . ' comunicaci' . ($fundaeVencidas > 1 ? 'ones vencidas' : 'ón vencida'),
-            'La fecha límite ya ha pasado y no se ha enviado', 'Ver', $ruta('fundae.index')];
+            'La fecha límite ya ha pasado y no se ha enviado', 'Ver', $ruta('fundae.indice')];
     }
     if ($empresasSinCredito->isNotEmpty()) {
         $revisar[] = ['Créditos', 'ambar', $empresasSinCredito->count() . ' empresa' . ($empresasSinCredito->count() > 1 ? 's' : '') . ' sin crédito ' . $anio,
             $empresasSinCredito->take(2)->implode(', ') . ($empresasSinCredito->count() > 2 ? ' y ' . ($empresasSinCredito->count() - 2) . ' más' : ''),
-            'Registrar', $ruta('credito.index')];
+            'Registrar', $ruta('credito.indice')];
     }
 @endphp
 
@@ -67,8 +67,8 @@
 <x-interfaz.layout.app titulo="Inicio" :rol="$rol" :usuario="$nombre" :contadores="['fundae' => $fundaePendientes ?: null, 'logistica' => $logisticaPendiente ?: null, 'usuarios' => $usuariosSinRol ?: null]">
         <x-interfaz.panel.cabecera :titulo="'Hola, ' . $primerNombre" subtitulo="Resumen de toda la plataforma">
         <x-slot:acciones>
-            @if ($ruta('usuario.index'))
-                <a href="{{ $ruta('usuario.index') }}"
+            @if ($ruta('usuario.indice'))
+                <a href="{{ $ruta('usuario.indice') }}"
                    class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
                     + Nuevo usuario
                 </a>
@@ -137,7 +137,7 @@
         </x-interfaz.panel.tarjeta>
 
     {{-- Crédito por empresa --}}
-        <x-interfaz.panel.tarjeta titulo="Crédito por empresa" :enlace="$ruta('credito.index')" texto-enlace="Ver créditos" class="lg:col-span-2">
+        <x-interfaz.panel.tarjeta titulo="Crédito por empresa" :enlace="$ruta('credito.indice')" texto-enlace="Ver créditos" class="lg:col-span-2">
             @if ($creditoPorEmpresa->isEmpty())
                 <p class="text-sm text-slate-500">No hay créditos registrados para {{ $anio }}.</p>
             @else

@@ -30,9 +30,9 @@ class CreditoFormativoService
     /*  Listado y formularios                                              */
     /* ------------------------------------------------------------------ */
 
-    // Datos de la vista credito.index
+    // Datos de la vista credito.indice
     // $filtros (opcional) sale de filtrosDe(); solo afectan a la tabla "Crédito por empresa"
-    public function datosIndex(int $anio, array $filtros = [], ?int $personaId = null): array
+    public function datosindice(int $anio, array $filtros = [], ?int $personaId = null): array
     {
         $f = $filtros + ['empresaNombre' => '', 'cif' => '', 'estado' => '', 'libre' => '', 'conAvisos' => false];
 
@@ -121,7 +121,7 @@ class CreditoFormativoService
             default                     => null,
         };
     }
-    // Filtros de la barra (el año ya lo recibe datosIndex), ya limpios
+    // Filtros de la barra (el año ya lo recibe datosindice), ya limpios
     public function filtrosDe(Request $request): array
     {
         return [

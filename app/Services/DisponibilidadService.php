@@ -186,10 +186,10 @@ class DisponibilidadService
     }
 
     /**
-     * Datos de la vista disponibilidad.index: un calendario de 4 semanas por artículo.
+     * Datos de la vista disponibilidad.indice: un calendario de 4 semanas por artículo.
      * filas: [['articulo', 'hoy' (libres hoy), 'celdas' => [['libres', 'reservas']], 'minimo' (el peor día)]]
      */
-    public function datosIndex(?int $almacenId, ?int $almacenPorDefecto, ?string $desde, int $dias = 28): array
+    public function datosindice(?int $almacenId, ?int $almacenPorDefecto, ?string $desde, int $dias = 28): array
     {
         $almacenes = Almacen::where('activo', true)->orderBy('nombre')->get();
         $almacen = $almacenes->firstWhere('id', $almacenId ?? $almacenPorDefecto) ?? $almacenes->first();

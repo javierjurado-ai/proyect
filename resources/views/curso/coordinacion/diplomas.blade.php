@@ -14,7 +14,7 @@
         @page { size: A4 landscape; margin: 0; }
         * { box-sizing: border-box; }
         body { margin: 0; background: #e7e5e4; color: #1e293b; font: 11pt/1.5 Georgia, 'Times New Roman', serif; }
-        .barra { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; gap: 8px; padding: 10px; background: #082A2F; font-family: Arial, sans-serif; }
+        .barra { position: sticky; top: 0; z-indice: 2; display: flex; justify-content: center; gap: 8px; padding: 10px; background: #082A2F; font-family: Arial, sans-serif; }
         .barra button, .barra a { padding: 8px 16px; border: 0; border-radius: 6px; font: 600 13px Arial, sans-serif; cursor: pointer; text-decoration: none; }
         .barra button { background: #fbbf24; color: #082A2F; }
         .barra a { color: #fff; border: 1px solid rgba(255, 255, 255, .4); }

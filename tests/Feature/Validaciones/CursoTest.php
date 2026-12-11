@@ -86,7 +86,7 @@ class CursoTest extends TestCase
         $docente = DB::table('rol_persona')->join('rol', 'rol.id', '=', 'rol_persona.rol_id')
             ->where('rol.rol', 'DOCENTE')->value('rol_persona.persona_id');
 
-        return $this->from(route('curso.visualizar', $curso))->post(route('curso.docente.store', $curso), ['docentes' => [$cambios + [
+        return $this->from(route('curso.visualizar', $curso))->post(route('curso.docente.guardarDocente', $curso), ['docentes' => [$cambios + [
             'persona_id'     => $docente,
             'empresa_id'     => DB::table('empresa')->min('id'),
             'catagoria'      => 'AUTONOMO',
@@ -154,7 +154,7 @@ class CursoTest extends TestCase
 
     private function matricular($curso, array $cambios)
     {
-        return $this->from(route('curso.visualizar', $curso))->post(route('curso.alumno.store', $curso), ['alumnos' => [$cambios + [
+        return $this->from(route('curso.visualizar', $curso))->post(route('curso.alumno.guardarAlumno', $curso), ['alumnos' => [$cambios + [
             'persona_id'                            => DB::table('persona')->min('id'),
             'empresa_id'                            => DB::table('empresa')->min('id'),
             'jornada_laboral'                       => 'SI',
@@ -209,7 +209,7 @@ class CursoTest extends TestCase
         ];
 
         $this->from(route('curso.visualizar', $curso))
-            ->post(route('curso.alumno.store', $curso), ['alumnos' => [$alumno(), $alumno()]])
+            ->post(route('curso.alumno.guardarAlumno', $curso), ['alumnos' => [$alumno(), $alumno()]])
             ->assertSessionHasErrors('alumnos.0.persona_id');
     }
 }

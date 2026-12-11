@@ -2,7 +2,7 @@
 
     <x-interfaz.panel.cabecera :titulo="$centro->nombre" subtitulo="{{ $centro->direccion }} · {{ $centro->municipio }}">
         <x-slot:acciones>
-            <a href="{{ route('centro.index') }}"
+            <a href="{{ route('centro.indice') }}"
                class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver a centros
             </a>

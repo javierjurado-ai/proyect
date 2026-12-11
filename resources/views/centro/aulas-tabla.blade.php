@@ -2,7 +2,7 @@
     {{-- Cabecera con botón Nueva Aula --}}
     <div class="mb-6 flex items-center justify-between">
         <h3 class="text-base font-semibold text-stone-900">Aulas del centro</h3>
-        <a href="{{ route('aula.create', $centro->id) }}"
+        <a href="{{ route('aula.crearAula', $centro->id) }}"
            class="inline-flex items-center gap-2 rounded-lg bg-marca-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-marca-800">
             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -39,8 +39,8 @@
                             {{-- CELDA DE ACCIONES AL INICIO --}}
                             <td class="px-4 py-3 text-center whitespace-nowrap" onclick="event.stopPropagation()">
                                 <div class="inline-flex items-center gap-2">
-                                    <x-tabla.boton-editar :href="route('aula.edit', $aula->id)" />
-                                    <x-tabla.boton-eliminar :action="route('aula.destroy', $aula->id)" />
+                                    <x-tabla.boton-editar :href="route('aula.editarAula', $aula->id)" />
+                                    <x-tabla.boton-eliminar :action="route('aula.eliminarAula', $aula->id)" />
                                 </div>
                             </td>
                             <td class="px-4 py-3 font-medium text-stone-900">{{ $aula->nombre_aula }}</td>

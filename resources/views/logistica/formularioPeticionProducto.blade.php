@@ -30,7 +30,7 @@
 
     <div class="grid gap-6 lg:grid-cols-3">
         <section class="rounded-xl border border-stone-200 bg-white p-6 lg:col-span-2">
-            <form method="POST" action="{{ route('curso.logistica.create', $curso) }}" class="flex flex-col gap-5" id="form-material">
+            <form method="POST" action="{{ route('curso.logistica.crearPeticionLogistica', $curso) }}" class="flex flex-col gap-5" id="form-material">
                 @csrf
 
                 <div>

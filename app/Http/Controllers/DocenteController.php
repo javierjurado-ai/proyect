@@ -27,12 +27,12 @@ class DocenteController extends Controller
     ) {}
 
 
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         $this->soloAdministradorYCoordinador();
 
         try {
-            return view('docente.index', $this->docenteService->datosIndex(
+            return view('docente.indice', $this->docenteService->datosindice(
                 trim((string) $request->query('buscar', '')),
                 $request->integer('curso') ?: null,
                 // Filtros nuevos de la barra (fechas, formación, empresa...)

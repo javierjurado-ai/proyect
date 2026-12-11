@@ -30,7 +30,7 @@ class FacturacionController extends Controller
     ///////////////////Pantallas////////////////////////
 
     // ?pestana=pendientes|borradores|cobro|todas, ?anio=
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         $pestana = in_array($request->query('pestana'), self::PESTANAS, true) ? $request->query('pestana') : 'pendientes';
         $anio    = (int) $request->query('anio', today()->year);
@@ -44,12 +44,12 @@ class FacturacionController extends Controller
                 : null;
 
             // Filtros de la barra (empresa, formacion_nombre, codigo_accion, codigo_grupo, fecha_desde, fecha_hasta, numero, vencidas)
-            $datos = $this->facturacion->datosIndex($pestana, $anio, $this->facturacion->filtrosDe($request), $coordinadorId);
+            $datos = $this->facturacion->datosindice($pestana, $anio, $this->facturacion->filtrosDe($request), $coordinadorId);
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar la facturación.');
         }
 
-        return view('facturacion.index', compact('rol', 'nombre') + $datos);
+        return view('facturacion.indice', compact('rol', 'nombre') + $datos);
     }
 
     public function ver($id)
@@ -150,7 +150,7 @@ class FacturacionController extends Controller
             return $this->errorAccion($e, 'No se ha podido eliminar el borrador.');
         }
 
-        return redirect()->route('facturacion.index', ['pestana' => 'borradores'])->with('exito', 'Borrador eliminado: lo que facturaba vuelve a estar pendiente.');
+        return redirect()->route('facturacion.indice', ['pestana' => 'borradores'])->with('exito', 'Borrador eliminado: lo que facturaba vuelve a estar pendiente.');
     }
 
     public function cobrar(Request $request, $id)
@@ -200,7 +200,7 @@ class FacturacionController extends Controller
             return redirect()->route('facturacion.ver', $facturas[0]['id'])->with('exito', 'Borrador creado. Revísalo y emítelo.');
         }
 
-        return redirect()->route('facturacion.index', ['pestana' => 'borradores'])
+        return redirect()->route('facturacion.indice', ['pestana' => 'borradores'])
             ->with('exito', count($facturas) . ' borradores creados (uno por empresa). Revísalos y emítelos.');
     }
 

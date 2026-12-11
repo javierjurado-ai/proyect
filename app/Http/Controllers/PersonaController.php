@@ -29,7 +29,7 @@ class PersonaController extends Controller
      *  FORMULARIO Y TABLA (web)
      * ========================================================= */
 
-    public function index(Request $request)
+    public function indice(Request $request)
     {
         try {
             $acceso = $this->personaService->datosAcceso(Auth::user()->persona_id);
@@ -40,14 +40,14 @@ class PersonaController extends Controller
 
             $filtros = $this->personaService->filtrosDe($request);
 
-            return view('persona.index', ['personas' => $this->personaService->listado($filtros)] + $acceso + $filtros + $this->personaService->opcionesFiltro());
+            return view('persona.indice', ['personas' => $this->personaService->listado($filtros)] + $acceso + $filtros + $this->personaService->opcionesFiltro());
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de personas.');
         }
     }
 
     // Muestra el formulario de alta
-    public function create(Request $request)
+    public function formularioPersona(Request $request)
     {
         try {
             $acceso = $this->personaService->datosAcceso(Auth::user()->persona_id);
@@ -65,7 +65,7 @@ class PersonaController extends Controller
     }
 
     // Guarda lo enviado desde el formulario y vuelve con mensaje
-    public function store(Request $request)
+    public function guardarPersona(Request $request)
     {
         $this->normalizarDocumento($request);
         $this->limitarAccesoAlAdmin($request);
@@ -80,7 +80,7 @@ class PersonaController extends Controller
             $this->personaService->crearConAcceso($this->personaService->soloPersona($datos), $conUsuario ? $datos : null);
 
             return redirect()
-                ->route('persona.create')
+                ->route('persona.formulario')
                 ->withInput($request->only('volver'))
                 ->with('ok', $conUsuario ? 'Persona y usuario guardados correctamente.' : 'Persona guardada correctamente.');
         } catch (Throwable $e) {
@@ -112,7 +112,7 @@ class PersonaController extends Controller
     }
 
     // Guarda los cambios del formulario de edición y vuelve a donde estaba
-    public function update(Request $request, $id)
+    public function actualizarPersona(Request $request, $id)
     {
         $persona       = Persona::with('usuario')->findOrFail($id);
         $usuarioActual = $persona->usuario;
@@ -136,7 +136,7 @@ class PersonaController extends Controller
 
             $this->personaService->actualizarConAcceso($persona, $datosPersona, $gestionaAcceso, $acceso);
 
-            return redirect($this->urlVolver($request, route('persona.index')))
+            return redirect($this->urlVolver($request, route('persona.indice')))
                 ->with('ok', 'Persona actualizada correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido actualizar la persona.');
@@ -238,22 +238,7 @@ class PersonaController extends Controller
         }
     }
 
-    public function actualizarPersona(Request $request, $id)
-    {
-        $persona = Persona::findOrFail($id);
-
-        $this->normalizarDocumento($request);
-
-        $datos = $request->validate($this->reglas($persona->getKey()), $this->mensajes());
-
-        try {
-            return response()->json($this->personaService->actualizar($persona, $datos), 200);
-        } catch (ValidationException $e) {
-            throw $e;
-        } catch (Throwable $e) {
-            return $this->errorJson($e, 'No se ha podido actualizar la persona.');
-        }
-    }
+    
     public function altaUsuario(Request $request, $id)
 {
     $persona = Persona::with('usuario')->findOrFail($id);

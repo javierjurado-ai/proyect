@@ -6,7 +6,7 @@
 
 <x-interfaz.layout.app titulo="Ajuste o baja" :rol="$rol" :usuario="$nombre">
 
-    <a href="{{ route('almacen.index', ['almacen_id' => $almacen->id]) }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← {{ $almacen->nombre }}</a>
+    <a href="{{ route('almacen.indice', ['almacen_id' => $almacen->id]) }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← {{ $almacen->nombre }}</a>
 
     <x-interfaz.panel.cabecera titulo="Ajuste o baja"
         :subtitulo="'Corrige el stock de ' . $almacen->nombre . ' cuando no coincide con lo que hay, o da de baja lo que ya no sirve'" />

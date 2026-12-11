@@ -17,8 +17,8 @@ return new class extends Migration
             $table->integer('cantidad_devuelta')->default(0);
             $table->integer('peticiones_logistica_id');
 
-            $table->index(['peticiones_logistica_id'], 'fk_peticion_producto_peticiones_logistica1_idx');
-            $table->index(['articulo_id'], 'fk_pet_prod_articulo_idx');
+            $table->indice(['peticiones_logistica_id'], 'fk_peticion_producto_peticiones_logistica1_idx');
+            $table->indice(['articulo_id'], 'fk_pet_prod_articulo_idx');
 
             $table->foreign('articulo_id', 'fk_pet_prod_articulo')->references('id')->on('articulo');
             $table->foreign('peticiones_logistica_id', 'fk_peticion_producto_peticiones_logistica1')->references('id')->on('peticiones_logistica');

@@ -12,11 +12,11 @@
 // ============================================================================
 
     /* ------------------------------------------------------------------ */
-    /*  Listado (vista incidencias.index)                                  */
+    /*  Listado (vista incidencias.indice)                                  */
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista ($filtro ya validado: reparacion|cargos|todas). Como mucho 200 incidencias.
-    public function datosIndex(string $filtro): array
+    public function datosindice(string $filtro): array
     {
         $incidencias = Incidencia::query()
             ->with(['articulo', 'unidad', 'empresa', 'persona', 'peticionLogistica.curso.formacion', 'lineasFactura.factura.serie'])

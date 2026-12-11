@@ -25,11 +25,11 @@ return new class extends Migration
             $table->string('seguimiento', 45)->nullable();
             $table->decimal('coste_envio', 10, 2)->default(0.00);
 
-            $table->index(['curso_id'], 'fk_pet_log_curso_idx');
-            $table->index(['solicitante_id'], 'fk_pet_log_persona_idx');
-            $table->index(['almacen_id'], 'fk_pet_log_almacen_idx');
-            $table->index(['centro_id'], 'fk_pet_log_centro_idx');
-            $table->index(['almacen_destino_id'], 'fk_pet_log_almacen_destino');
+            $table->indice(['curso_id'], 'fk_pet_log_curso_idx');
+            $table->indice(['solicitante_id'], 'fk_pet_log_persona_idx');
+            $table->indice(['almacen_id'], 'fk_pet_log_almacen_idx');
+            $table->indice(['centro_id'], 'fk_pet_log_centro_idx');
+            $table->indice(['almacen_destino_id'], 'fk_pet_log_almacen_destino');
 
             $table->foreign('almacen_id', 'fk_pet_log_almacen')->references('id')->on('almacen');
             $table->foreign('almacen_destino_id', 'fk_pet_log_almacen_destino')->references('id')->on('almacen');

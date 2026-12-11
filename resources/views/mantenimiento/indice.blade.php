@@ -9,7 +9,7 @@
 
     <x-interfaz.panel.avisos />
 
-    <form id="filtros-mantenimiento" method="GET" action="{{ route('mantenimiento.index') }}"
+    <form id="filtros-mantenimiento" method="GET" action="{{ route('mantenimiento.indice') }}"
           class="mb-6 flex flex-wrap xl:flex-nowrap items-end gap-2 rounded-xl border border-stone-200 bg-white p-3">
 
         <input type="hidden" name="filtro" value="{{ $filtro }}" data-fijo>
@@ -91,7 +91,7 @@
     <x-interfaz.panel.tarjeta titulo="Equipos">
         <nav aria-label="Filtrar" class="mb-4 flex flex-wrap gap-1">
             @foreach ($pestanas as $clave => [$texto, $cuenta])
-                <a href="{{ route('mantenimiento.index', array_merge(array_filter(request()->except(['filtro', 'page']), fn ($v) => $v !== null && $v !== ''), ['filtro' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
+                <a href="{{ route('mantenimiento.indice', array_merge(array_filter(request()->except(['filtro', 'page']), fn ($v) => $v !== null && $v !== ''), ['filtro' => $clave])) }}" @if ($filtro === $clave) aria-current="page" @endif
                     class="rounded-lg px-3 py-2 text-sm font-semibold {{ $filtro === $clave ? 'bg-marca-950 text-white' : 'text-slate-700 hover:bg-stone-100' }}">
                     {{ $texto }} <span class="opacity-70">{{ $cuenta }}</span>
                 </a>

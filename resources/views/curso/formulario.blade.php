@@ -70,7 +70,7 @@
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
         <form id="curso-form" method="POST"
-            action="{{ $editando ? route('curso.update', $curso->id) : route('curso.agregarCurso') }}">
+            action="{{ $editando ? route('curso.actualizarCurso', $curso->id) : route('curso.agregarCurso') }}">
             @csrf
             @if ($editando)
                 @method('PUT')

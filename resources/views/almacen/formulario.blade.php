@@ -8,7 +8,7 @@
         :titulo="$editando ? 'Editar almacén' : 'Nuevo almacén'"
         subtitulo="Los campos marcados con * son obligatorios">
         <x-slot:acciones>
-            <a href="{{ route('almacen.index', $editando && $almacen->activo ? ['almacen_id' => $almacen->id] : []) }}"
+            <a href="{{ route('almacen.indice', $editando && $almacen->activo ? ['almacen_id' => $almacen->id] : []) }}"
                class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver a almacenes
             </a>
@@ -22,7 +22,7 @@
     @endif
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
-        <form method="POST" action="{{ $editando ? route('almacen.update', $almacen->id) : route('almacen.store') }}">
+        <form method="POST" action="{{ $editando ? route('almacen.actualizarAlmacen', $almacen->id) : route('almacen.guardarAlmacen') }}">
             @csrf
             @if ($editando)
                 @method('PUT')
@@ -69,7 +69,7 @@
             </fieldset>
 
             <div class="flex flex-wrap justify-end gap-3">
-                <a href="{{ route('almacen.index') }}"
+                <a href="{{ route('almacen.indice') }}"
                    class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100">
                     Cancelar
                 </a>

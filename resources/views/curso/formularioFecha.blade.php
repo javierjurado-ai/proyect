@@ -31,7 +31,7 @@
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
         <form id="calendario-form" method="POST"
-              action="{{ $editando ? route('curso.calendario.update', [$curso, $dia]) : route('curso.calendario.store', $curso) }}">
+              action="{{ $editando ? route('curso.calendario.actualizarCalendario', [$curso, $dia]) : route('curso.calendario.guardarDia', $curso) }}">
             @csrf
             @if ($editando)
                 @method('PUT')

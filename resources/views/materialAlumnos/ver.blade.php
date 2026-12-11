@@ -8,7 +8,7 @@
 
 <x-interfaz.layout.app titulo="Entrega a alumnos" :rol="$rol" :usuario="$nombre">
 
-    <a href="{{ route('materialAlumnos.index') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← Recibís</a>
+    <a href="{{ route('materialAlumnos.indice') }}" class="mb-4 inline-block text-sm font-semibold text-marca-900 hover:underline">← Recibís</a>
 
     <x-interfaz.panel.cabecera :titulo="'Material de alumnos · ' . $nombreCurso"
         :subtitulo="'Acción ' . $curso->codigo_accion . ' / Grupo ' . $curso->codigo_grupo . ' · del ' . $curso->fecha_inicio?->format('d/m/Y') . ' al ' . $curso->fecha_fin?->format('d/m/Y')">

@@ -25,8 +25,8 @@ class CentroController extends Controller
 
     ///////////////////Listado y ficha////////////////////////
 
-    // Muestra el listado de centros (vista centro/index.blade.php)
-    public function index(Request $request)
+    // Muestra el listado de centros (vista centro/indice.blade.php)
+    public function indice(Request $request)
     {
         try {
             ['rol' => $rol, 'nombre' => $nombre] = $this->datosUsuario();
@@ -48,7 +48,7 @@ class CentroController extends Controller
             $opciones = $this->centroService->opcionesFiltro();
 
             // La vista recibe cada filtro y cada lista de opciones como variable propia ($centroNombre, $centrosFiltro...)
-            return view('centro.index', array_merge(compact('centros', 'rol', 'nombre'), $filtros, $opciones));
+            return view('centro.indice', array_merge(compact('centros', 'rol', 'nombre'), $filtros, $opciones));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se han podido cargar los centros.');
         }
@@ -97,7 +97,7 @@ class CentroController extends Controller
     }
 
     // Guarda lo enviado desde el formulario y vuelve a la tabla
-    public function store(Request $request)
+    public function crearCentro(Request $request)
     {
         $datos = $request->validate($this->reglas(), $this->mensajes());
 
@@ -105,7 +105,7 @@ class CentroController extends Controller
             $this->centroService->crear($datos);
 
             return redirect()
-                ->route('centro.index')
+                ->route('centro.indice')
                 ->with('ok', 'Centro guardado correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido guardar el centro.');
@@ -140,7 +140,7 @@ class CentroController extends Controller
             $this->centroService->actualizar($centro, $datos);
 
             return redirect()
-                ->route('centro.index')
+                ->route('centro.indice')
                 ->with('ok', 'Centro actualizado correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido actualizar el centro.');
@@ -156,19 +156,19 @@ class CentroController extends Controller
             $this->centroService->eliminar($centro);
 
             return redirect()
-                ->route('centro.index')
+                ->route('centro.indice')
                 ->with('ok', 'Centro eliminado correctamente.');
         } catch (QueryException $e) {
             report($e);
 
             return redirect()
-                ->route('centro.index')
+                ->route('centro.indice')
                 ->with('error', 'No se puede eliminar: el centro tiene cursos o contactos asociados.');
         } catch (Throwable $e) {
             report($e);
 
             return redirect()
-                ->route('centro.index')
+                ->route('centro.indice')
                 ->with('error', 'No se ha podido eliminar el centro.');
         }
     }
@@ -186,7 +186,7 @@ class CentroController extends Controller
     }
 
     // Guarda el contacto enviado desde el formulario y vuelve con mensaje
-    public function storeContacto(Request $request)
+    public function crearContacto(Request $request)
     {
         $datos = $request->validate($this->reglasContacto(), $this->mensajes());
 
@@ -194,7 +194,7 @@ class CentroController extends Controller
             $this->centroService->crearContacto($datos);
 
             return redirect()
-                ->route('centro_contactos.create')
+                ->route('centro_contactos.crearCentro')
                 ->with('success', 'Contacto del centro guardado correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido guardar el contacto del centro.');

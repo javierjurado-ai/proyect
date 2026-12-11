@@ -47,7 +47,7 @@
             @endif
         </x-interfaz.panel.tarjeta>
                 {{-- Aulas: se crean desde un centro, así que el enlace lleva al listado de centros --}}
-        <x-interfaz.panel.tarjeta titulo="Aulas" :enlace="$ruta('centro.index')" texto-enlace="Nueva aula (elige centro)">
+        <x-interfaz.panel.tarjeta titulo="Aulas" :enlace="$ruta('centro.indice')" texto-enlace="Nueva aula (elige centro)">
             @if ($aulas->isEmpty())
                 <p class="text-sm text-slate-500">Todavía no hay aulas.</p>
             @else

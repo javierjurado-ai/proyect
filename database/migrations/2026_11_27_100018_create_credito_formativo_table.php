@@ -15,7 +15,7 @@ return new class extends Migration
             $table->decimal('importe_consumido', 10, 2);
             $table->integer('empresa_id');
 
-            $table->index(['empresa_id'], 'fk_credito_formativo_empresa1_idx');
+            $table->indice(['empresa_id'], 'fk_credito_formativo_empresa1_idx');
 
             $table->foreign('empresa_id', 'fk_credito_formativo_empresa1')->references('id')->on('empresa');
         });
