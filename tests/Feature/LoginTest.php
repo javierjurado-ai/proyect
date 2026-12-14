@@ -60,14 +60,11 @@ class LoginTest extends TestCase
 
     public function test_un_usuario_dado_de_baja_no_puede_entrar(): void
     {
-        $this->markTestSkipped('PENDIENTE: el login no mira usuario.estado_usuario; un usuario en BAJA puede entrar. '
-            . 'Quitad esta línea cuando AuthController::iniciarSesion lo compruebe.');
-
         $u = $this->usuarioConClave('comercial', 'clave-de-prueba');
         $u->forceFill(['estado_usuario' => 'BAJA'])->save();
 
         $this->postJson('/persona/iniciarSesion', ['usuario' => 'comercial', 'contrasena' => 'clave-de-prueba'])
-            ->assertStatus(401);
+            ->assertStatus(403);
         $this->assertGuest();
     }
 }

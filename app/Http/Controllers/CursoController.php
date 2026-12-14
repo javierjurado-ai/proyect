@@ -171,7 +171,48 @@ class CursoController extends Controller
         }
     }
 
-    
+    public function guardarAlumnos(Request $request, Curso $curso)
+    {
+        // Los campos SI/NO usan el enum LOPD (sus valores son justo 'SI' y 'NO')
+        $siNo = ['required', Rule::enum(LOPD::class)];
+
+        $request->validate([
+            'alumnos'                                         => ['required', 'array', 'min:1'],
+            'alumnos.*.persona_id'                            => ['required', 'integer', 'distinct', Rule::exists((new Persona)->getTable(), 'id')],
+            'alumnos.*.empresa_id'                            => ['required', Rule::exists((new Empresa)->getTable(), (new Empresa)->getKeyName())],
+            'alumnos.*.jornada_laboral'                       => $siNo,
+            'alumnos.*.categoria_profesional'                 => ['required', Rule::enum(CategoriaProfesional::class)],
+            'alumnos.*.erte'                                  => $siNo,
+            'alumnos.*.fijo_discontinuo'                      => $siNo,
+            'alumnos.*.nivel_estudio'                         => ['required', Rule::enum(NivelEstudio::class)],
+            'alumnos.*.diploma'                               => $siNo,
+            'alumnos.*.certificado_discapacidad'              => $siNo,
+            'alumnos.*.certificado_afectado_terrorismo'       => $siNo,
+            'alumnos.*.certificado_afectado_violencia_genero' => $siNo,
+            'alumnos.*.grupo_cotizacion'                      => ['nullable', 'integer', 'between:1,11'],
+            'alumnos.*.horas_en_jornada'                      => ['nullable', 'numeric', 'min:0', 'max:9999.99'],
+            'alumnos.*.excedencia'                            => ['nullable', Rule::enum(LOPD::class)],
+            'alumnos.*.area_funcional'                        => ['nullable', Rule::enum(AreaFuncional::class)],
+        ], [
+            'alumnos.required'                     => 'Añade al menos un alumno.',
+            'alumnos.*.*.required'                 => 'Faltan datos de algún alumno.',
+            'alumnos.*.categoria_profesional.enum' => 'La categoría profesional no es válida.',
+            'alumnos.*.nivel_estudio.enum'         => 'El nivel de estudios no es válido.',
+            'alumnos.*.area_funcional.enum'        => 'El área funcional no es válida.',
+            'alumnos.*.horas_en_jornada.numeric'   => 'Las horas en jornada tienen que ser un número.',
+            'alumnos.*.*.enum'                     => 'Algún campo Sí/No tiene un valor no válido.',
+        ]);
+
+        try {
+            $guardados = $this->cursoService->matricularAlumnos($curso, $request->input('alumnos'));
+
+            return redirect()
+                ->route('curso.visualizar', $curso)
+                ->with('ok', $guardados === 1 ? 'Alumno agregado correctamente.' : "{$guardados} alumnos agregados correctamente.");
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se han podido agregar los alumnos.');
+        }
+    }
 
     public function guardarDocentes(Request $request, Curso $curso)
     {

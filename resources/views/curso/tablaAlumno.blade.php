@@ -1,7 +1,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 @php
     $tituloCurso = $curso->formacion?->nombre ?? 'Curso ' . $curso->codigo_accion . '/' . $curso->codigo_grupo;
-    $action = route('curso.alumno.agregarAlumno', $curso);
+    $action = route('curso.alumno.guardarAlumno', $curso);
 
     $lista = $personasDisponibles
         ->map(
