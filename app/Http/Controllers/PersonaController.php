@@ -80,7 +80,7 @@ class PersonaController extends Controller
             $this->personaService->crearConAcceso($this->personaService->soloPersona($datos), $conUsuario ? $datos : null);
 
             return redirect()
-                ->route('persona.formulario')
+                ->route('persona.formularioPersona')
                 ->withInput($request->only('volver'))
                 ->with('ok', $conUsuario ? 'Persona y usuario guardados correctamente.' : 'Persona guardada correctamente.');
         } catch (Throwable $e) {
