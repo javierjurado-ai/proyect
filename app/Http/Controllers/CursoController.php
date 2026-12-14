@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
 use Illuminate\Routing\Controller;
+
 class CursoController extends Controller
 {
     public function __construct(private CursoService $cursoService) {}
@@ -171,7 +172,7 @@ class CursoController extends Controller
         }
     }
 
-    
+
 
     public function guardarDocentes(Request $request, Curso $curso)
     {
@@ -289,7 +290,7 @@ class CursoController extends Controller
         $cal   = $request->validate($this->reglasCalendario(false), $this->mensajesCalendario());
 
         try {
-            $cambios = $this->cursoService->actualizar($curso, $datos, $cal);
+            $cambios = $this->cursoService->actualizar($curso, $datos, $cal, Auth::user()->persona_id);
 
             return redirect()
                 ->route('curso.crearTablaCurso')

@@ -39,11 +39,13 @@ class Curso extends Model
         'presupuesto_id',
         'formacion_id',
         'empresa_id',
-        'estado_curso',        
+        'estado_curso',
         'cerrado_at',
         'cancelado_at',
         'motivo_cancelacion',
-    
+        'created_at',
+        'updated_at'
+
     ];
 
     protected $casts = [
@@ -58,8 +60,14 @@ class Curso extends Model
         'cancelado_at'        => 'datetime',
         // Columna guardada (NO_INICIADO, EN_PROCESO...). Se rellena sola en booted() con estado()
         'estado_curso'        => EstadoCurso::class,
+        'created_at'          => 'datetime',
+        'updated_at'          => 'datetime'
     ];
 
+    public function registros(): HasMany
+    {
+        return $this->hasMany(CursoPersonaRegistro::class, 'curso_id', 'id');
+    }
     // --- Relaciones "pertenece a" ---
 
     public function formacion(): BelongsTo
@@ -274,11 +282,11 @@ class Curso extends Model
 
         return match ($estado) {
             EstadoCurso::Cancelado  => $query->whereNotNull('curso.cancelado_at'),
-            EstadoCurso::NoIniciado => $query->where($abierto)->where(fn ($q) => $q->whereNull('curso.fecha_inicio')->orWhereDate('curso.fecha_inicio', '>', $hoy)),
-            EstadoCurso::Finalizado => $query->whereNull('curso.cancelado_at')->where(fn ($q) => $q
+            EstadoCurso::NoIniciado => $query->where($abierto)->where(fn($q) => $q->whereNull('curso.fecha_inicio')->orWhereDate('curso.fecha_inicio', '>', $hoy)),
+            EstadoCurso::Finalizado => $query->whereNull('curso.cancelado_at')->where(fn($q) => $q
                 ->whereNotNull('curso.cerrado_at')
-                ->orWhere(fn ($q) => $q->whereDate('curso.fecha_inicio', '<=', $hoy)->whereNotNull('curso.fecha_fin')->whereDate('curso.fecha_fin', '<', $hoy))),
-            EstadoCurso::EnProceso  => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->where(fn ($q) => $q->whereNull('curso.fecha_fin')->orWhereDate('curso.fecha_fin', '>=', $hoy)),
+                ->orWhere(fn($q) => $q->whereDate('curso.fecha_inicio', '<=', $hoy)->whereNotNull('curso.fecha_fin')->whereDate('curso.fecha_fin', '<', $hoy))),
+            EstadoCurso::EnProceso  => $query->where($abierto)->whereDate('curso.fecha_inicio', '<=', $hoy)->where(fn($q) => $q->whereNull('curso.fecha_fin')->orWhereDate('curso.fecha_fin', '>=', $hoy)),
         };
     }
 

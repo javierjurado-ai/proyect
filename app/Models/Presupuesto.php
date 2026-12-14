@@ -39,7 +39,9 @@ class Presupuesto extends Model
         'fecha_respuesta',
         'motivo_rechazo',
         'observaciones',
-        'presupuesto_firmado'
+        'presupuesto_firmado',
+        'created_at',
+        'updated_at'
     ];
 
     protected $casts = [
@@ -61,6 +63,10 @@ class Presupuesto extends Model
         'fecha_respuesta'       => 'date',
     ];
 
+    public function registros(): HasMany
+    {
+        return $this->hasMany(PresupuestoPersonaRegistro::class, 'presupuesto_id', 'id');
+    }
     // P-2026-0012
     public function getNumeroAttribute(): string
     {
@@ -96,12 +102,12 @@ class Presupuesto extends Model
         return $this->belongsTo(Empresa::class, 'empresa_id', 'id');
     }
     public function personas(): BelongsToMany
-{
-    return $this->belongsToMany(Persona::class, 'presupuesto_persona', 'presupuesto_id', 'persona_id');
-}
-public function puedeFirmarse(): bool
-{
-    return $this->estado_presupuesto?->value === 'ENVIADO'
-        && $this->cursos->isEmpty();
-}
+    {
+        return $this->belongsToMany(Persona::class, 'presupuesto_persona', 'presupuesto_id', 'persona_id');
+    }
+    public function puedeFirmarse(): bool
+    {
+        return $this->estado_presupuesto?->value === 'ENVIADO'
+            && $this->cursos->isEmpty();
+    }
 }
