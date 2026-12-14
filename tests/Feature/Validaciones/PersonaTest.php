@@ -112,9 +112,12 @@ class PersonaTest extends TestCase
 
     public function test_la_letra_del_dni_tiene_que_ser_la_correcta(): void
     {
-        $this->markTestSkipped('PENDIENTE: solo se comprueba el formato (8 cifras y una letra), no que la letra sea la que le toca. '
-            . 'FUNDAE rechaza los NIF incorrectos. Quitad esta línea cuando se valide la letra.');
-
         $this->guardar(['DNI' => $this->dniConLetraMal($this->dniValido())])->assertSessionHasErrors('DNI');
+    }
+
+    public function test_la_letra_del_nie_tiene_que_ser_la_correcta(): void
+    {
+        // La letra correcta de X1234567 es la L
+        $this->guardar(['NIE' => 'X1234567T'])->assertSessionHasErrors(['NIE' => 'La letra del NIE no es correcta.']);
     }
 }

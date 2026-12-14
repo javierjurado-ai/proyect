@@ -9,6 +9,7 @@ use App\Models\Enums\TipoRol;
 use App\Models\Persona;
 use App\Models\Rol;
 use App\Models\Usuario;
+use App\Rules\LetraDocumento;
 use App\Services\PersonaService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -276,6 +277,7 @@ class PersonaController extends Controller
                 'prohibits:NIE',
                 'max:15',
                 'regex:/^\d{8}[A-Z]$/',
+                new LetraDocumento,
                 Rule::unique('persona', 'DNI')->ignore($ignorarId),
             ],
             'NIE' => [
@@ -283,6 +285,7 @@ class PersonaController extends Controller
                 'required_without:DNI',
                 'max:15',
                 'regex:/^[XYZ]\d{7}[A-Z]$/',
+                new LetraDocumento,
                 Rule::unique('persona', 'NIE')->ignore($ignorarId),
             ],
                 'numero_seguridad_social' => [
