@@ -72,8 +72,8 @@
                     step="0.01" :value="$docente->horas_presenciales ?? ''" />
                 <x-formulario.entrada :name="$n('horas_virtuales')" label="Horas virtuales" type="number" min="0"
                     step="0.01" :value="$docente->horas_virtuales ?? ''" />
-                <x-formulario.entrada :name="$n('fecha_inicio')" label="Fecha inicio *" type="date" :value="$fecha($curso->fecha_inicio ?? null)" />
-                <x-formulario.entrada :name="$n('fecha_fin')" label="Fecha fin *" type="date" :value="$fecha($curso->fecha_fin ?? null)" />
+                <x-formulario.entrada :name="$n('fecha_inicio')" label="Fecha inicio *" type="date" :min="$fecha($curso->fecha_inicio ?? null)" :max="$fecha($curso->fecha_fin ?? null)" :value="$fecha($curso->fecha_inicio ?? null)" />
+                <x-formulario.entrada :name="$n('fecha_fin')" label="Fecha fin *" type="date" :min="$fecha($curso->fecha_inicio ?? null)" :max="$fecha($curso->fecha_fin ?? null)" :value="$fecha($curso->fecha_fin ?? null)" />
             </div>
         </fieldset>
 

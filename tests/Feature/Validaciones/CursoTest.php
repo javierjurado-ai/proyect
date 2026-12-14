@@ -134,12 +134,21 @@ class CursoTest extends TestCase
 
     public function test_docente_fuera_de_las_fechas_del_curso(): void
     {
-        $this->markTestSkipped('PENDIENTE: las fechas del docente no se comparan con las del curso; '
-            . 'se puede asignar un docente que empieza antes o acaba después del curso.');
-
         $curso = $this->cursoDePrueba();
         $this->asignarDocente($curso, ['fecha_inicio' => $curso->fecha_inicio->copy()->subDays(10)->toDateString()])
             ->assertSessionHasErrors('docentes.0.fecha_inicio');
+        $this->asignarDocente($curso, ['fecha_fin' => $curso->fecha_fin->copy()->addDay()->toDateString()])
+            ->assertSessionHasErrors('docentes.0.fecha_fin');
+    }
+
+    public function test_docente_solo_en_una_parte_del_curso(): void
+    {
+        $curso = $this->cursoDePrueba();
+
+        $this->asignarDocente($curso, [
+            'fecha_inicio' => $curso->fecha_inicio->copy()->addDay()->toDateString(),
+            'fecha_fin'    => $curso->fecha_fin->copy()->subDay()->toDateString(),
+        ])->assertSessionDoesntHaveErrors(['docentes.0.fecha_inicio', 'docentes.0.fecha_fin']);
     }
 
     public function test_docente_iban_no_valido(): void
