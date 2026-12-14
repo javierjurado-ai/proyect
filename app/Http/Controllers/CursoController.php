@@ -149,6 +149,7 @@ class CursoController extends Controller
     public function agregarCursoDocente(Request $request, $id)
     {
         $request->merge(['IBAN' => $this->normalizarIban($request->input('IBAN'))]);
+        $curso = Curso::find($request->integer('curso_id')); // si no existe, avisa la regla de curso_id
 
         $datos = $request->validate([
             'curso_id'           => 'required|integer|exists:curso,id',
@@ -159,8 +160,8 @@ class CursoController extends Controller
             'convenio'           => 'nullable|string|max:45',
             'categoria'          => 'nullable|string|max:45',
             'IBAN'               => ['required', 'string', 'max:45', new Iban],
-            'fecha_inicio'       => 'required|date',
-            'fecha_fin'          => 'required|date|after_or_equal:fecha_inicio',
+            'fecha_inicio'       => ['required', 'date', ...$this->dentroDelCurso($curso)],
+            'fecha_fin'          => ['required', 'date', 'after_or_equal:fecha_inicio', ...$this->dentroDelCurso($curso)],
             'horas_presenciales' => 'nullable|numeric|min:0',
             'horas_virtuales'    => 'nullable|numeric|min:0',
         ]);
@@ -238,8 +239,8 @@ class CursoController extends Controller
             'docentes.*.numero_horas'       => ['required', 'numeric', 'min:0', 'max:9999.99'],
             'docentes.*.horas_presenciales' => ['nullable', 'numeric', 'min:0'],
             'docentes.*.horas_virtuales'    => ['nullable', 'numeric', 'min:0'],
-            'docentes.*.fecha_inicio'       => ['required', 'date'],
-            'docentes.*.fecha_fin'          => ['required', 'date', 'after_or_equal:docentes.*.fecha_inicio'],
+            'docentes.*.fecha_inicio'       => ['required', 'date', ...$this->dentroDelCurso($curso)],
+            'docentes.*.fecha_fin'          => ['required', 'date', 'after_or_equal:docentes.*.fecha_inicio', ...$this->dentroDelCurso($curso)],
             // Horario en este curso (se guarda en docente_calendario). Días: "LUNES,MIERCOLES,VIERNES"
             'docentes.*.horario_dias'       => ['required', 'string', 'regex:/^(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO)(,(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO))*$/'],
             'docentes.*.horario_inicio'     => ['required', 'date_format:H:i'],
@@ -778,6 +779,27 @@ class CursoController extends Controller
     }
 
     ///////////////////Auxiliares////////////////////////
+
+    // El docente no puede empezar antes ni acabar después que el curso
+    private function dentroDelCurso(?Curso $curso): array
+    {
+        if (! $curso?->fecha_inicio || ! $curso->fecha_fin) {
+            return [];
+        }
+
+        return [function (string $atributo, mixed $valor, \Closure $fail) use ($curso) {
+            $dia = is_string($valor) ? strtotime($valor) : false;
+            if ($dia === false) {
+                return; // ya avisa la regla date
+            }
+
+            $dia = date('Y-m-d', $dia);
+            if ($dia < $curso->fecha_inicio->toDateString() || $dia > $curso->fecha_fin->toDateString()) {
+                $fail('Las fechas del docente tienen que estar dentro de las del curso (del '
+                    . $curso->fecha_inicio->format('d/m/Y') . ' al ' . $curso->fecha_fin->format('d/m/Y') . ').');
+            }
+        }];
+    }
 
     // IBAN en mayúsculas y sin espacios ni guiones, para validarlo y guardarlo siempre igual
     private function normalizarIban(mixed $iban): mixed
