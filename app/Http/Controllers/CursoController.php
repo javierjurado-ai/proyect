@@ -20,6 +20,7 @@ use App\Models\Enums\TipoRol;
 use App\Models\Enums\Turno;
 use App\Models\Enums\UsoAula;
 use App\Models\Persona;
+use App\Rules\Iban;
 use App\Services\CursoService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -147,6 +148,8 @@ class CursoController extends Controller
     // Asigna un docente a un curso (API)
     public function agregarCursoDocente(Request $request, $id)
     {
+        $request->merge(['IBAN' => $this->normalizarIban($request->input('IBAN'))]);
+
         $datos = $request->validate([
             'curso_id'           => 'required|integer|exists:curso,id',
             'empresa_id'         => 'required|integer|exists:empresa,id',
@@ -155,7 +158,7 @@ class CursoController extends Controller
             'tipo_contrato'      => ['required', Rule::in(['INDEFINIDO', 'FIJO DISCONTINUO', 'OBRA Y SERVICIO', 'TIEMPO COMPLETO'])],
             'convenio'           => 'nullable|string|max:45',
             'categoria'          => 'nullable|string|max:45',
-            'IBAN'               => 'required|string|max:45',
+            'IBAN'               => ['required', 'string', 'max:45', new Iban],
             'fecha_inicio'       => 'required|date',
             'fecha_fin'          => 'required|date|after_or_equal:fecha_inicio',
             'horas_presenciales' => 'nullable|numeric|min:0',
@@ -216,6 +219,13 @@ class CursoController extends Controller
 
     public function guardarDocentes(Request $request, Curso $curso)
     {
+        if (is_array($request->input('docentes'))) {
+            $request->merge(['docentes' => array_map(
+                fn ($d) => is_array($d) && isset($d['IBAN']) ? ['IBAN' => $this->normalizarIban($d['IBAN'])] + $d : $d,
+                $request->input('docentes')
+            )]);
+        }
+
         $request->validate([
             'docentes'                      => ['required', 'array', 'min:1'],
             'docentes.*.persona_id'         => ['required', 'integer', 'distinct', Rule::exists((new Persona)->getTable(), (new Persona)->getKeyName())],
@@ -224,7 +234,7 @@ class CursoController extends Controller
             'docentes.*.tipo_contrato'      => ['required', Rule::enum(TipoContrato::class)],
             'docentes.*.convenio'           => ['required', 'string', 'max:45'],
             'docentes.*.categoria'          => ['nullable', 'string', 'max:45'],
-            'docentes.*.IBAN'               => ['required', 'string', 'max:45'],
+            'docentes.*.IBAN'               => ['required', 'string', 'max:45', new Iban],
             'docentes.*.numero_horas'       => ['required', 'numeric', 'min:0', 'max:9999.99'],
             'docentes.*.horas_presenciales' => ['nullable', 'numeric', 'min:0'],
             'docentes.*.horas_virtuales'    => ['nullable', 'numeric', 'min:0'],
@@ -768,6 +778,12 @@ class CursoController extends Controller
     }
 
     ///////////////////Auxiliares////////////////////////
+
+    // IBAN en mayúsculas y sin espacios ni guiones, para validarlo y guardarlo siempre igual
+    private function normalizarIban(mixed $iban): mixed
+    {
+        return is_string($iban) ? strtoupper(preg_replace('/[\s-]+/', '', $iban)) : $iban;
+    }
 
     private function datosUsuario(): array
     {
