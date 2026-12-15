@@ -6,7 +6,6 @@ use App\Models\Enums\TipoCentro;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Centro extends Model
 {
@@ -25,14 +24,19 @@ class Centro extends Model
         'codigo_postal',
         'numero_total_aula',
         'tipo_centro',
-        'empresa_id'
+        'empresa_id',
+        'created_at',
+        'updated_at'
     ];
 
     protected $casts = [
         'tipo_centro'       => TipoCentro::class,
         'numero_total_aula' => 'integer',
     ];
-
+    public function registros(): HasMany
+    {
+        return $this->hasMany(CentroPersonaRegistro::class, 'centro_id', 'id');
+    }
     // Un centro pertenece a una empresa (empresa_id puede ser NULL)
     public function empresa(): BelongsTo
     {

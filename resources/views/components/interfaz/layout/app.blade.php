@@ -26,7 +26,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
         rel="stylesheet">
 
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     {{-- Colores de la marca: bg-marca-950, text-marca-900, etc. --}}
     <style type="text/tailwindcss">
         @theme {

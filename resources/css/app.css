@@ -6,6 +6,12 @@
 @source '../**/*.js';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    --color-marca-50: #F1F5EF;
+    --color-marca-100: #CFE0D1;
+    --color-marca-700: #557A69;
+    --color-marca-800: #3E5A4F;
+    --color-marca-900: #314A40;
+    --color-marca-950: #24382F;
+    --color-acento: #A8C5AE;
 }

@@ -10,6 +10,7 @@ use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelFormacion;
 use App\Models\Enums\RolEmpresa;
+use App\Models\Enums\TipoRegistro;
 use App\Models\Enums\TipoRol;
 use App\Models\Formacion;
 use App\Models\Persona;
@@ -156,6 +157,13 @@ class PresupuestoService
             $presupuesto = Presupuesto::create($datos);
             $this->asignar($presupuesto, $coordinador, $personaId);
 
+            $presupuesto->registros()->create([
+                'tipo_registro' => TipoRegistro::Alta,
+                'fecha'         => today()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'persona_id'    => $personaId,
+            ]);
+
             return $presupuesto;
         });
     }
@@ -168,6 +176,13 @@ class PresupuestoService
         DB::transaction(function () use ($presupuesto, $datos, $coordinador, $personaId) {
             $presupuesto->update($datos);
             $this->asignar($presupuesto, $coordinador, $personaId);
+
+            $presupuesto->registros()->create([
+                'tipo_registro' => TipoRegistro::Modificacion,
+                'fecha'         => today()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'persona_id'    => $personaId,
+            ]);
         });
     }
 

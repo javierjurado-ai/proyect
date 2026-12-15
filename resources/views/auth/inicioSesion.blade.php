@@ -15,20 +15,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    {{-- Los mismos colores de marca que components/interfaz/layout/app.blade.php --}}
-    <style type="text/tailwindcss">
-        @theme {
-            --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-            --color-marca-50: #F1F5EF;
-            --color-marca-100: #CFE0D1;
-            --color-marca-700: #557A69;
-            --color-marca-800: #3E5A4F;
-            --color-marca-900: #314A40;
-            --color-marca-950: #24382F;
-            --color-acento: #A8C5AE;
-        }
-    </style>
+    @vite(['resources/css/app.css'])
 </head>
 <body class="min-h-screen bg-[#F6F4EE] font-sans text-marca-950">
 <div class="flex min-h-screen flex-col lg:flex-row">

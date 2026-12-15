@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Throwable;
 use Illuminate\Routing\Controller;
+
 /**
  * Vistas web de los centros y sus contactos (la lógica, en CentroGestionService).
  */
@@ -102,7 +103,7 @@ class CentroController extends Controller
         $datos = $request->validate($this->reglas(), $this->mensajes());
 
         try {
-            $this->centroService->crear($datos);
+            $this->centroService->crear($datos, $request->user()->persona_id);
 
             return redirect()
                 ->route('centro.indice')
@@ -137,7 +138,7 @@ class CentroController extends Controller
         $datos = $request->validate($this->reglas(), $this->mensajes());
 
         try {
-            $this->centroService->actualizar($centro, $datos);
+            $this->centroService->actualizar($centro, $datos, $request->user()->persona_id);
 
             return redirect()
                 ->route('centro.indice')
