@@ -6,15 +6,18 @@ use App\Support\Paginacion;
 use App\Models\CursoAlumno;
 use App\Models\Empresa;
 use App\Models\EmpresaCcc;
+use App\Models\EmpresaPersonaRegistro;
 use App\Models\GrupoMercantil;
 use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoAccionComercial;
+use App\Models\Enums\TipoRegistro;
 use App\Models\Enums\TipoRol;
 use App\Models\Persona;
 use App\Models\Rol;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class EmpresaService
@@ -114,7 +117,7 @@ class EmpresaService
             'cursosGrupo'        => fn($q) => $q->with('formacion')->orderByDesc('fecha_inicio'),
             'costes.curso.formacion',
             'informesRlt',
-            'ccc' => fn ($q) => $q->withCount('alumnos'),
+            'ccc' => fn($q) => $q->withCount('alumnos'),
         ]);
 
         // Los datos personales de los alumnos solo los ven administrador y coordinador
@@ -262,26 +265,46 @@ class EmpresaService
     /*  Crear, actualizar y eliminar                                       */
     /* ------------------------------------------------------------------ */
 
-    public function crear(array $datos): Empresa
+    public function crear(array $datos, ?int $personaId = null): Empresa
     {
-        return DB::transaction(function () use ($datos) {
+        $personaId ??= Auth::user()?->persona_id;
+
+        return DB::transaction(function () use ($datos, $personaId) {
             $datos = $this->conGrupo($datos);
             $empresa = Empresa::create(collect($datos)->except('roles')->all());
             $this->sincronizarRoles($empresa, $datos['roles']);
+
+            EmpresaPersonaRegistro::create([
+                'tipo_registro' => TipoRegistro::Alta,
+                'fecha'         => now()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'empresa_id'    => $empresa->id,
+                'persona_id'    => $personaId,
+            ]);
 
             return $empresa;
         });
     }
 
-    public function actualizar(Empresa $empresa, array $datos, ?string $rol): void
+    public function actualizar(Empresa $empresa, array $datos, ?string $rol, ?int $personaId = null): void
     {
-        DB::transaction(function () use ($empresa, $datos, $rol) {
+        $personaId ??= Auth::user()?->persona_id;
+
+        DB::transaction(function () use ($empresa, $datos, $rol, $personaId) {
             $roles = $this->rolesFinales($empresa, $datos['roles'], $rol);
             $grupoAnterior = $empresa->grupo_mercantil_id;
             $datos = $this->conGrupo($datos);
             $empresa->update(collect($datos)->except('roles')->all());
             $this->sincronizarRoles($empresa, $roles);
             $this->borrarGrupoVacio($grupoAnterior);
+
+            EmpresaPersonaRegistro::create([
+                'tipo_registro' => TipoRegistro::Modificacion,
+                'fecha'         => now()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'empresa_id'    => $empresa->id,
+                'persona_id'    => $personaId,
+            ]);
         });
     }
 

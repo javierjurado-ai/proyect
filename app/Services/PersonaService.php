@@ -20,9 +20,11 @@ use App\Models\PresupuestoPersona;
 use App\Models\Rol;
 use App\Models\RolPersona;
 use App\Models\Usuario;
+use App\Models\UsuarioPersonaRegistro;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -480,27 +482,36 @@ class PersonaService
             }
         }
     }
-    public function darDeBaja(Persona $persona): void
+    public function darDeBaja(Persona $persona, ?int $usuarioId = null): void
     {
         $persona->loadMissing('roles');
 
         $esCoordinador = $persona->roles->contains(fn($r) => $r->rol === TipoRol::Coordinador);
         $esComercial   = $persona->roles->contains(fn($r) => $r->rol === TipoRol::Comercial);
 
-        DB::transaction(function () use ($persona, $esCoordinador, $esComercial) {
+        // Quien ejecuta la baja (por defecto, el usuario autenticado)
+        $usuarioId ??= Auth::id();
+
+        DB::transaction(function () use ($persona, $esCoordinador, $esComercial, $usuarioId) {
             RolPersona::where('persona_id', $persona->id)
                 ->update(['estado' => EstadoRol::Baja->value]);
 
             $persona->usuario?->update(['estado_usuario' => EstadoUsuario::Baja]);
 
             if ($esComercial) {
-                // Comercial: se quita el vínculo en él y en su coordinador
                 $this->quitarVinculo($persona, ambosLados: true);
             } elseif ($esCoordinador) {
-                // Coordinador: solo se le quita a él; el comercial conserva la id del coordinador
                 $this->quitarVinculo($persona, ambosLados: false);
                 $this->darDeBajaEnCursosCerrados($persona);
             }
+
+            UsuarioPersonaRegistro::create([
+                'tipo_registro' => 'baja',          // o tu enum/constante, p. ej. TipoRegistro::Baja->value
+                'fecha'         => now()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'usuario_id'    => $usuarioId,      // quién realiza la baja
+                'persona_id'    => $persona->id,    // a quién se da de baja
+            ]);
         });
     }
 
@@ -524,13 +535,24 @@ class PersonaService
                 ->orWhere(fn($w) => $w->enEstado(EstadoCurso::Cancelado)))
             ->update(['baja' => today()]);
     }
-    public function darDeAlta(Persona $persona): void
+    public function darDeAlta(Persona $persona, ?int $usuarioId = null): void
     {
-        DB::transaction(function () use ($persona) {
+        // Quien ejecuta el alta (por defecto, el usuario autenticado)
+        $usuarioId ??= Auth::id();
+
+        DB::transaction(function () use ($persona, $usuarioId) {
             RolPersona::where('persona_id', $persona->id)
                 ->update(['estado' => EstadoRol::Alta->value]);
 
             $persona->usuario?->update(['estado_usuario' => EstadoUsuario::Alta]);
+
+            UsuarioPersonaRegistro::create([
+                'tipo_registro' => 'alta',          // o tu enum/constante, p. ej. TipoRegistro::Alta->value
+                'fecha'         => now()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'usuario_id'    => $usuarioId,      // quién realiza el alta
+                'persona_id'    => $persona->id,    // a quién se da de alta
+            ]);
         });
     }
 }
