@@ -20,6 +20,7 @@ use App\Models\Enums\TipoRol;
 use App\Models\Enums\Turno;
 use App\Models\Enums\UsoAula;
 use App\Models\Persona;
+use App\Rules\Iban;
 use App\Services\CursoService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -148,6 +149,9 @@ class CursoController extends Controller
     // Asigna un docente a un curso (API)
     public function agregarCursoDocente(Request $request, $id)
     {
+        $request->merge(['IBAN' => $this->normalizarIban($request->input('IBAN'))]);
+        $curso = Curso::find($request->integer('curso_id')); // si no existe, avisa la regla de curso_id
+
         $datos = $request->validate([
             'curso_id'           => 'required|integer|exists:curso,id',
             'empresa_id'         => 'required|integer|exists:empresa,id',
@@ -156,9 +160,9 @@ class CursoController extends Controller
             'tipo_contrato'      => ['required', Rule::in(['INDEFINIDO', 'FIJO DISCONTINUO', 'OBRA Y SERVICIO', 'TIEMPO COMPLETO'])],
             'convenio'           => 'nullable|string|max:45',
             'categoria'          => 'nullable|string|max:45',
-            'IBAN'               => 'required|string|max:45',
-            'fecha_inicio'       => 'required|date',
-            'fecha_fin'          => 'required|date|after_or_equal:fecha_inicio',
+            'IBAN'               => ['required', 'string', 'max:45', new Iban],
+            'fecha_inicio'       => ['required', 'date', ...$this->dentroDelCurso($curso)],
+            'fecha_fin'          => ['required', 'date', 'after_or_equal:fecha_inicio', ...$this->dentroDelCurso($curso)],
             'horas_presenciales' => 'nullable|numeric|min:0',
             'horas_virtuales'    => 'nullable|numeric|min:0',
         ]);
@@ -172,10 +176,58 @@ class CursoController extends Controller
         }
     }
 
+    public function guardarAlumnos(Request $request, Curso $curso)
+    {
+        // Los campos SI/NO usan el enum LOPD (sus valores son justo 'SI' y 'NO')
+        $siNo = ['required', Rule::enum(LOPD::class)];
 
+        $request->validate([
+            'alumnos'                                         => ['required', 'array', 'min:1'],
+            'alumnos.*.persona_id'                            => ['required', 'integer', 'distinct', Rule::exists((new Persona)->getTable(), 'id')],
+            'alumnos.*.empresa_id'                            => ['required', Rule::exists((new Empresa)->getTable(), (new Empresa)->getKeyName())],
+            'alumnos.*.jornada_laboral'                       => $siNo,
+            'alumnos.*.categoria_profesional'                 => ['required', Rule::enum(CategoriaProfesional::class)],
+            'alumnos.*.erte'                                  => $siNo,
+            'alumnos.*.fijo_discontinuo'                      => $siNo,
+            'alumnos.*.nivel_estudio'                         => ['required', Rule::enum(NivelEstudio::class)],
+            'alumnos.*.diploma'                               => $siNo,
+            'alumnos.*.certificado_discapacidad'              => $siNo,
+            'alumnos.*.certificado_afectado_terrorismo'       => $siNo,
+            'alumnos.*.certificado_afectado_violencia_genero' => $siNo,
+            'alumnos.*.grupo_cotizacion'                      => ['nullable', 'integer', 'between:1,11'],
+            'alumnos.*.horas_en_jornada'                      => ['nullable', 'numeric', 'min:0', 'max:9999.99'],
+            'alumnos.*.excedencia'                            => ['nullable', Rule::enum(LOPD::class)],
+            'alumnos.*.area_funcional'                        => ['nullable', Rule::enum(AreaFuncional::class)],
+        ], [
+            'alumnos.required'                     => 'Añade al menos un alumno.',
+            'alumnos.*.*.required'                 => 'Faltan datos de algún alumno.',
+            'alumnos.*.categoria_profesional.enum' => 'La categoría profesional no es válida.',
+            'alumnos.*.nivel_estudio.enum'         => 'El nivel de estudios no es válido.',
+            'alumnos.*.area_funcional.enum'        => 'El área funcional no es válida.',
+            'alumnos.*.horas_en_jornada.numeric'   => 'Las horas en jornada tienen que ser un número.',
+            'alumnos.*.*.enum'                     => 'Algún campo Sí/No tiene un valor no válido.',
+        ]);
+
+        try {
+            $guardados = $this->cursoService->matricularAlumnos($curso, $request->input('alumnos'));
+
+            return redirect()
+                ->route('curso.visualizar', $curso)
+                ->with('ok', $guardados === 1 ? 'Alumno agregado correctamente.' : "{$guardados} alumnos agregados correctamente.");
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se han podido agregar los alumnos.');
+        }
+    }
 
     public function guardarDocentes(Request $request, Curso $curso)
     {
+        if (is_array($request->input('docentes'))) {
+            $request->merge(['docentes' => array_map(
+                fn ($d) => is_array($d) && isset($d['IBAN']) ? ['IBAN' => $this->normalizarIban($d['IBAN'])] + $d : $d,
+                $request->input('docentes')
+            )]);
+        }
+
         $request->validate([
             'docentes'                      => ['required', 'array', 'min:1'],
             'docentes.*.persona_id'         => ['required', 'integer', 'distinct', Rule::exists((new Persona)->getTable(), (new Persona)->getKeyName())],
@@ -184,12 +236,12 @@ class CursoController extends Controller
             'docentes.*.tipo_contrato'      => ['required', Rule::enum(TipoContrato::class)],
             'docentes.*.convenio'           => ['required', 'string', 'max:45'],
             'docentes.*.categoria'          => ['nullable', 'string', 'max:45'],
-            'docentes.*.IBAN'               => ['required', 'string', 'max:45'],
+            'docentes.*.IBAN'               => ['required', 'string', 'max:45', new Iban],
             'docentes.*.numero_horas'       => ['required', 'numeric', 'min:0', 'max:9999.99'],
             'docentes.*.horas_presenciales' => ['nullable', 'numeric', 'min:0'],
             'docentes.*.horas_virtuales'    => ['nullable', 'numeric', 'min:0'],
-            'docentes.*.fecha_inicio'       => ['required', 'date'],
-            'docentes.*.fecha_fin'          => ['required', 'date', 'after_or_equal:docentes.*.fecha_inicio'],
+            'docentes.*.fecha_inicio'       => ['required', 'date', ...$this->dentroDelCurso($curso)],
+            'docentes.*.fecha_fin'          => ['required', 'date', 'after_or_equal:docentes.*.fecha_inicio', ...$this->dentroDelCurso($curso)],
             // Horario en este curso (se guarda en docente_calendario). Días: "LUNES,MIERCOLES,VIERNES"
             'docentes.*.horario_dias'       => ['required', 'string', 'regex:/^(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO)(,(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO))*$/'],
             'docentes.*.horario_inicio'     => ['required', 'date_format:H:i'],
@@ -590,7 +642,7 @@ class CursoController extends Controller
         $hora = 'required|date_format:H:i,H:i:s';
 
         return [
-            'presupuesto_id'          => 'nullable|integer|exists:presupuesto,id',
+            'presupuesto_id'          => 'required|integer|exists:presupuesto,id',
             // La acción formativa es obligatoria: el grupo hereda de ella código, objetivos, contenidos,
             // modalidad, nivel y horas (CursoService::conDatosDeAccion). Esos campos solo se usan si la acción aún no los tiene.
             'formacion_id'            => 'required|integer|exists:formacion,id',
@@ -728,6 +780,33 @@ class CursoController extends Controller
     }
 
     ///////////////////Auxiliares////////////////////////
+
+    // El docente no puede empezar antes ni acabar después que el curso
+    private function dentroDelCurso(?Curso $curso): array
+    {
+        if (! $curso?->fecha_inicio || ! $curso->fecha_fin) {
+            return [];
+        }
+
+        return [function (string $atributo, mixed $valor, \Closure $fail) use ($curso) {
+            $dia = is_string($valor) ? strtotime($valor) : false;
+            if ($dia === false) {
+                return; // ya avisa la regla date
+            }
+
+            $dia = date('Y-m-d', $dia);
+            if ($dia < $curso->fecha_inicio->toDateString() || $dia > $curso->fecha_fin->toDateString()) {
+                $fail('Las fechas del docente tienen que estar dentro de las del curso (del '
+                    . $curso->fecha_inicio->format('d/m/Y') . ' al ' . $curso->fecha_fin->format('d/m/Y') . ').');
+            }
+        }];
+    }
+
+    // IBAN en mayúsculas y sin espacios ni guiones, para validarlo y guardarlo siempre igual
+    private function normalizarIban(mixed $iban): mixed
+    {
+        return is_string($iban) ? strtoupper(preg_replace('/[\s-]+/', '', $iban)) : $iban;
+    }
 
     private function datosUsuario(): array
     {

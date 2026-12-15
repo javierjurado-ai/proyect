@@ -1,15 +1,4 @@
-{{--
-    Horario del docente con su disponibilidad (partial curso.partials.horarioDocente), y el estado de la
-    pantalla "Agregar docentes" (tablaDocente). La pantalla de modificar un contrato reutiliza horarioDocente().
 
-    cfg viene de DisponibilidadDocenteService::datosVista():
-      sesionesCurso: [{fecha, dow, tramos: [[ini, fin]]}]   sesiones de este curso (curso_calendario)
-      horarioCurso:  {dias, ini, fin}                       horario que se propone al docente
-      ocupadas:      {persona_id: [{fecha, dow, ini, fin, curso}]}  sus clases en otros cursos esas fechas
-      estados:       {persona_id: {estado, texto, detalle}}  etiqueta de la lista con el horario propuesto
-    Las horas van como "HH:MM" y los días como número ISO (1 = lunes … 7 = domingo).
-    El cálculo de choques es el mismo que hace el servidor al guardar.
---}}
 <script>
     // Copia propiedades con sus getters (el operador ... los convertiría en valores fijos)
     function mezclarAlpine(base, extra) {
@@ -202,6 +191,14 @@
                 this.pendiente = null;
                 this.error = '';
             },
+            // Misma comprobación que App\Rules\Iban, para avisar antes de enviar
+            ibanCorrecto(valor) {
+                const iban = valor.replace(/[\s-]+/g, '').toUpperCase();
+                if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
+                if (iban.startsWith('ES') && !/^ES\d{22}$/.test(iban)) return false;
+                const cifras = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, l => l.charCodeAt(0) - 55);
+                return [...cifras].reduce((resto, c) => (resto * 10 + Number(c)) % 97, 0) === 1;
+            },
             confirmar() {
                 const datos = Object.fromEntries(new FormData(this.$refs.mform));
                 delete datos.curso_id;
@@ -209,6 +206,10 @@
                 const faltan = this.requeridos.filter(c => !datos[c]);
                 if (faltan.length) {
                     this.error = 'Completa todos los campos obligatorios antes de agregar al docente.';
+                    return;
+                }
+                if (!this.ibanCorrecto(datos.IBAN)) {
+                    this.error = 'El IBAN no es correcto. Revisa los números.';
                     return;
                 }
                 if (this.horario.ini >= this.horario.fin) {

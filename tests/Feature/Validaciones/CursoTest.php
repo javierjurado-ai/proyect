@@ -134,20 +134,43 @@ class CursoTest extends TestCase
 
     public function test_docente_fuera_de_las_fechas_del_curso(): void
     {
-        $this->markTestSkipped('PENDIENTE: las fechas del docente no se comparan con las del curso; '
-            . 'se puede asignar un docente que empieza antes o acaba después del curso.');
-
         $curso = $this->cursoDePrueba();
         $this->asignarDocente($curso, ['fecha_inicio' => $curso->fecha_inicio->copy()->subDays(10)->toDateString()])
             ->assertSessionHasErrors('docentes.0.fecha_inicio');
+        $this->asignarDocente($curso, ['fecha_fin' => $curso->fecha_fin->copy()->addDay()->toDateString()])
+            ->assertSessionHasErrors('docentes.0.fecha_fin');
+    }
+
+    public function test_docente_solo_en_una_parte_del_curso(): void
+    {
+        $curso = $this->cursoDePrueba();
+
+        $this->asignarDocente($curso, [
+            'fecha_inicio' => $curso->fecha_inicio->copy()->addDay()->toDateString(),
+            'fecha_fin'    => $curso->fecha_fin->copy()->subDay()->toDateString(),
+        ])->assertSessionDoesntHaveErrors(['docentes.0.fecha_inicio', 'docentes.0.fecha_fin']);
     }
 
     public function test_docente_iban_no_valido(): void
     {
-        $this->markTestSkipped('PENDIENTE: el IBAN solo se comprueba como texto (en vuestra BD hay IBAN como «4234»); '
-            . 'no se validan el formato ni los dígitos de control.');
+        // Sin formato, con una cifra cambiada, español corto y con letras en la cuenta
+        foreach (['4234', 'ES9121000418450200051333', 'ES912100041845020005133', 'ES91210004184502000513AB'] as $mal) {
+            $this->asignarDocente($this->cursoDePrueba(), ['IBAN' => $mal])->assertSessionHasErrors('docentes.0.IBAN');
+        }
+    }
 
-        $this->asignarDocente($this->cursoDePrueba(), ['IBAN' => '4234'])->assertSessionHasErrors('docentes.0.IBAN');
+    public function test_docente_iban_con_espacios_y_minusculas_se_guarda_limpio(): void
+    {
+        $curso = $this->cursoDePrueba();
+
+        $this->asignarDocente($curso, ['IBAN' => 'es91 2100 0418 4502 0005 1332'])->assertSessionHasNoErrors();
+        $this->assertSame('ES9121000418450200051332', DB::table('curso_docente')->where('curso_id', $curso->id)->value('IBAN'));
+    }
+
+    public function test_docente_iban_extranjero_valido(): void
+    {
+        $this->asignarDocente($this->cursoDePrueba(), ['IBAN' => 'GB82 WEST 1234 5698 7654 32'])
+            ->assertSessionDoesntHaveErrors('docentes.0.IBAN');
     }
 
     /* ---------------- Alumnos ---------------- */
