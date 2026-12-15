@@ -40,6 +40,13 @@
                            placeholder="{{ $aula?->clave_control ? 'Guardada (en blanco, no cambia)' : '' }}" class="{{ $campoPlat }}" @disabled(! $editablePlat)>
                 </label>
             </div>
+            @if ($aula?->claveIlegible())
+                {{-- Se cifró con otro APP_KEY (otra copia de la BD o clave regenerada): no se puede mostrar --}}
+                <p class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    La clave guardada no se puede leer (se cifró con otra clave de la aplicación).
+                    Escríbela de nuevo para sustituirla.
+                </p>
+            @endif
             @if ($aula?->clave_control)
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <details>
