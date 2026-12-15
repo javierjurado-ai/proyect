@@ -9,10 +9,12 @@ use App\Models\Centro;
 use App\Models\Coste;
 use App\Models\Curso;
 use App\Models\CursoAlumno;
+use App\Models\CursoAlumnoPersonaRegitro;
 use App\Models\EmpresaCcc;
 use App\Models\CursoCalendario;
 use App\Models\CursoContacto;
 use App\Models\CursoDocente;
+use App\Models\CursoDocentePersonaRegistro;
 use App\Models\CursoPersonaRegistro;
 use App\Models\Empresa;
 use App\Models\EmpresaRLT;
@@ -58,7 +60,7 @@ class CursoService
         private BonificacionService $bonificacion,
         private LimitesImparticionService $limites,
         private DisponibilidadDocenteService $disponibilidadDocente,
-        private ContratoDocenteService $contratosDocente,        
+        private ContratoDocenteService $contratosDocente,
         private DisponibilidadAulaService $disponibilidadAula,
     ) {}
 
@@ -373,7 +375,7 @@ class CursoService
         return DB::transaction(function () use ($curso, $datos, $cal, $personaId) {
             $antes = $curso->only(CalendarioCursoService::CAMPOS);
             $antesFundae = $curso->only(ComunicacionFundaeService::CAMPOS);
-            
+
             $aulaAntes = trim((string) $curso->aula);
             $centroAntes = (int) $curso->centro_id;
 
@@ -582,7 +584,7 @@ class CursoService
     }
 
     // Matricula alumnos (ya validados). Ignora a los que ya estaban. Devuelve cuántos se han añadido.
-    public function matricularAlumnos(Curso $curso, array $alumnos): int
+    public function matricularAlumnos(Curso $curso, array $alumnos, int $personaId): int
     {
         $this->comprobarCursoAdmiteParticipantes($curso);
         foreach ($alumnos as $datosAlumno) {
@@ -599,17 +601,16 @@ class CursoService
         $this->limites->comprobarPlazas($curso, $nuevos);
         $horasCurso = $this->limites->horasTotales($curso);
 
-        DB::transaction(function () use ($alumnos, $curso, $yaMatriculadas, $horasCurso, &$guardados) {
+        DB::transaction(function () use ($alumnos, $curso, $yaMatriculadas, $horasCurso, $personaId, &$guardados) {
             foreach ($alumnos as $datos) {
                 if (in_array((int) $datos['persona_id'], $yaMatriculadas, true)) {
                     continue;
                 }
                 [$jornada, $horasJornada] = $this->horasEnJornada($datos, $horasCurso);
 
-                // Quien se matricula pasa a tener el rol ALUMNO (si no lo tenía ya)
                 Persona::find($datos['persona_id'])?->roles()->syncWithoutDetaching([Rol::idDePersona(TipoRol::Alumno)]);
 
-                CursoAlumno::create([
+                $cursoAlumno = CursoAlumno::create([
                     'curso_id'                              => $curso->id,
                     'persona_id'                            => $datos['persona_id'],
                     'empresa_id'                            => $datos['empresa_id'],
@@ -629,6 +630,13 @@ class CursoService
                     'grupo_cotizacion'                      => ($datos['grupo_cotizacion'] ?? '') !== '' ? (int) $datos['grupo_cotizacion'] : null,
                 ]);
 
+                CursoAlumnoPersonaRegitro::create([
+                    'tipo_registro'   => TipoRegistro::Alta,
+                    'fecha'           => now()->toDateString(),
+                    'tiempo'          => now()->format('H:i:s'),
+                    'curso_alumno_id' => $cursoAlumno->id,
+                    'persona_id'      => $personaId, // quién lo matricula
+                ]);
                 $guardados++;
             }
         });
@@ -665,7 +673,7 @@ class CursoService
     }
 
     // Asigna docentes (ya validados). Ignora a los que ya estaban. Devuelve cuántos se han añadido.
-    public function asignarDocentes(Curso $curso, array $docentes): int
+    public function asignarDocentes(Curso $curso, array $docentes, int $personaId): int
     {
         $this->comprobarCursoAdmiteParticipantes($curso);
         foreach ($docentes as $datosDocente) {
@@ -676,7 +684,7 @@ class CursoService
         $yaAsignados = CursoDocente::where('curso_id', $curso->id)->pluck('persona_id')->all();
         $guardados = 0;
 
-        DB::transaction(function () use ($docentes, $curso, $yaAsignados, &$guardados) {
+        DB::transaction(function () use ($docentes, $curso, $yaAsignados, $personaId, &$guardados) {
             foreach ($docentes as $datos) {
                 if (in_array((int) $datos['persona_id'], $yaAsignados, true)) {
                     continue;
@@ -722,7 +730,13 @@ class CursoService
 
                 // Al contrato en vigor que tenga con esa empresa o, si no tiene, a uno nuevo
                 $this->contratosDocente->asignarContrato($cursoDocente);
-
+                CursoDocentePersonaRegistro::create([
+                    'tipo_registro'    => TipoRegistro::Alta,
+                    'fecha'            => now()->toDateString(),
+                    'tiempo'           => now()->format('H:i:s'),
+                    'curso_docente_id' => $cursoDocente->id,
+                    'persona_id'       => $personaId, // quién lo asigna
+                ]);
                 $guardados++;
             }
         });

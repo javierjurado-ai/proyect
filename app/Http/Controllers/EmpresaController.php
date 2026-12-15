@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Empresa;
 use App\Models\EmpresaCcc;
+use App\Models\Persona;
 use App\Models\Rol;
 use App\Services\EmpresaService;
 use Illuminate\Database\QueryException;
@@ -91,12 +92,18 @@ class EmpresaController extends Controller
         $datos = $request->validate($this->reglas(null, true), $this->mensajes());
 
         try {
-            $this->empresaService->crear($datos);
+            $this->empresaService->crear($datos, $this->personaActualId());
 
             return redirect()->route('empresa.indice')->with('ok', 'Empresa guardada correctamente.');
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se ha podido guardar la empresa.');
         }
+    }
+
+    // Persona del usuario conectado (la FK persona_id está en la tabla de usuarios)
+    private function personaActualId(): ?int
+    {
+        return Auth::user()?->persona_id;
     }
 
     // Formulario de edición
@@ -118,10 +125,10 @@ class EmpresaController extends Controller
         $empresa = Empresa::with('roles')->findOrFail($id);
         $this->comprobarVisible($empresa);
 
-        $datos = $request->validate($this->reglas($empresa->id, true), $this->mensajes());
+        $datos = $request->validate($this->reglas($empresa->id, true), $this->mensajes(),);
 
         try {
-            $this->empresaService->actualizar($empresa, $datos, $this->rolActual());
+            $this->empresaService->actualizar($empresa, $datos, $this->rolActual(), $this->personaActualId());
 
             return redirect()->route('empresa.indice')->with('ok', 'Empresa actualizada correctamente.');
         } catch (Throwable $e) {
@@ -171,7 +178,7 @@ class EmpresaController extends Controller
             'dias_vencimiento'   => 'sometimes|integer|min:0|max:365',
             'telefono'           => 'nullable|string|max:20',
             'total_trabajadores' => 'nullable|integer|min:0',
-            'sector'             => 'nullable|string|max:80',            
+            'sector'             => 'nullable|string|max:80',
             'comercial_id'       => ['nullable', 'integer', Rule::in($this->empresaService->comerciales()->keys()->all())],
             'activo'             => 'sometimes|boolean',
             'fecha_creacion'     => 'nullable|date|before_or_equal:today',

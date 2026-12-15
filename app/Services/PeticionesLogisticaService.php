@@ -13,9 +13,11 @@ use App\Models\Enums\EstadoLogistica;
 use App\Models\Enums\EstadoSerie;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\TipoMovimiento;
+use App\Models\Enums\TipoRegistro;
 use App\Models\Formacion;
 use App\Models\Persona;
 use App\Models\PeticionesLogistica;
+use App\Models\PeticionesLogisticaPersonaRegistro;
 use App\Models\Rol;
 use App\Models\Stock;
 use DomainException;
@@ -196,6 +198,14 @@ class PeticionesLogisticaService
             // Fija el precio y el importe del alquiler de lo que ha salido
             $this->alquilerService->guardar($peticion->fresh('peticionProductos.articulo', 'curso'));
 
+            PeticionesLogisticaPersonaRegistro::create([
+                'tipo_registro'           => TipoRegistro::Servido,
+                'fecha'                   => now()->toDateString(),
+                'tiempo'                  => now()->format('H:i:s'),
+                'peticiones_logistica_id' => $peticion->id,
+                'persona_id'              => $personaId,
+            ]);
+
             return $peticion;
         });
 
@@ -274,6 +284,14 @@ class PeticionesLogisticaService
                 $peticion->estado = EstadoLogistica::Devuelta;
                 $peticion->save();
             }
+
+            PeticionesLogisticaPersonaRegistro::create([
+                'tipo_registro'           => TipoRegistro::Devuelto,
+                'fecha'                   => now()->toDateString(),
+                'tiempo'                  => now()->format('H:i:s'),
+                'peticiones_logistica_id' => $peticion->id,
+                'persona_id'              => $personaId,
+            ]);
 
             return [$peticion, $creadas];
         });
@@ -592,6 +610,13 @@ class PeticionesLogisticaService
             foreach ($datos['productos'] as $p) {
                 $peticion->peticionProductos()->create($p);
             }
+            PeticionesLogisticaPersonaRegistro::create([
+                'tipo_registro'           => TipoRegistro::SolicitarTranspaso,
+                'fecha'                   => now()->toDateString(),
+                'tiempo'                  => now()->format('H:i:s'),
+                'peticiones_logistica_id' => $peticion->id,
+                'persona_id'              => $personaId,
+            ]);
         });
     }
 

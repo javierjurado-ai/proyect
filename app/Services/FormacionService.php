@@ -9,7 +9,9 @@ use App\Models\Curso;
 use App\Models\Empresa;
 use App\Models\Enums\Modalidad;
 use App\Models\Enums\NivelFormacion;
+use App\Models\Enums\TipoRegistro;
 use App\Models\Formacion;
+use App\Models\FormacionPersonaRegistro;
 use App\Models\Persona;
 use App\Models\Presupuesto;
 use App\Models\Rol;
@@ -19,6 +21,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use DomainException;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Listado, alta, edición y baja de las formaciones.
@@ -35,22 +38,29 @@ class FormacionService
     // $filtros sale de filtrosDe(); sin filtros devuelve el listado completo, como antes.
     public function paginar(array $filtros = []): LengthAwarePaginator
     {
-        $f = $filtros + ['formacionNombre' => '', 'codigoAccion' => '', 'activo' => '',
-            'fInicio' => '', 'fFin' => '', 'empresaFormadora' => '', 'modalidad' => ''];
+        $f = $filtros + [
+            'formacionNombre' => '',
+            'codigoAccion' => '',
+            'activo' => '',
+            'fInicio' => '',
+            'fFin' => '',
+            'empresaFormadora' => '',
+            'modalidad' => ''
+        ];
 
         // Filtros de sus cursos: sale la formación si tiene algún curso que los cumpla
         $hayFiltroCurso = $f['fInicio'] !== '' || $f['fFin'] !== '' || $f['empresaFormadora'] !== '' || $f['modalidad'] !== '';
 
         return Formacion::withCount('cursos')
-            ->when($f['formacionNombre'] !== '', fn ($q) => $q->where('nombre', 'like', "%{$f['formacionNombre']}%"))
-            ->when($f['codigoAccion'] !== '', fn ($q) => $q->where('codigo_accion', 'like', "%{$f['codigoAccion']}%"))
-            ->when($f['activo'] !== '', fn ($q) => $q->where('activo', (int) $f['activo']))
-            ->when($hayFiltroCurso, fn ($q) => $q->whereHas('cursos', function ($c) use ($f) {
+            ->when($f['formacionNombre'] !== '', fn($q) => $q->where('nombre', 'like', "%{$f['formacionNombre']}%"))
+            ->when($f['codigoAccion'] !== '', fn($q) => $q->where('codigo_accion', 'like', "%{$f['codigoAccion']}%"))
+            ->when($f['activo'] !== '', fn($q) => $q->where('activo', (int) $f['activo']))
+            ->when($hayFiltroCurso, fn($q) => $q->whereHas('cursos', function ($c) use ($f) {
                 // Mismo criterio de fechas que en Cursos: el curso se solapa con el periodo
-                $c->when($f['fInicio'] !== '', fn ($s) => $s->whereDate('fecha_fin', '>=', $f['fInicio']))
-                    ->when($f['fFin'] !== '', fn ($s) => $s->whereDate('fecha_inicio', '<=', $f['fFin']))
-                    ->when($f['empresaFormadora'] !== '', fn ($s) => $s->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', "%{$f['empresaFormadora']}%")))
-                    ->when($f['modalidad'] !== '', fn ($s) => $s->where('modalidad', $f['modalidad']));
+                $c->when($f['fInicio'] !== '', fn($s) => $s->whereDate('fecha_fin', '>=', $f['fInicio']))
+                    ->when($f['fFin'] !== '', fn($s) => $s->whereDate('fecha_inicio', '<=', $f['fFin']))
+                    ->when($f['empresaFormadora'] !== '', fn($s) => $s->whereHas('empresa', fn($e) => $e->where('nombre', 'like', "%{$f['empresaFormadora']}%")))
+                    ->when($f['modalidad'] !== '', fn($s) => $s->where('modalidad', $f['modalidad']));
             }))
             ->orderBy('nombre')
             ->paginate(Paginacion::POR_PAGINA)
@@ -78,7 +88,7 @@ class FormacionService
             'formacionesFiltro' => Formacion::orderBy('nombre')->pluck('nombre'),
             'empresasFiltro'    => Empresa::whereHas('cursos')->orderBy('nombre')->pluck('nombre'),
             'modalidadesFiltro' => collect(Modalidad::cases())
-                ->mapWithKeys(fn ($m) => [$m->value => ucfirst(strtolower($m->value))]),
+                ->mapWithKeys(fn($m) => [$m->value => ucfirst(strtolower($m->value))]),
         ];
     }
 
@@ -135,9 +145,24 @@ class FormacionService
     /*  Crear, actualizar y eliminar                                       */
     /* ------------------------------------------------------------------ */
 
-    public function crear(array $datos): Formacion
+    public function crear(array $datos, ?int $personaId = null): Formacion
     {
-        return Formacion::create($this->normalizar($datos));
+        // Persona que crea la formación (por defecto, la del usuario autenticado)
+        $personaId ??= Auth::user()?->persona?->id;
+
+        return DB::transaction(function () use ($datos, $personaId) {
+            $formacion = Formacion::create($this->normalizar($datos));
+
+            FormacionPersonaRegistro::create([
+                'tipo_registro' => TipoRegistro::Alta,              // o tu enum, p. ej. TipoRegistro::Alta->value
+                'fecha'         => now()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'formacion_id'  => $formacion->id,
+                'persona_id'    => $personaId,          // quién la crea
+            ]);
+
+            return $formacion;
+        });
     }
 
     /**
@@ -145,18 +170,21 @@ class FormacionService
      * Si algún grupo ya tiene el inicio comunicado a FUNDAE, no deja cambiar el código, la modalidad,
      * el nivel ni las horas (lanza DomainException): para eso hay que crear otra acción.
      */
-    public function actualizar(Formacion $formacion, array $datos): Formacion
+    public function actualizar(Formacion $formacion, array $datos, ?int $personaId = null): Formacion
     {
         $datos = $this->normalizar($datos, $formacion);
 
-        return DB::transaction(function () use ($formacion, $datos) {
+        // Persona que actualiza la formación (por defecto, la del usuario autenticado)
+        $personaId ??= Auth::user()?->persona?->id;
+
+        return DB::transaction(function () use ($formacion, $datos, $personaId) {
             // Grupos que coinciden con la acción tal como está ahora (antes del cambio)
             $abiertos = $formacion->cursos()->whereNull('cerrado_at')->whereNull('cancelado_at')->get();
-            $coinciden = $abiertos->filter(fn (Curso $c) => $formacion->coincideCon($c))->pluck('id');
+            $coinciden = $abiertos->filter(fn(Curso $c) => $formacion->coincideCon($c))->pluck('id');
 
             $formacion->fill($datos);
             $claves = ['codigo_accion', 'modalidad', 'nivel', 'horas_presenciales', 'horas_teleformacion'];
-            $cambiaClave = collect($claves)->contains(fn ($c) => $formacion->isDirty($c));
+            $cambiaClave = collect($claves)->contains(fn($c) => $formacion->isDirty($c));
 
             if ($cambiaClave && $this->tieneGruposComunicados($formacion)) {
                 throw new DomainException('Esta acción ya tiene grupos comunicados a FUNDAE: no se puede cambiar su código, modalidad, nivel ni horas. Crea una acción nueva.');
@@ -168,7 +196,15 @@ class FormacionService
             // coincidían con ella: un grupo distinto (de antes de este cambio) no se transforma en silencio
             $heredados = $formacion->datosParaGrupo();
             $soloTextos = array_intersect_key($heredados, array_flip(['codigo_accion', 'objetivos', 'contenido']));
-            $abiertos->each(fn (Curso $c) => $c->update($coinciden->contains($c->id) ? $heredados : $soloTextos));
+            $abiertos->each(fn(Curso $c) => $c->update($coinciden->contains($c->id) ? $heredados : $soloTextos));
+
+            FormacionPersonaRegistro::create([
+                'tipo_registro' => TipoRegistro::Modificacion,      // o tu enum, p. ej. TipoRegistro::Modificacion->value
+                'fecha'         => now()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'formacion_id'  => $formacion->id,
+                'persona_id'    => $personaId,          // quién la actualiza
+            ]);
 
             return $formacion;
         });
@@ -243,9 +279,9 @@ class FormacionService
     public function opcionesFormulario(): array
     {
         return [
-            'areas'       => AreaProfesional::orderBy('codigo')->get()->mapWithKeys(fn ($a) => [$a->id => $a->codigo . ' · ' . $a->descripcion])->all(),
+            'areas'       => AreaProfesional::orderBy('codigo')->get()->mapWithKeys(fn($a) => [$a->id => $a->codigo . ' · ' . $a->descripcion])->all(),
             'modalidades' => ['PRESENCIAL' => 'Presencial', 'TELEFORMACION' => 'Teleformación', 'MIXTA' => 'Mixta'],
-            'niveles'     => collect(NivelFormacion::cases())->mapWithKeys(fn ($n) => [$n->value => $n->texto()])->all(),
+            'niveles'     => collect(NivelFormacion::cases())->mapWithKeys(fn($n) => [$n->value => $n->texto()])->all(),
         ];
     }
 }

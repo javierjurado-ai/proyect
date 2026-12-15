@@ -209,7 +209,11 @@ class CursoController extends Controller
         ]);
 
         try {
-            $guardados = $this->cursoService->matricularAlumnos($curso, $request->input('alumnos'));
+            $guardados = $this->cursoService->matricularAlumnos(
+                $curso,
+                $request->input('alumnos'),
+                Auth::user()->persona_id
+            );
 
             return redirect()
                 ->route('curso.visualizar', $curso)
@@ -223,7 +227,7 @@ class CursoController extends Controller
     {
         if (is_array($request->input('docentes'))) {
             $request->merge(['docentes' => array_map(
-                fn ($d) => is_array($d) && isset($d['IBAN']) ? ['IBAN' => $this->normalizarIban($d['IBAN'])] + $d : $d,
+                fn($d) => is_array($d) && isset($d['IBAN']) ? ['IBAN' => $this->normalizarIban($d['IBAN'])] + $d : $d,
                 $request->input('docentes')
             )]);
         }
@@ -261,7 +265,11 @@ class CursoController extends Controller
         ]);
 
         try {
-            $guardados = $this->cursoService->asignarDocentes($curso, $request->input('docentes'));
+            $guardados = $this->cursoService->asignarDocentes(
+                $curso,
+                $request->input('docentes'),
+                Auth::user()->persona_id
+            );
 
             return redirect()
                 ->route('curso.visualizar', $curso)
