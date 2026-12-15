@@ -895,17 +895,9 @@ class CursoService
         return Aula::all();
     }
 
-    // Desplegables del formulario de aula
     public function datosFormularioAula(): array
     {
-        // [id => "acción/grupo - formación"]
-        $cursos = Curso::with('formacion')->orderBy('codigo_accion')->orderBy('codigo_grupo')->get()
-            ->mapWithKeys(fn($c) => [
-                $c->id => $c->codigo_accion . '/' . $c->codigo_grupo . ($c->formacion ? ' - ' . $c->formacion->nombre : ''),
-            ]);
-
         return [
-            'cursos'  => $cursos,
             'estados' => $this->opcionesEnum(EstadoAula::cases()),
             'usos'    => $this->opcionesEnum(UsoAula::cases()),
         ];

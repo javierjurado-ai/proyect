@@ -13,7 +13,7 @@
 
     @if ($aulas->isEmpty())
         <div class="rounded-lg border border-dashed border-stone-300 p-8 text-center text-stone-500">
-            Todavía no hay aulas asociadas a los cursos de este centro.
+            Todavía no hay aulas registradas en este centro.
         </div>
     @else
         <div class="overflow-x-auto">

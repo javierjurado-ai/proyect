@@ -756,7 +756,6 @@ class CursoController extends Controller
     private function reglasAula(): array
     {
         return [
-            'curso_id'      => 'nullable|integer|exists:curso,id',
             'nombre_aula'   => 'required|string|max:45',
             'capacidad'     => 'required|integer|min:1',
             'estado'        => ['required', Rule::enum(EstadoAula::class)],
@@ -773,7 +772,6 @@ class CursoController extends Controller
             'max'             => 'Máximo :max caracteres.',
             'integer'         => 'Debe ser un número entero.',
             'enum'            => 'El valor elegido no es válido.',
-            'curso_id.exists' => 'El curso elegido no existe.',
             'capacidad.min'   => 'La capacidad debe ser al menos :min.',
             'dimension.min'   => 'La dimensión no puede ser negativa.',
         ];
