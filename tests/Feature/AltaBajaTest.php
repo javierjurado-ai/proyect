@@ -81,13 +81,17 @@ class AltaBajaTest extends TestCase
     {
         $this->entrarComo('admin');
         $docente = $this->personaConRol(TipoRol::Docente);
-        $ficha   = route('docente.visualizar', $docente);
+        // Con las comillas: así /view/docentes/1 no coincide con /view/docentes/10, /11...
+        $enlace  = 'href="' . route('docente.visualizar', $docente) . '"';
 
         $this->estados->darDeBaja($docente, TipoRol::Docente);
 
-        $this->get('/view/docentes')->assertOk()->assertDontSee($ficha, false);
-        $this->get('/view/docentes?situacion=baja')->assertOk()->assertSee($ficha, false);
-        $this->get('/view/docentes?situacion=todos')->assertOk()->assertSee($ficha, false);
+        // Se busca por su DNI/NIE para que salga en la primera página (el listado va de 10 en 10)
+        $buscar = urlencode($docente->DNI ?: $docente->NIE);
+
+        $this->get("/view/docentes?buscar={$buscar}")->assertOk()->assertDontSee($enlace, false);
+        $this->get("/view/docentes?buscar={$buscar}&situacion=baja")->assertOk()->assertSee($enlace, false);
+        $this->get("/view/docentes?buscar={$buscar}&situacion=todos")->assertOk()->assertSee($enlace, false);
     }
 
     public function test_no_hay_ninguna_ruta_para_borrar_personas(): void
