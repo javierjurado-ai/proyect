@@ -144,10 +144,10 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
         Route::get('/view/centro/{centro}/aulas', [CentroController::class, 'crearTablaPorAula'])->name('centro.aulas');
 
         // Pedir material para el curso: el comercial no (solo administrador y coordinador)
-        Route::get('/curso/{curso}/formularioLogistica', [CursoController::class, 'crearFormularioLogistica'])->name('curso.logistica.formularioLogistica')->middleware('rol:ADMINISTRADOR,COORDINADOR');
-        Route::post('/curso/{curso}/carrito', [CursoController::class, 'crearPeticionLogistica'])->name('curso.logistica.crearPeticionLogistica')->middleware('rol:ADMINISTRADOR,COORDINADOR');
-        Route::post('/curso/{curso}/logistica/enviar', [CursoController::class, 'enviarPeticionesLogistica'])->name('curso.logistica.enviar')->middleware('rol:ADMINISTRADOR,COORDINADOR');
-        Route::delete('/curso/{curso}/carrito/{linea}', [CursoController::class, 'quitarLineaLogistica'])->name('curso.logistica.quitar')->middleware('rol:ADMINISTRADOR,COORDINADOR')->whereNumber('linea');
+        Route::get('/curso/{curso}/formularioLogistica', [CursoController::class, 'crearFormularioLogistica'])->name('curso.logistica.formularioLogistica')->middleware('rol:ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR');
+        Route::post('/curso/{curso}/carrito', [CursoController::class, 'crearPeticionLogistica'])->name('curso.logistica.crearPeticionLogistica')->middleware('rol:ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR');
+        Route::post('/curso/{curso}/logistica/enviar', [CursoController::class, 'enviarPeticionesLogistica'])->name('curso.logistica.enviar')->middleware('rol:ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR');
+        Route::delete('/curso/{curso}/carrito/{linea}', [CursoController::class, 'quitarLineaLogistica'])->name('curso.logistica.quitar')->middleware('rol:ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR')->whereNumber('linea');
 
         // Rutas web para la gestión de Formaciones (Editar, Actualizar y Eliminar)
         Route::get('/view/listadoFormacion', [FormacionController::class, 'indice'])->name('formacion.indice');
@@ -304,7 +304,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
     });
 
     // CRM comercial: contactos, seguimiento, encomienda, agenda
-    Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COMERCIAL,SUPERADMINISTRADOR')->group(function () {
         Route::get('/view/agenda', [ComercialController::class, 'agenda'])->name('comercial.agenda');
         Route::post('/empresa/{empresa}/contactos', [ComercialController::class, 'guardarContacto'])->name('empresa.contacto.guardarContacto');
         Route::put('/empresa/{empresa}/contactos/{contacto}', [ComercialController::class, 'guardarContacto'])->name('empresa.contacto.actualizarContacto');
@@ -314,10 +314,10 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
         Route::post('/empresa/{empresa}/encomienda', [ComercialController::class, 'encomienda'])->name('empresa.encomienda');
         Route::post('/empresa/rapida', [EmpresaController::class, 'crearRapida'])->name('empresa.crearRapida');
     });
-    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL,SUPERADMINISTRADOR')->group(function () {
         Route::get('/empresa/{empresa}/encomienda', [ComercialController::class, 'descargarEncomienda'])->name('empresa.encomienda.descargar');
     });
-    Route::middleware('rol:ADMINISTRADOR')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,SUPERADMINISTRADOR')->group(function () {
         Route::get('/view/objetivos-comerciales', [ComercialController::class, 'objetivos'])->name('comercial.objetivos');
         Route::post('/view/objetivos-comerciales', [ComercialController::class, 'guardarObjetivos'])->name('comercial.objetivos.guardar');
     });
@@ -350,7 +350,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
     });
 
     // Compras (facturas de proveedores): solo LOGISTA (las suyas) y ADMINISTRADOR (todas)
-    Route::middleware('rol:ADMINISTRADOR,LOGISTA')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,LOGISTA,SUPERADMINISTRADOR')->group(function () {
         Route::get('/view/compras', [FacturaEmpresaProveedoraController::class, 'indice'])->name('compra.indice');
         Route::get('/view/compras/crear', [FacturaEmpresaProveedoraController::class, 'crearFormulario'])->name('compra.formularioCompra');
         Route::post('/view/compras', [FacturaEmpresaProveedoraController::class, 'agregarFacturaProveedora'])->name('compra.agregarCompra');
