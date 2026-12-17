@@ -45,6 +45,15 @@
                         label="Fecha *"
                         type="date"
                         :value="$fecha($dia->fecha ?? request('fecha'))" />
+
+                    {{-- Curso mixto: cada día es presencial o de teleformación --}}
+                    @if ($curso->modalidad === \App\Models\Enums\Modalidad::Mixta)
+                        <x-formulario.seleccion
+                            name="modalidad"
+                            label="Modalidad del día *"
+                            :options="['PRESENCIAL' => 'Presencial', 'TELEFORMACION' => 'Teleformación']"
+                            :value="$dia->modalidad?->value ?? 'PRESENCIAL'" />
+                    @endif
                 </div>
             </fieldset>
 

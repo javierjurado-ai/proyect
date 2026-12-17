@@ -1,5 +1,4 @@
 @php
-    'empresasIncompletas' => $this->empresaService->incompletas(),
     $tareas = [
         ['etiqueta' => 'Urgente',   'color' => 'rojo',  'titulo' => 'Comunicación FUNDAE sin enviar', 'detalle' => 'Fecha límite: mañana',  'accion' => 'Revisar', 'href' => '/comunicacionFundae/listar'],
         ['etiqueta' => 'Pendiente', 'color' => 'ambar', 'titulo' => 'Asignar aula a 2 cursos',        'detalle' => 'Cursos sin aula',       'accion' => 'Asignar', 'href' => route('curso.crearTablaCurso')],

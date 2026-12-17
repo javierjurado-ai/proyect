@@ -698,8 +698,9 @@ class CursoController extends Controller
             'codigo_grupo'            => ['required', 'string', 'max:45', $grupoUnico],
             'fecha_inicio'            => 'required|date',
             'fecha_fin'               => 'required|date|after_or_equal:fecha_inicio',
-            'hora_inicio'             => $hora,
-            'hora_final'              => $hora . '|after:hora_inicio',
+            // En turno mixto cada día lleva su horario: si se deja vacío, se saca de los días (CursoService::conHorarioDeLosDias)
+            'hora_inicio'             => str_replace('required', 'required_unless:turno,MIXTO|nullable', $hora),
+            'hora_final'              => str_replace('required', 'required_unless:turno,MIXTO|nullable', $hora) . '|after:hora_inicio',
             'turno'                   => ['required', Rule::enum(Turno::class)],
             'aula'                    => 'nullable|string|max:45|required_unless:modalidad,TELEFORMACION',
             'tecnico_comunidad'       => 'required|string|max:45',
@@ -739,11 +740,23 @@ class CursoController extends Controller
         return [
             'generar_calendario' => 'nullable|boolean',
             'calendario_modo'    => $generar . 'required|in:semana,alterno',
-            'dias_semana'        => $generar . 'exclude_unless:calendario_modo,semana|required|array|min:1',
+            // Con la tabla de días se pueden desmarcar todos los días de la semana y poner solo días sueltos
+            'dias_semana'        => $generar . 'exclude_unless:calendario_modo,semana|required_without:dias|array',
             'dias_semana.*'      => 'integer|between:1,7|distinct',
             // Segundo tramo: solo con turno partido, y entonces obligatorio
             'hora_inicio2'       => $generar . 'exclude_unless:turno,PARTIDO|required|date_format:H:i|after_or_equal:hora_final',
             'hora_final2'        => $generar . 'exclude_unless:turno,PARTIDO|required|date_format:H:i|after:hora_inicio2',
+
+            // Días revisados uno a uno (tabla del apartado Calendario). Si llegan, se guardan tal cual en vez del patrón.
+            // En turno mixto son obligatorios: cada día tiene su horario.
+            'dias'                => $generar . 'required_if:turno,MIXTO|nullable|array|max:366',
+            'dias.*.fecha'        => $generar . 'required|date|distinct|after_or_equal:fecha_inicio|before_or_equal:fecha_fin',
+            'dias.*.hora_inicio1' => $generar . 'required|date_format:H:i',
+            'dias.*.hora_fin1'    => $generar . 'required|date_format:H:i|after:dias.*.hora_inicio1',
+            'dias.*.hora_inicio2' => $generar . 'nullable|required_with:dias.*.hora_fin2|date_format:H:i|after_or_equal:dias.*.hora_fin1',
+            'dias.*.hora_fin2'    => $generar . 'nullable|required_with:dias.*.hora_inicio2|date_format:H:i|after:dias.*.hora_inicio2',
+            // Solo en cursos mixtos: qué días son presenciales y cuáles de teleformación
+            'dias.*.modalidad'    => $generar . 'nullable|in:PRESENCIAL,TELEFORMACION',
         ];
     }
 
@@ -758,6 +771,17 @@ class CursoController extends Controller
             'hora_inicio2.after_or_equal' => 'El segundo tramo debe empezar después de que acabe el primero.',
             'hora_final2.after'           => 'La hora final debe ser posterior a la de inicio.',
             'date_format'                 => 'La hora debe tener el formato HH:MM.',
+            'dias.required_if'            => 'En turno mixto añade los días de clase con su horario.',
+            'dias.*.fecha.distinct'       => 'Hay un día repetido en el calendario.',
+            'dias.*.fecha.after_or_equal' => 'Hay días anteriores a la fecha de inicio del curso.',
+            'dias.*.fecha.before_or_equal' => 'Hay días posteriores a la fecha de fin del curso.',
+            'dias.*.hora_inicio1.required' => 'Falta la hora de inicio de algún día.',
+            'dias.*.hora_fin1.required'   => 'Falta la hora de fin de algún día.',
+            'dias.*.hora_fin1.after'      => 'En algún día la hora de fin es anterior a la de inicio.',
+            'dias.*.hora_inicio2.after_or_equal' => 'En algún día el segundo tramo empieza antes de que acabe el primero.',
+            'dias.*.hora_fin2.after'      => 'En algún día el segundo tramo acaba antes de empezar.',
+            'dias.*.hora_inicio2.required_with' => 'Si un día tiene segundo tramo, indica inicio y fin.',
+            'dias.*.hora_fin2.required_with' => 'Si un día tiene segundo tramo, indica inicio y fin.',
         ];
     }
 
@@ -782,6 +806,10 @@ class CursoController extends Controller
             'hora_fin1'    => ['required', 'date_format:H:i', 'after:hora_inicio1'],
             'hora_inicio2' => ['nullable', 'required_with:hora_fin2', 'date_format:H:i', 'after_or_equal:hora_fin1'],
             'hora_fin2'    => ['nullable', 'required_with:hora_inicio2', 'date_format:H:i', 'after:hora_inicio2'],
+            // Solo en cursos mixtos: el día es presencial o de teleformación
+            'modalidad'    => $curso->modalidad === Modalidad::Mixta
+                ? ['required', Rule::in([Modalidad::Presencial->value, Modalidad::Teleformacion->value])]
+                : ['exclude'],
         ];
     }
 

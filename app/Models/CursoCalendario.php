@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Enums\Modalidad;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -19,13 +20,25 @@ class CursoCalendario extends Model
         'hora_fin1',
         'hora_inicio2',
         'hora_fin2',
+        'modalidad',          // solo en cursos MIXTOS: PRESENCIAL o TELEFORMACION (null = la del curso)
         'firmas_documento',
     ];
 
     protected $casts = [
-        'fecha' => 'date',
-        
+        'fecha'     => 'date',
+        'modalidad' => Modalidad::class,
     ];
+
+    // ¿Es un día de teleformación? En un curso mixto se elige día a día (sin elegir cuenta como presencial)
+    public function esTeleformacion(?Curso $curso = null): bool
+    {
+        if ($this->modalidad) {
+            return $this->modalidad === Modalidad::Teleformacion;
+        }
+        $curso ??= $this->curso;
+
+        return $curso?->modalidad === Modalidad::Teleformacion;
+    }
 
     public function curso(): BelongsTo
     {

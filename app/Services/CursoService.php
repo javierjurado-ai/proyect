@@ -336,6 +336,8 @@ class CursoService
             $datos['aula'] = 'Online';
         }
 
+        $datos = $this->conHorarioDeLosDias($datos, $cal);
+
         return DB::transaction(function () use ($datos, $cal, $personaId) {
             $datos = $this->conAccionDelPresupuesto($datos);
             $datos = $this->conDatosDeAccion($datos);
@@ -389,6 +391,7 @@ class CursoService
             $aulaAntes = trim((string) $curso->aula);
             $centroAntes = (int) $curso->centro_id;
 
+            $datos = $this->conHorarioDeLosDias($datos, $cal, $curso);
             $curso->update($this->conDatosDeAccion($datos, $curso) + ['updated_at' => now()]);
 
             $curso->registros()->create([
@@ -951,11 +954,37 @@ class CursoService
     /*  Calendario                                                         */
     /* ------------------------------------------------------------------ */
 
+    /**
+     * Turno MIXTO: cada día tiene su horario, así que el horario del curso (hora_inicio / hora_final,
+     * obligatorio en la tabla y usado en el XML de FUNDAE) se saca de los días si no se ha puesto.
+     */
+    private function conHorarioDeLosDias(array $datos, array $cal, ?Curso $curso = null): array
+    {
+        if (($datos['turno'] ?? null) !== Turno::Mixto->value || (! empty($datos['hora_inicio']) && ! empty($datos['hora_final']))) {
+            return $datos;
+        }
+
+        [$inicio, $fin] = $this->calendario->horarioDeLosDias($cal['dias'] ?? []);
+        $datos['hora_inicio'] = ! empty($datos['hora_inicio']) ? $datos['hora_inicio'] : ($inicio ?? $curso?->hora_inicio);
+        $datos['hora_final']  = ! empty($datos['hora_final']) ? $datos['hora_final'] : ($fin ?? $curso?->hora_final);
+
+        if (! $datos['hora_inicio'] || ! $datos['hora_final']) {
+            throw new \DomainException('En turno mixto añade al menos un día con su horario en el calendario.');
+        }
+
+        return $datos;
+    }
+
     // Crea los días del calendario con los datos validados del apartado "Calendario"
     public function generarCalendario(Curso $curso, array $cal): int
     {
         if (empty($cal['calendario_modo'])) {
             return 0; // al editar sin marcar "Añadir días al calendario"
+        }
+
+        // Días revisados uno a uno en el formulario (cada uno con su horario y, en mixtos, su modalidad)
+        if (! empty($cal['dias'])) {
+            return $this->calendario->guardarDias($curso, $cal['dias']);
         }
 
         $patron = ['modo' => $cal['calendario_modo'], 'dias' => $cal['dias_semana'] ?? []];
@@ -979,14 +1008,15 @@ class CursoService
     public function actualizarDia(Curso $curso, CursoCalendario $dia, array $datos): CursoCalendario
     {
         return DB::transaction(function () use ($curso, $dia, $datos) {
-            $antesTexto = $dia->fecha->format('d/m/Y') . ' ' . $dia->horario();
+            $modalidadDia = fn (CursoCalendario $d) => $d->modalidad ? ' (' . mb_strtolower($d->modalidad === Modalidad::Teleformacion ? 'teleformación' : 'presencial') . ')' : '';
+            $antesTexto = $dia->fecha->format('d/m/Y') . ' ' . $dia->horario() . $modalidadDia($dia);
             $antesFecha = $dia->fecha->copy();
 
             $dia->update($datos);
             $dia->refresh();
             $this->limites->comprobarCalendario($curso);
 
-            $despuesTexto = $dia->fecha->format('d/m/Y') . ' ' . $dia->horario();
+            $despuesTexto = $dia->fecha->format('d/m/Y') . ' ' . $dia->horario() . $modalidadDia($dia);
             if ($antesTexto !== $despuesTexto) {
                 $this->fundae->alCambiarSesion($curso, 'Sesión ' . $antesTexto . ' → ' . $despuesTexto, min($antesFecha, $dia->fecha));
             }

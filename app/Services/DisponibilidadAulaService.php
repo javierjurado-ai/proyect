@@ -30,7 +30,8 @@ class DisponibilidadAulaService
             return;
         }
 
-        $propias = $curso->calendario()->get();
+        // Los días de teleformación de un curso mixto no ocupan el aula
+        $propias = $curso->calendario()->get()->reject(fn ($s) => $s->esTeleformacion($curso))->values();
 
         if ($propias->isEmpty()) {
             return;
@@ -43,6 +44,7 @@ class DisponibilidadAulaService
             ->where('curso.centro_id', $curso->centro_id)
             ->where('curso.aula', $aula)
             ->whereNull('curso.cancelado_at')
+            ->where(fn ($q) => $q->whereNull('curso_calendario.modalidad')->orWhere('curso_calendario.modalidad', '!=', 'TELEFORMACION'))
             ->whereIn('curso_calendario.fecha', $propias->map(fn ($s) => $s->fecha->toDateString())->all())
             ->select('curso_calendario.*', 'curso.codigo_accion', 'curso.codigo_grupo')
             ->get()
