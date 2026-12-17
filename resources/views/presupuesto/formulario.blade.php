@@ -211,7 +211,7 @@
             const reparto = @json($reparto);
             const empresas = @json($infoEmpresas);
             const contactos = @json($contactos);
-            const horasFormaciones = @json($horasFormaciones);
+            const datosFormaciones = @json($datosFormaciones ?? []);
             const contactoInicial = @json((string) old('contacto_id', $presupuesto->contacto_id ?? ''));
 
             const $ = id => document.getElementById(id);
@@ -322,10 +322,19 @@
                 calcular();
             });
             $('formacion_id').addEventListener('change', () => {
-                const h = horasFormaciones[$('formacion_id').value];
-                if (h) $('horas_totales').value = h;
+                const d = datosFormaciones[$('formacion_id').value];
+                if (d) {
+                    if (d.modalidad) $('modalidad').value = d.modalidad;
+                    if (d.nivel) $('nivel').value = d.nivel;
+                    if (d.horas_totales) $('horas_totales').value = d.horas_totales;
+
+                    $('horas_teleformacion').value = d.modalidad === 'TELEFORMACION'
+                        ? d.horas_totales
+                        : (d.horas_teleformacion || 0);
+                }
                 calcular();
             });
+
             $('btnRepartir').addEventListener('click', repartir);
             // Si el desglose está vacío, se reparte solo al escribir el total
             $('importe_bonificado').addEventListener('change', () => {

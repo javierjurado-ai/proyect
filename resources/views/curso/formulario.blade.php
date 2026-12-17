@@ -504,6 +504,8 @@
                 option.selected = String(p.id) === previo;
                 selectPresupuesto.appendChild(option);
             });
+
+            aplicarFechasPresupuesto();
         };
 
         // El selector de formación es un componente propio: además de los eventos, se vigila su valor
@@ -518,7 +520,30 @@
             }
         }, 300);
 
+        const esNuevoCurso = @json(! isset($curso) || ! $curso->exists);
+        const hayOldFechas = @json(old('fecha_inicio') !== null || old('fecha_fin') !== null);
+        let presupuestoAplicado = String(presupuestoIdActual ?? '');
+
+        const aplicarFechasPresupuesto = () => {
+            if (! esNuevoCurso || hayOldFechas) return;
+
+            const id = String(selectPresupuesto.value || '');
+            const p = todosLosPresupuestos.find(x => String(x.id) === id);
+            if (! p || presupuestoAplicado === id) return;
+
+            presupuestoAplicado = id;
+
+            if (p.fecha_inicio) {
+                fechaIni.value = p.fecha_inicio;
+                fechaIni.dispatchEvent(new Event('change')); // actualiza el min de fecha_fin
+            }
+            if (p.fecha_fin) {
+                fechaFin.value = p.fecha_fin;
+            }
+        };
+
         actualizarPresupuestos();
+        selectPresupuesto?.addEventListener('change', aplicarFechasPresupuesto);
 
         // -------------------------------------------------------------
         // Datos de la acción formativa: el grupo hereda código, modalidad, nivel, horas, objetivos y contenidos

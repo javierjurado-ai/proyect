@@ -329,7 +329,15 @@ class PresupuestoService
             'contactos'        => $contactos,
             'coordinador'      => $this->coordinadorDelPresupuesto($presupuesto, $personaId),
             'formaciones'      => Formacion::where('activo', true)->orderBy('nombre')->pluck('nombre', 'id'),
-            'horasFormaciones' => Formacion::pluck('horas_totales', 'id'),
+            'datosFormaciones' => Formacion::get(['id', 'modalidad', 'nivel', 'horas_totales', 'horas_teleformacion'])
+            ->mapWithKeys(fn($f) => [
+                $f->id => [
+                    'modalidad'           => $f->modalidad?->value,
+                    'nivel'               => $f->nivel?->value,
+                    'horas_totales'       => (float) $f->horas_totales,
+                    'horas_teleformacion' => (float) $f->horas_teleformacion,
+                ],
+            ]),
             'modalidades'      => collect(Modalidad::cases())->mapWithKeys(fn($m) => [$m->value => ucfirst(strtolower($m->value))])->all(),
             'niveles'          => collect(NivelFormacion::cases())->mapWithKeys(fn($n) => [$n->value => $n->texto()])->all(),
             'modulos'          => config('fundae.modulos'),

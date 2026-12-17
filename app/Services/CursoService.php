@@ -117,11 +117,15 @@ class CursoService
     // Devuelve ['cursos' => paginador, 'totalCursos' => int]
     public function listado(array $f, string $rol, int $personaId, int $porPagina = Paginacion::POR_PAGINA): array
     {
-        // Una fila por combinación de curso y empresa cliente.
+        // Clientes del curso: los que vienen de los alumnos y los que vienen del presupuesto (grupo_empresa).
         $parejas = DB::table('curso_alumno')
             ->select('curso_id', 'empresa_id')
             ->whereNotNull('empresa_id')
-            ->distinct();
+            ->union(
+                DB::table('grupo_empresa')
+                    ->select('curso_id', 'empresa_id')
+                    ->whereNotNull('empresa_id')
+            );
 
         $base = Curso::query()
             ->leftJoinSub($parejas, 'ca', 'ca.curso_id', '=', 'curso.id')
@@ -910,17 +914,9 @@ class CursoService
         return Aula::all();
     }
 
-    // Desplegables del formulario de aula
     public function datosFormularioAula(): array
     {
-        // [id => "acción/grupo - formación"]
-        $cursos = Curso::with('formacion')->orderBy('codigo_accion')->orderBy('codigo_grupo')->get()
-            ->mapWithKeys(fn($c) => [
-                $c->id => $c->codigo_accion . '/' . $c->codigo_grupo . ($c->formacion ? ' - ' . $c->formacion->nombre : ''),
-            ]);
-
         return [
-            'cursos'  => $cursos,
             'estados' => $this->opcionesEnum(EstadoAula::cases()),
             'usos'    => $this->opcionesEnum(UsoAula::cases()),
         ];
@@ -1122,6 +1118,8 @@ class CursoService
                     . ' · ' . $p->numero_alumnos . ' alumnos'
                     . ' · ' . $p->horas_totales . ' h'
                     . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €',
+                'fecha_inicio' => $p->fecha_inicio_prevista?->toDateString(),
+                'fecha_fin'    => $p->fecha_fin_prevista?->toDateString(),
             ])
             ->all();
 

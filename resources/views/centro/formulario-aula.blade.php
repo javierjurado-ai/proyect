@@ -36,10 +36,6 @@
                     <x-formulario.entrada name="nombre_aula" label="Nombre del aula *" maxlength="45" required
                         contenedor="md:col-span-2" :value="$aula->nombre_aula ?? ''" />
                     
-                    <x-formulario.seleccion name="curso_id" label="Curso *" :options="$cursos"
-                        :value="$aula->curso_id ?? ''"
-                        placeholder="-- Selecciona un curso --" required />
-
                     <x-formulario.entrada name="capacidad" label="Capacidad (personas) *" type="number" min="1" step="1" required 
                         :value="$aula->capacidad ?? ''" />
                     
@@ -52,7 +48,7 @@
                 <legend class="mb-3 text-sm font-semibold uppercase tracking-wide text-marca-800">Estado y uso</legend>
                 <div class="grid gap-5 grid-cols-1 md:grid-cols-2">
                     <x-formulario.seleccion name="estado" label="Estado *" :options="$estados" 
-                        :value="isset($aula) ? $aula->estado?->value : ''" required />
+                        :value="isset($aula) ? $aula->estado?->value : \App\Models\Enums\EstadoAula::Disponible->value" required />
                     
                     <x-formulario.seleccion name="uso_aula" label="Uso del aula *" :options="$usos" 
                         :value="isset($aula) ? $aula->uso_aula?->value : ''" required />
