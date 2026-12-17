@@ -137,4 +137,9 @@ class Persona extends Model
     {
         return $this->hasMany(PeticionesLogistica::class, 'solicitante_id', 'id');
     }
+    public function registros(): HasMany
+    {
+        return $this->hasMany(UsuarioPersonaRegistro::class, 'persona_id', 'id')
+            ->latest('fecha')->latest('tiempo');
+    }
 }

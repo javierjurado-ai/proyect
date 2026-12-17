@@ -201,7 +201,7 @@ class CursoCoordinacionController extends Controller
         ]);
 
         try {
-            $this->coordinacion->guardarPlataforma($curso, $datos);
+            $this->coordinacion->guardarPlataforma($curso, $datos, Auth::user()->persona_id);
         } catch (Throwable $e) {
             return $this->errorAccion($e, $curso, 'asistencia', 'No se ha podido guardar el acceso a la plataforma.');
         }

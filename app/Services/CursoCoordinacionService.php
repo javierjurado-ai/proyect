@@ -9,11 +9,13 @@ use App\Models\CursoAulaVirtual;
 use App\Models\CursoCalendario;
 use App\Models\CursoDocente;
 use App\Models\CursoDocumento;
+use App\Models\CursoPersonaRegistro;
 use App\Models\DocenteTutoria;
 use App\Models\Empresa;
 use App\Models\EmpresaCcc;
 use App\Models\Enums\EstadoCurso;
 use App\Models\Enums\Tipo;
+use App\Models\Enums\TipoRegistro;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +53,7 @@ class CursoCoordinacionService
 
         if ($justificante) {
             $anterior = $comunicacion->justificante;
-            $this->conArchivo($justificante, "cursos/{$curso->id}/fundae", fn ($ruta) => $comunicacion->update($datos + ['justificante' => $ruta]));
+            $this->conArchivo($justificante, "cursos/{$curso->id}/fundae", fn($ruta) => $comunicacion->update($datos + ['justificante' => $ruta]));
             // El justificante anterior solo se borra cuando el nuevo ya está guardado
             $this->borrarArchivo($anterior);
         } else {
@@ -60,7 +62,7 @@ class CursoCoordinacionService
 
         $aviso = '';
         if ($comunicacion->tipo === Tipo::Inicio) {
-            $incompletos = CursoAlumno::with(['persona', 'empresaCcc'])->where('curso_id', $curso->id)->get()->filter(fn ($a) => $a->datosQueFaltan())->count();
+            $incompletos = CursoAlumno::with(['persona', 'empresaCcc'])->where('curso_id', $curso->id)->get()->filter(fn($a) => $a->datosQueFaltan())->count();
             $aviso = $incompletos ? " Ojo: $incompletos alumnos tienen datos sin rellenar." : '';
         }
         if ($comunicacion->fecha_limite && $comunicacion->fecha_envio->gt($comunicacion->fecha_limite)) {
@@ -95,7 +97,7 @@ class CursoCoordinacionService
     {
         $horasCurso = app(LimitesImparticionService::class)->horasTotales($curso);
         $alumnos = CursoAlumno::where('curso_id', $curso->id)->get()->keyBy('id');
-        $ids = collect($datos)->flatMap(fn ($v) => array_keys((array) $v))->unique();
+        $ids = collect($datos)->flatMap(fn($v) => array_keys((array) $v))->unique();
         $guardados = 0;
 
         DB::transaction(function () use ($datos, $alumnos, $ids, $horasCurso, &$guardados) {
@@ -163,7 +165,7 @@ class CursoCoordinacionService
             throw new DomainException('Este curso no tiene parte en teleformación.');
         }
 
-        $vacio = fn ($v) => $v === '' || $v === null ? null : (float) $v;
+        $vacio = fn($v) => $v === '' || $v === null ? null : (float) $v;
         DB::transaction(function () use ($curso, $actividades, $conexion, $vacio) {
             foreach (CursoAlumno::where('curso_id', $curso->id)->get() as $a) {
                 if (! array_key_exists($a->id, $actividades) && ! array_key_exists($a->id, $conexion)) {
@@ -198,23 +200,33 @@ class CursoCoordinacionService
     }
 
     // Acceso a la plataforma o al aula virtual para los controles de FUNDAE. La clave en blanco deja la que había.
-    public function guardarPlataforma(Curso $curso, array $datos): void
+    public function guardarPlataforma(Curso $curso, array $datos, int $personaId): void
     {
-        $aula = $curso->aulaVirtual ?? new CursoAulaVirtual(['curso_id' => $curso->id]);
-        $aula->fill([
-            'medio'           => $datos['medio'],
-            'url_plataforma'  => $datos['url_plataforma'],
-            'conexion'        => mb_substr($datos['url_plataforma'], 0, 100), // columna antigua obligatoria
-            'usuario_control' => $datos['usuario_control'] ?? null,
-            'contacto'        => $datos['contacto'] ?? '',
-            'telefono'        => $datos['telefono'] ?? '',
-        ]);
-        if (! empty($datos['borrar_clave'])) {
-            $aula->clave_control = null;
-        } elseif (filled($datos['clave_control'] ?? null)) {
-            $aula->clave_control = $datos['clave_control'];
-        }
-        $aula->save();
+        DB::transaction(function () use ($curso, $datos, $personaId) {
+            $aula = $curso->aulaVirtual ?? new CursoAulaVirtual(['curso_id' => $curso->id]);
+            $aula->fill([
+                'medio'           => $datos['medio'],
+                'url_plataforma'  => $datos['url_plataforma'],
+                'conexion'        => mb_substr($datos['url_plataforma'], 0, 100),
+                'usuario_control' => $datos['usuario_control'] ?? null,
+                'contacto'        => $datos['contacto'] ?? '',
+                'telefono'        => $datos['telefono'] ?? '',
+            ]);
+            if (! empty($datos['borrar_clave'])) {
+                $aula->clave_control = null;
+            } elseif (filled($datos['clave_control'] ?? null)) {
+                $aula->clave_control = $datos['clave_control'];
+            }
+            $aula->save();
+
+            CursoPersonaRegistro::create([
+                'tipo_registro' => TipoRegistro::Asistencia,
+                'fecha'         => now()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'curso_id'      => $curso->id,
+                'persona_id'    => $personaId,
+            ]);
+        });
     }
 
     // Datos de la vista curso.coordinacion.hoja-firmas. $dia: id de una sesión o 'todas'
@@ -237,7 +249,7 @@ class CursoCoordinacionService
             throw new DomainException('En teleformación no hay hojas de firmas: sube el registro de conexiones en el expediente.');
         }
         $anterior = $dia->firmas_documento;
-        $this->conArchivo($firmas, "cursos/{$curso->id}/firmas", fn ($ruta) => $dia->update(['firmas_documento' => $ruta]));
+        $this->conArchivo($firmas, "cursos/{$curso->id}/firmas", fn($ruta) => $dia->update(['firmas_documento' => $ruta]));
         $this->borrarArchivo($anterior);
     }
 
@@ -264,9 +276,9 @@ class CursoCoordinacionService
         // La parte en línea no admite justificantes: sin el 75 % de actividades y de conexión no finaliza
         if ($curso->tieneTeleformacion()) {
             $horasTele = (float) $curso->horas_teleformacion;
-            $noLlegan = $alumnos->filter(fn ($a) => ($finalizado[$a->id] ?? 'NO') === 'SI' && ! $this->asistencia->teleformacion($a, $horasTele)['ok']);
+            $noLlegan = $alumnos->filter(fn($a) => ($finalizado[$a->id] ?? 'NO') === 'SI' && ! $this->asistencia->teleformacion($a, $horasTele)['ok']);
             if ($noLlegan->isNotEmpty()) {
-                $nombres = $noLlegan->map(fn ($a) => trim($a->persona?->nombre . ' ' . $a->persona?->primer_apellido))->implode(', ');
+                $nombres = $noLlegan->map(fn($a) => trim($a->persona?->nombre . ' ' . $a->persona?->primer_apellido))->implode(', ');
                 throw new DomainException('No pueden finalizar sin el ' . AsistenciaService::MINIMO . ' % de actividades y '
                     . AsistenciaService::MINIMO . ' % de conexión en la parte en línea (pestaña Asistencia): ' . $nombres . '.');
             }
@@ -336,9 +348,9 @@ class CursoCoordinacionService
 
         $curso->load(['formacion', 'empresa']);
         $alumnos = CursoAlumno::with(['persona', 'empresa'])->where('curso_id', $curso->id)->where('finalizado', 'SI')
-            ->when($alumnoId, fn ($q) => $q->where('id', $alumnoId))
+            ->when($alumnoId, fn($q) => $q->where('id', $alumnoId))
             ->get()
-            ->sortBy(fn ($a) => mb_strtolower($a->persona?->primer_apellido . ' ' . $a->persona?->nombre))
+            ->sortBy(fn($a) => mb_strtolower($a->persona?->primer_apellido . ' ' . $a->persona?->nombre))
             ->values();
 
         return [
@@ -358,7 +370,7 @@ class CursoCoordinacionService
 
         DB::transaction(function () use ($curso, $diploma, $entregado, $recibido) {
             foreach (CursoAlumno::where('curso_id', $curso->id)->where('finalizado', 'SI')->get() as $a) {
-                $marca = fn (string $campo, array $marcas) => filter_var($marcas[$a->id] ?? false, FILTER_VALIDATE_BOOLEAN)
+                $marca = fn(string $campo, array $marcas) => filter_var($marcas[$a->id] ?? false, FILTER_VALIDATE_BOOLEAN)
                     ? ($a->$campo ?? today())
                     : null;
 
@@ -388,15 +400,27 @@ class CursoCoordinacionService
             throw new DomainException('Indica de qué docente es el CV.');
         }
 
-        $this->conArchivo($archivo, "cursos/{$curso->id}/expediente", fn ($ruta) => CursoDocumento::create([
-            'curso_id'     => $curso->id,
-            'tipo'         => $datos['tipo'],
-            'nombre'       => ($datos['nombre'] ?? null) ?: mb_substr($archivo->getClientOriginalName(), 0, 150),
-            'ruta'         => $ruta,
-            'persona_id'   => $esCv ? $datos['persona_id'] : null,
-            'subido_por'   => $subidoPor,
-            'fecha_subida' => now(),
-        ]));
+        $this->conArchivo($archivo, "cursos/{$curso->id}/expediente", function ($ruta) use ($curso, $datos, $archivo, $esCv, $subidoPor) {
+            $documento = CursoDocumento::create([
+                'curso_id'     => $curso->id,
+                'tipo'         => $datos['tipo'],
+                'nombre'       => ($datos['nombre'] ?? null) ?: mb_substr($archivo->getClientOriginalName(), 0, 150),
+                'ruta'         => $ruta,
+                'persona_id'   => $esCv ? $datos['persona_id'] : null,
+                'subido_por'   => $subidoPor,
+                'fecha_subida' => now(),
+            ]);
+
+            CursoPersonaRegistro::create([
+                'tipo_registro' => TipoRegistro::SubirExpediente,
+                'fecha'         => now()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'curso_id'      => $curso->id,
+                'persona_id'    => $subidoPor,
+            ]);
+
+            return $documento;
+        });
     }
 
     public function borrarDocumento(CursoDocumento $documento): void
@@ -418,7 +442,10 @@ class CursoCoordinacionService
 
     public function respuestaArchivo(string $ruta, ?string $nombre = null): StreamedResponse
     {
-        return Storage::disk(self::DISCO)->response($ruta, $nombre);
+        /** @var FilesystemAdapter $disco */
+        $disco = Storage::disk(self::DISCO);
+
+        return $disco->response($ruta, $nombre);
     }
 
     // Nombre de descarga de un documento del expediente: su nombre + la extensión del archivo

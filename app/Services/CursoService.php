@@ -38,6 +38,7 @@ use App\Models\Formacion;
 use App\Models\GrupoEmpresa;
 use App\Models\Persona;
 use App\Models\PeticionesLogistica;
+use App\Models\PeticionesLogisticaPersonaRegistro;
 use App\Models\PeticionProducto;
 use App\Models\Presupuesto;
 use App\Models\PresupuestoPersona;
@@ -1038,7 +1039,13 @@ class CursoService
             'fecha_devolucion_prevista' => $datos['fecha_devolucion_prevista'],
             'estado'                    => EstadoLogistica::Pendiente,
         ]);
-
+        PeticionesLogisticaPersonaRegistro::create([
+            'tipo_registro'           => TipoRegistro::Pedido,
+            'fecha'                   => now()->toDateString(),
+            'tiempo'                  => now()->format('H:i:s'),
+            'peticiones_logistica_id' => $peticion->id,
+            'persona_id'              => $personaId,
+        ]);
         $mensaje = 'Pedido #' . $peticion->id . ' enviado a logística.';
 
         // El pedido ya está enviado: si fallan los avisos, no se muestra como error

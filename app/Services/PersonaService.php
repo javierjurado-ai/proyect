@@ -14,6 +14,7 @@ use App\Models\Enums\EstadoRol;
 use App\Models\Enums\EstadoUsuario;
 use App\Models\Enums\Genero;
 use App\Models\Enums\LOPD;
+use App\Models\Enums\TipoRegistro;
 use App\Models\Enums\TipoRol;
 use App\Models\Persona;
 use App\Models\PresupuestoPersona;
@@ -347,7 +348,14 @@ class PersonaService
             $this->actualizarVinculo($persona, $nuevoId);
 
             $this->actualizar($persona, $datosPersona);
-
+            UsuarioPersonaRegistro::create([
+                'tipo_registro' => TipoRegistro::Modificacion,
+                'fecha'         => now()->toDateString(),
+                'tiempo'        => now()->format('H:i:s'),
+                'usuario_id'    => Auth::id(),      // quién hace el cambio
+                'persona_id'    => $persona->id,    // a quién se modifica
+            ]);
+            
             if (! $gestionaAcceso) {
                 return;
             }

@@ -106,7 +106,12 @@ class CursoAlumno extends Model
     {
         return $this->hasMany(CursoAsistencia::class, 'curso_alumno_id', 'id');
     }
-
+    public function registros(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(CursoAlumnoPersonaRegitro::class, 'curso_alumno_id', 'id')
+            ->orderByDesc('fecha')
+            ->orderByDesc('tiempo');
+    }
     // Textos de datosQueFaltan() que se completan en la pestaña FUNDAE del curso
     public const FALTA_CCC = 'cuenta de cotización';
     public const FALTA_CCC_ALTA = 'cuenta de cotización sin alta en FUNDAE';

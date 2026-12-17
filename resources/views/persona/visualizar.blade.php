@@ -228,4 +228,5 @@
             </x-tabla.tabla>
         </x-interfaz.panel.tarjeta>
     @endif
+    @include('administrador.tablaRegistroPersona', ['persona' => $persona])
 </x-interfaz.layout.app>

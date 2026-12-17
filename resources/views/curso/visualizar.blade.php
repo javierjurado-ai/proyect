@@ -442,14 +442,19 @@
                                 <td class="px-4 py-3 text-center whitespace-nowrap">
                                     @unless ($bloqueado)
                                         <div class="inline-flex items-center gap-2">
-                                            <x-tabla.boton-eliminar :action="route('curso.alumno.eliminarAlumno', [$curso->id, $cursoAlumno->id])" />
+                                            <x-tabla.boton-eliminar :action="route('curso.alumno.eliminarAlumno', [
+                                                $curso->id,
+                                                $cursoAlumno->id,
+                                            ])" />
                                         </div>
                                     @endunless
                                 </td>
                             </tr>
                         @endforeach
+
                     </x-tabla.tabla>
                 </x-interfaz.panel.tarjeta>
+                @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoAlumno')
             </x-slot:alumnos>
             <x-slot:docentes title="Docentes">
                 <x-interfaz.panel.tarjeta titulo="Docentes trabajando">
@@ -557,7 +562,8 @@
                             @endif
                         </p>
                         @unless ($bloqueado)
-                            <a href="{{ route('curso.logistica.formularioLogistica', $curso) }}" class="...">+ Añadir material</a>
+                            <a href="{{ route('curso.logistica.formularioLogistica', $curso) }}" class="...">+ Añadir
+                                material</a>
                         @endunless
                     </div>
 
@@ -611,13 +617,14 @@
                         <form method="POST" action="{{ route('curso.logistica.enviar', $curso) }}"
                             class="mt-5 grid gap-4 rounded-lg border border-stone-200 bg-stone-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
                             @csrf
-                           <div>
-    <span class="mb-1 block text-sm font-medium text-slate-700">Para el almacén de:</span>
-    <p class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900">
-        {{ $carrito['almacen']?->nombre ?? 'Lo asigna logística' }}
-    </p>
+                            <div>
+                                <span class="mb-1 block text-sm font-medium text-slate-700">Para el almacén de:</span>
+                                <p
+                                    class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900">
+                                    {{ $carrito['almacen']?->nombre ?? 'Lo asigna logística' }}
+                                </p>
 
-</div>
+                            </div>
                             <x-formulario.entrada name="fecha_necesaria" label="Se necesita el *" type="date"
                                 :value="old('fecha_necesaria', $carrito['desde']?->toDateString())" />
                             <x-formulario.entrada name="fecha_devolucion_prevista" label="Se devuelve el *"

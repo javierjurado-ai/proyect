@@ -13,4 +13,8 @@ enum TipoRegistro: string
     case Devuelto = 'DEVUELTO';
     case SolicitarTranspaso = 'SOLICITAR_TRANSPASO';
     case Servido = 'SERVIDO';
+    case Pendiente = 'PENDIENTE';
+    case Asistencia = 'ASISTENCIA';
+    case SubirExpediente = 'SUBIR_EXPEDIENTE';
+    case Entregado = 'ENTREGADO';
 }

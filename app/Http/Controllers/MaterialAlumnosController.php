@@ -6,6 +6,8 @@ use App\Support\Paginacion;
 use App\Http\Controllers\Concerns\DatosUsuario;
 use App\Models\Curso;
 use App\Models\EntregaMaterial;
+use App\Models\EntregaMaterialPersonaRegistro;
+use App\Models\Enums\TipoRegistro;
 use App\Models\RecibiMaterial;
 use App\Services\MaterialAlumnosService;
 use Illuminate\Http\Request;
@@ -13,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Routing\Controller;
+
 class MaterialAlumnosController extends Controller
 {
     use DatosUsuario;
@@ -30,7 +33,7 @@ class MaterialAlumnosController extends Controller
 
         $cursos = $this->servicio->cursosConMaterial();
         $situacion = $this->servicio->situacion($cursos->pluck('id'));
-        $pendiente = fn ($c) => $situacion[$c->id]['entregados'] < $situacion[$c->id]['alumnos'] || $situacion[$c->id]['recibis'] === 0;
+        $pendiente = fn($c) => $situacion[$c->id]['entregados'] < $situacion[$c->id]['alumnos'] || $situacion[$c->id]['recibis'] === 0;
 
         $formacionesFiltro = $cursos->pluck('formacion.nombre')->filter()->unique()->sort()->values();
         $cursos = $this->servicio->filtrar($cursos, $situacion, $filtros);
@@ -72,10 +75,12 @@ class MaterialAlumnosController extends Controller
             'fecha.*'    => 'nullable|date|before_or_equal:today',
         ], ['fecha.*.before_or_equal' => 'La fecha de entrega no puede ser futura.']);
 
-        $matriculados = $curso->alumnos()->pluck('persona_id')->map(fn ($id) => (int) $id);
-        $marcados = collect($datos['recibido'] ?? [])->map(fn ($id) => (int) $id)->intersect($matriculados);
+        $matriculados = $curso->alumnos()->pluck('persona_id')->map(fn($id) => (int) $id);
+        $marcados = collect($datos['recibido'] ?? [])->map(fn($id) => (int) $id)->intersect($matriculados);
 
-        [$altas, $bajas] = DB::transaction(function () use ($curso, $datos, $marcados) {
+        $personaActual = Auth::user()->persona_id;
+
+        [$altas, $bajas] = DB::transaction(function () use ($curso, $datos, $marcados, $personaActual) {
             $existentes = EntregaMaterial::where('curso_id', $curso->id)->get()->keyBy('persona_id');
             $altas = 0;
 
@@ -89,16 +94,26 @@ class MaterialAlumnosController extends Controller
                     continue;
                 }
                 $fecha ??= today()->toDateString();
-                EntregaMaterial::create([
+
+                $nueva = EntregaMaterial::create([
                     'curso_id'       => $curso->id,
                     'persona_id'     => $personaId,
                     'fecha_entrega'  => $fecha,
-                    'registrado_por' => Auth::user()->persona_id,
+                    'registrado_por' => $personaActual,
                 ]);
+
+                EntregaMaterialPersonaRegistro::create([
+                    'tipo_registro'       => TipoRegistro::Entregado,
+                    'fecha'               => now()->toDateString(),
+                    'tiempo'              => now()->format('H:i:s'),
+                    'entrega_material_id' => $nueva->id,
+                    'persona_id'          => $personaActual, // quién registra la entrega
+                ]);
+
                 $altas++;
             }
 
-            $quitar = $existentes->keys()->map(fn ($id) => (int) $id)->diff($marcados);
+            $quitar = $existentes->keys()->map(fn($id) => (int) $id)->diff($marcados);
             EntregaMaterial::where('curso_id', $curso->id)->whereIn('persona_id', $quitar)->delete();
 
             return [$altas, $quitar->count()];
@@ -137,20 +152,37 @@ class MaterialAlumnosController extends Controller
         ]);
 
         $archivo = $request->file('documento');
+        $personaActual = Auth::user()->persona_id;
+
         $ruta = $archivo->storeAs(
             'recibis/' . $curso->id,
             'recibi-' . $curso->codigo_accion . '-' . $curso->codigo_grupo . '-' . now()->format('YmdHis') . '.' . strtolower($archivo->getClientOriginalExtension()),
             self::DISCO
         );
 
-        RecibiMaterial::create([
-            'curso_id'      => $curso->id,
-            'documento'     => $ruta,
-            'fecha_firma'   => $datos['fecha_firma'],
-            'observaciones' => $datos['observaciones'] ?? null,
-            'subido_por'    => Auth::user()->persona_id,
-            'fecha_subida'  => now(),
-        ]);
+        try {
+            DB::transaction(function () use ($curso, $datos, $ruta, $personaActual) {
+                $recibi = RecibiMaterial::create([
+                    'curso_id'      => $curso->id,
+                    'documento'     => $ruta,
+                    'fecha_firma'   => $datos['fecha_firma'],
+                    'observaciones' => $datos['observaciones'] ?? null,
+                    'subido_por'    => $personaActual,
+                    'fecha_subida'  => now(),
+                ]);
+
+                EntregaMaterialPersonaRegistro::create([
+                    'tipo_registro'      => TipoRegistro::Entregado,
+                    'fecha'              => now()->toDateString(),
+                    'tiempo'             => now()->format('H:i:s'),
+                    'recibi_material_id' => $recibi->id,
+                    'persona_id'         => $personaActual,
+                ]);
+            });
+        } catch (\Throwable $e) {
+            Storage::disk(self::DISCO)->delete($ruta); // no dejar el archivo sin registro en BD
+            throw $e;
+        }
 
         return back()->with('exito', 'Hoja de recibí firmada guardada.');
     }
