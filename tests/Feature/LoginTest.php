@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
+use App\Models\Enums\EstadoUsuario;
 
 /** Inicio y cierre de sesión */
 class LoginTest extends TestCase
@@ -12,7 +13,7 @@ class LoginTest extends TestCase
     private function usuarioConClave(string $usuario, string $clave): Usuario
     {
         $u = Usuario::where('usuario', $usuario)->firstOrFail();
-        $u->forceFill(['contrasena' => Hash::make($clave)])->save();
+        $u->forceFill(['contrasena' => Hash::make($clave), 'estado_usuario' => EstadoUsuario::Alta])->save();
 
         return $u;
     }

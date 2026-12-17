@@ -1,6 +1,6 @@
 <x-interfaz.panel.tarjeta titulo="Registro de actividad">
-    <x-tabla.tabla vacio="Sin registros." :columnas="['Tipo', 'Fecha', 'Hora', 'Realizado por']">
-        @foreach ($cursoAlumno->registros as $registro)
+    <x-tabla.tabla vacio="Sin registros." :columnas="['Alumno', 'Tipo', 'Fecha', 'Hora', 'Realizado por']">
+        @foreach ($registros as $registro)
             @php
                 $colores = [
                     'MODIFICACION' => 'bg-amber-100 text-amber-800',
@@ -9,7 +9,8 @@
                 ];
                 $tipo = $registro->tipo_registro->value;
             @endphp
-            <tr>
+              <tr>
+                <td class="px-4 py-3 text-slate-700">{{ $registro->cursoAlumno?->persona?->nombre_completo ?? '—' }}</td>
                 <td class="px-4 py-3">
                     <span
                         class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $colores[$tipo] ?? 'bg-stone-100 text-slate-600' }}">
