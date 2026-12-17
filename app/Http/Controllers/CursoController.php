@@ -280,7 +280,7 @@ class CursoController extends Controller
     }
 
     // Desmatricula a un alumno del curso
-    public function eliminarCursoAlumno($cursoId, $cursoAlumnoId)
+    public function bajaAlumno($cursoId, $cursoAlumnoId)
     {
         try {
             $this->cursoService->desmatricularAlumno((int) $cursoId, (int) $cursoAlumnoId);
@@ -294,7 +294,42 @@ class CursoController extends Controller
             return $this->errorAtras($e, 'No se ha podido desmatricular al alumno.');
         }
     }
+    public function altaAlumno($cursoId, $cursoAlumnoId)
+    {
+        try {
+            $this->cursoService->matricularDeNuevoAlumno((int) $cursoId, (int) $cursoAlumnoId);
 
+            return redirect()
+                ->route('curso.visualizar', $cursoId)
+                ->with('ok', 'Alumno dado de alta en el curso correctamente.');
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido dar de alta al alumno.');
+        }
+    }
+    public function bajaDocente($cursoId, $cursoDocenteId)
+    {
+        return $this->cambiarBajaDocente((int) $cursoId, (int) $cursoDocenteId, 'SI', 'Docente dado de baja correctamente.');
+    }
+
+    public function altaDocente($cursoId, $cursoDocenteId)
+    {
+        return $this->cambiarBajaDocente((int) $cursoId, (int) $cursoDocenteId, 'NO', 'Docente dado de alta correctamente.');
+    }
+
+    private function cambiarBajaDocente(int $cursoId, int $cursoDocenteId, string $baja, string $mensaje)
+    {
+        try {
+            $this->cursoService->cambiarBajaDocente($cursoId, $cursoDocenteId, $baja);
+
+            return redirect()->route('curso.visualizar', $cursoId)->with('ok', $mensaje);
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido cambiar el estado del docente.');
+        }
+    }
     ///////////////////Formulario de curso////////////////////////
 
     public function crearFormulario(Request $request)

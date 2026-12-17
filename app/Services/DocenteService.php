@@ -29,43 +29,49 @@ class DocenteService
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista docente.indice. $filtros (opcional) sale de filtrosDe(): fechas, formación, empresa y estado
-    public function datosindice(string $buscar, ?int $cursoId, array $filtros = []): array
+    public function datosindice(string $buscar, ?int $cursoId, array $filtros = [], ?int $coordinadorId = null): array
     {
+        $misCursos = fn($q) => $q->when($coordinadorId, fn($s) => $s->whereHas(
+            'curso',
+            fn($c) => $c->vigentes()
+                ->whereHas('contactos', fn($x) => $x->where('persona_id', $coordinadorId))
+        ));
         $hoy = today()->toDateString();
         $f   = $filtros + ['situacion' => '', 'fInicio' => '', 'fFin' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'estado' => ''];
 
         // Asignaciones que cumplen los filtros: todos deben cumplirse en la misma asignación
         $asignaciones = CursoDocente::select('persona_id')
-            ->when($cursoId, fn ($q) => $q->where('curso_id', $cursoId))
+            ->tap($misCursos)
+            ->when($cursoId, fn($q) => $q->where('curso_id', $cursoId))
             // Mismo criterio de fechas que en Cursos: la asignación se solapa con el periodo
-            ->when($f['fInicio'] !== '', fn ($q) => $q->whereDate('fecha_fin', '>=', $f['fInicio']))
-            ->when($f['fFin'] !== '', fn ($q) => $q->whereDate('fecha_inicio', '<=', $f['fFin']))
-            ->when($f['estado'] === 'en_marcha', fn ($q) => $q->whereDate('fecha_inicio', '<=', $hoy)->whereDate('fecha_fin', '>=', $hoy))
-            ->when($f['estado'] === 'proximos', fn ($q) => $q->whereDate('fecha_inicio', '>', $hoy))
-            ->when($f['estado'] === 'terminados', fn ($q) => $q->whereDate('fecha_fin', '<', $hoy))
-            ->when($f['empresaNombre'] !== '', fn ($q) => $q->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', "%{$f['empresaNombre']}%")))
-            ->when($f['formacionNombre'] !== '', fn ($q) => $q->whereHas('curso.formacion', fn ($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")));
+            ->when($f['fInicio'] !== '', fn($q) => $q->whereDate('fecha_fin', '>=', $f['fInicio']))
+            ->when($f['fFin'] !== '', fn($q) => $q->whereDate('fecha_inicio', '<=', $f['fFin']))
+            ->when($f['estado'] === 'en_marcha', fn($q) => $q->whereDate('fecha_inicio', '<=', $hoy)->whereDate('fecha_fin', '>=', $hoy))
+            ->when($f['estado'] === 'proximos', fn($q) => $q->whereDate('fecha_inicio', '>', $hoy))
+            ->when($f['estado'] === 'terminados', fn($q) => $q->whereDate('fecha_fin', '<', $hoy))
+            ->when($f['empresaNombre'] !== '', fn($q) => $q->whereHas('empresa', fn($e) => $e->where('nombre', 'like', "%{$f['empresaNombre']}%")))
+            ->when($f['formacionNombre'] !== '', fn($q) => $q->whereHas('curso.formacion', fn($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")));
 
         $docentes = Persona::query()
             // Solo las personas que están en curso_docente (que cumplan los filtros, si hay)
             ->whereIn('id', $asignaciones)
             // Situación: por defecto solo los de alta
-            ->tap(fn ($q) => app(EstadoRolService::class)->filtrarSituacion($q, TipoRol::Docente, $f['situacion']))
-            ->with(['roles' => fn ($q) => $q->where('rol.rol', 'DOCENTE')])
-            ->when($buscar !== '', fn ($q) => $this->filtroBusqueda($q, $buscar))
-            ->withCount(['cursoDocentes as cursos_count'])
-            ->withCount(['cursoDocentes as en_marcha_count' => fn ($q) => $q->whereDate('fecha_inicio', '<=', $hoy)->whereDate('fecha_fin', '>=', $hoy)])
-            ->withSum('cursoDocentes as horas_total', 'numero_horas')
+            ->tap(fn($q) => app(EstadoRolService::class)->filtrarSituacion($q, TipoRol::Docente, $f['situacion']))
+            ->with(['roles' => fn($q) => $q->where('rol.rol', 'DOCENTE')])
+            ->when($buscar !== '', fn($q) => $this->filtroBusqueda($q, $buscar))
+            ->withCount(['cursoDocentes as cursos_count' => $misCursos])
+            ->withCount(['cursoDocentes as en_marcha_count' => fn($q) => $misCursos($q)->whereDate('fecha_inicio', '<=', $hoy)->whereDate('fecha_fin', '>=', $hoy)])
+            ->withSum(['cursoDocentes as horas_total' => $misCursos], 'numero_horas')
             ->orderBy('primer_apellido')->orderBy('segundo_apellido')->orderBy('nombre')
             ->paginate(Paginacion::POR_PAGINA)
             ->withQueryString();
 
-        $cursos = $this->cursosParaFiltro();
+        $cursos = $this->cursosParaFiltro($misCursos);
 
-        // Opciones de los desplegables: solo formaciones y empresas que tienen docentes
-        $formacionesFiltro = Formacion::whereHas('cursos', fn ($c) => $c->whereIn('id', CursoDocente::select('curso_id')))
+        $formacionesFiltro = Formacion::whereHas('cursos', fn($c) => $c->whereIn('id', CursoDocente::select('curso_id')->tap($misCursos)))
             ->orderBy('nombre')->pluck('nombre');
-        $empresasFiltro = Empresa::whereIn('id', CursoDocente::select('empresa_id'))->orderBy('nombre')->pluck('nombre');
+        $empresasFiltro = Empresa::whereIn('id', CursoDocente::select('empresa_id')->tap($misCursos))
+            ->orderBy('nombre')->pluck('nombre');
 
         return array_merge(compact('docentes', 'cursos', 'buscar', 'cursoId', 'formacionesFiltro', 'empresasFiltro'), $f);
     }
@@ -85,9 +91,14 @@ class DocenteService
 
     // Datos de la vista docente.visualizar: cursos que imparte, horario, tutorías y retribución.
     // Si no imparte ningún curso, 'asignaciones' viene vacío (el controlador da 404)
-    public function datosVisualizar(Persona $persona): array
+    public function datosVisualizar(Persona $persona, ?int $coordinadorId = null): array
     {
         $asignaciones = CursoDocente::where('persona_id', $persona->id)
+            ->when($coordinadorId, fn($q) => $q->whereHas(
+                'curso',
+                fn($c) => $c->vigentes()
+                    ->whereHas('contactos', fn($x) => $x->where('persona_id', $coordinadorId))
+            ))
             ->with(['curso.formacion', 'empresa'])
             ->orderByDesc('fecha_inicio')
             ->get();
@@ -118,7 +129,7 @@ class DocenteService
     {
         $like = '%' . $buscar . '%';
 
-        return $q->where(fn ($w) => $w
+        return $q->where(fn($w) => $w
             ->where('nombre', 'like', $like)
             ->orWhere('primer_apellido', 'like', $like)
             ->orWhere('segundo_apellido', 'like', $like)
@@ -129,12 +140,12 @@ class DocenteService
     }
 
     // [id => "acción/grupo · formación"] de los cursos que tienen docentes
-    private function cursosParaFiltro(): Collection
+    private function cursosParaFiltro(\Closure $misCursos): Collection
     {
         return Curso::with('formacion')
-            ->whereIn('id', CursoDocente::select('curso_id'))
+            ->whereIn('id', CursoDocente::select('curso_id')->tap($misCursos))
             ->orderByDesc('fecha_inicio')
             ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => $c->codigo_accion . '/' . $c->codigo_grupo . ' · ' . ($c->formacion?->nombre ?? 'Sin formación')]);
+            ->mapWithKeys(fn($c) => [$c->id => $c->codigo_accion . '/' . $c->codigo_grupo . ' · ' . ($c->formacion?->nombre ?? 'Sin formación')]);
     }
 }

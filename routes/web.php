@@ -33,6 +33,7 @@ use App\Http\Controllers\FacturaController;
 use App\Http\Controllers\FacturaEmpresaProveedoraController;
 use App\Http\Controllers\FundaeExportacionController;
 use App\Http\Controllers\MensajeController;
+use App\Http\Middleware\DesactivarDebugbarAdmin;
 use App\Models\PeticionMensajes;
 use App\Models\PeticionTicket;
 use Illuminate\Http\Request;
@@ -44,7 +45,7 @@ use Illuminate\Support\Facades\Broadcast;
 |--------------------------------------------------------------------------
 */
 
-Route::middleware('guest')->group(function () {
+Route::middleware('guest', DesactivarDebugbarAdmin::class)->group(function () {
     Route::get('/persona/iniciarSesion', [AuthController::class, 'mostrarInicioSesion'])->name('login');
     Route::post('/persona/iniciarSesion', [AuthController::class, 'iniciarSesion'])->middleware('throttle:5,1');
 });
@@ -55,7 +56,7 @@ Route::middleware('guest')->group(function () {
 | Rutas protegidas (si no hay sesión, redirige a la ruta "login")
 |--------------------------------------------------------------------------
 */
-Route::middleware('auth', 'activo')->group(function () {
+Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(function () {
     // La vista chat.blade.php no está en el repositorio: si no existe, vuelve al inicio en vez de dar error
     Route::get('/chat', fn() => view()->exists('chat') ? view('chat') : redirect()->route('inicio.indice'))
         ->middleware('auth')->name('chat');
@@ -135,7 +136,7 @@ Route::middleware('auth', 'activo')->group(function () {
         Route::post('/view/formulario/crearCentro', [CentroController::class, 'crearCentro'])->name('centro.crearCentro');
         Route::get('/view/formulario/editarCentro/{id}', [CentroController::class, 'editarCentroFormulario'])->name('centro.editarCentro')->whereNumber('id');
         Route::put('/view/formulario/actualizarCentro/{id}', [CentroController::class, 'actualizarCentroWeb'])->name('centro.actualizarCentro')->whereNumber('id');
-        
+
         #Route::delete('/centro/{id}', [CentroController::class, 'eliminarCentroWeb'])->name('centro.destroy')->whereNumber('id');
 
         // Rutas para la visualización detallada y pestañas de Centros
@@ -155,7 +156,7 @@ Route::middleware('auth', 'activo')->group(function () {
         Route::post('/view/formulario/crearFormacion', [FormacionController::class, 'crearFormacion'])->name('formacion.crearFormacion');
         Route::get('/view/formulario/editarFormacion/{id}', [FormacionController::class, 'editarFormacionFormulario'])->name('formacion.editarFormacion')->whereNumber('id');
         Route::put('/view/formulario/actualizarFormacion/{id}', [FormacionController::class, 'actualizarFormacionWeb'])->name('formacion.actualizarFormacion')->whereNumber('id');
-        
+
         #Route::delete('/formacion/{id}', [FormacionController::class, 'eliminarFormacionWeb'])->name('formacion.destroy')->whereNumber('id');
 
         // Rutas web para la gestión de Presupuestos (Editar, Actualizar y Eliminar)
@@ -227,7 +228,7 @@ Route::middleware('auth', 'activo')->group(function () {
         Route::post('/view/formulario/crearEmpresa', [EmpresaController::class, 'guardarEmpresaWeb'])->name('empresa.crearEmpresa');
         Route::get('/view/formulario/editarEmpresa/{id}', [EmpresaController::class, 'vistaEditar'])->name('empresa.editar')->whereNumber('id');
         Route::put('/view/formulario/actualizarEmpresa/{id}', [EmpresaController::class, 'actualizarEmpresaWeb'])->name('empresa.actualizar')->whereNumber('id');
-        
+
         #Route::delete('/empresa/{id}', [EmpresaController::class, 'eliminarEmpresaWeb'])->name('empresa.eliminar')->whereNumber('id');
 
         // Cuentas de cotización (el controlador deja solo a administrador, coordinador y comercial)
@@ -437,12 +438,16 @@ Route::middleware('auth', 'activo')->group(function () {
         Route::get('/view/formulario/crearTablaAlumno/{id}', [CursoController::class, 'crearTablaPorAlumno'])->name('curso.crearTablaPorAlumno');
         Route::get('/curso/{curso}/alumnos', [CursoController::class, 'agregarAlumnos'])->name('curso.alumno.agregarAlumno');
         Route::post('/curso/{curso}/alumnos', [CursoController::class, 'guardarAlumnos'])->name('curso.alumno.guardarAlumno');
-        Route::delete('/curso/{curso}/alumno/{cursoAlumno}', [CursoController::class, 'eliminarCursoAlumno'])->name('curso.alumno.eliminarAlumno');
+        Route::delete('/curso/{curso}/alumno/{cursoAlumno}', [CursoController::class, 'bajaAlumno'])->name('curso.alumno.bajaAlumno');
+        Route::patch('/curso/{cursoId}/alumno/{cursoAlumnoId}/alta', [CursoController::class, 'altaAlumno'])->name('curso.alumno.altaAlumno');
 
         // Docentes del curso
         Route::get('/view/formulario/crearTablaDocente/{id}', [CursoController::class, 'crearTablaPorDocente'])->name('curso.crearTablaPorDocente');
         Route::get('/curso/{curso}/docentes', [CursoController::class, 'agregarDocentes'])->name('curso.docente.agregarDocente');
         Route::post('/curso/{curso}/docentes', [CursoController::class, 'guardarDocentes'])->name('curso.docente.guardarDocente');
+        Route::patch('/curso/{cursoId}/docente/{cursoDocenteId}/baja', [CursoController::class, 'bajaDocente'])->name('curso.docente.bajaDocente');
+        Route::patch('/curso/{cursoId}/docente/{cursoDocenteId}/alta', [CursoController::class, 'altaDocente'])->name('curso.docente.altaDocente');
+
         Route::post('/curso/rolDocente/{id}', [CursoController::class, 'agregarRolDocente']);
         Route::post('/curso/CursoDocente/{id}', [CursoController::class, 'agregarCursoDocente']);
 

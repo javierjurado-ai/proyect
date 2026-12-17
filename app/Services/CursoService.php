@@ -48,6 +48,7 @@ use App\Notifications\CursoPendienteDeCrear;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class CursoService
@@ -858,9 +859,58 @@ class CursoService
     // Lanza ModelNotFoundException si la matrícula no es de ese curso
     public function desmatricularAlumno(int $cursoId, int $cursoAlumnoId): void
     {
-        CursoAlumno::where('curso_id', $cursoId)->where('id', $cursoAlumnoId)->firstOrFail()->delete();
-    }
+        DB::transaction(function () use ($cursoId, $cursoAlumnoId) {
+            $cursoAlumno = CursoAlumno::where('curso_id', $cursoId)
+                ->where('id', $cursoAlumnoId)
+                ->firstOrFail();
 
+            $cursoAlumno->update(['baja_alumno' => 'SI']);
+
+            CursoAlumnoPersonaRegitro::create([
+                'tipo_registro'   => TipoRegistro::Baja,        // ajusta al case de tu enum
+                'fecha'           => now()->toDateString(),
+                'tiempo'          => now()->format('H:i:s'),    // suponiendo que es la hora
+                'curso_alumno_id' => $cursoAlumno->id,
+                'persona_id'      => Auth::id()
+            ]);
+        });
+    }
+    public function matricularDeNuevoAlumno(int $cursoId, int $cursoAlumnoId): void
+    {
+        DB::transaction(function () use ($cursoId, $cursoAlumnoId) {
+            $cursoAlumno = CursoAlumno::where('curso_id', $cursoId)
+                ->where('id', $cursoAlumnoId)
+                ->firstOrFail();
+
+            $cursoAlumno->update(['baja_alumno' => 'NO']);
+
+            CursoAlumnoPersonaRegitro::create([
+                'tipo_registro'   => TipoRegistro::Alta, // ajusta al case de tu enum
+                'fecha'           => now()->toDateString(),
+                'tiempo'          => now()->format('H:i:s'),
+                'curso_alumno_id' => $cursoAlumno->id,
+                'persona_id'      => Auth::id()
+            ]);
+        });
+    }
+    public function cambiarBajaDocente(int $cursoId, int $cursoDocenteId, string $baja): void
+    {
+        DB::transaction(function () use ($cursoId, $cursoDocenteId, $baja) {
+            $cursoDocente = CursoDocente::where('curso_id', $cursoId)
+                ->where('id', $cursoDocenteId)
+                ->firstOrFail();
+
+            $cursoDocente->update(['baja_docente' => $baja]);
+
+            CursoDocentePersonaRegistro::create([
+                'tipo_registro'    => $baja === 'SI' ? TipoRegistro::Baja : TipoRegistro::Alta,
+                'fecha'            => now()->toDateString(),
+                'tiempo'           => now()->format('H:i:s'),
+                'curso_docente_id' => $cursoDocente->id,
+                'persona_id'       => Auth::id(),
+            ]);
+        });
+    }
     // [empresa, coste, rlt, alumnos, avisos, calculo] de cada empresa del curso.
     // calculo: límites de FUNDAE y bonificable (BonificacionService); null si la empresa no tiene precio
     public function empresasDelCurso(Curso $curso): Collection
