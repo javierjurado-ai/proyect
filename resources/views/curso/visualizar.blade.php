@@ -378,152 +378,225 @@
         {{-- Alumnos y docentes: datos personales, solo para administrador y coordinador --}}
         @if ($puedeVerPersonas)
             <x-slot:alumnos title="Alumnos">
-                <x-interfaz.panel.tarjeta titulo="Alumnos matriculados">
-                    <div class="mb-4 flex items-center justify-between">
-                        <p class="text-sm text-slate-500">
-                            {{ $curso->alumnos->count() }} registrados ·
-                            {{ $curso->alumnos->count() }}/{{ $plazas['maximo'] }} plazas
-                            <span class="text-xs">(FUNDAE: {{ $plazas['texto'] }})</span>
-                        </p>
-                        @if (
-                            !in_array(
-                                $curso->estado(),
-                                [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
-                                true))
-                            <a href="{{ route('curso.alumno.agregarAlumno', $curso) }}"
-                                class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
-                                + Nuevo alumno
-                            </a>
-                        @endif
-                    </div>
+                @php
+                    [$bajas, $activos] = $curso->alumnos->partition(
+                        fn($ca) => strtoupper((string) ($ca->baja_alumno?->value ?? $ca->baja_alumno)) === 'SI',
+                    );
 
-                    <x-tabla.tabla vacio="Todavía no hay alumnos matriculados en este curso." :columnas="[
-                        'Nombre',
-                        'DNI / NIE',
-                        'Email',
-                        'Teléfono',
-                        'Nacimiento',
-                        'Nacionalidad',
-                        ['LOPD', 'center'],
-                        ['Acciones', 'center'],
-                    ]">
+                    $grupos = [
+                        [
+                            'titulo' => 'Alumnos matriculados',
+                            'alumnos' => $activos,
+                            'vacio' => 'Todavía no hay alumnos matriculados en este curso.',
+                            'esBaja' => false,
+                        ],
+                        [
+                            'titulo' => 'Alumnos de baja',
+                            'alumnos' => $bajas,
+                            'vacio' => 'No hay alumnos de baja en este curso.',
+                            'esBaja' => true,
+                        ],
+                    ];
+                @endphp
 
-                        @foreach ($curso->alumnos as $cursoAlumno)
-                            @php
-                                $alumno = $cursoAlumno->persona;
-                                $lopd = $alumno?->LOPD?->value ?? ($alumno?->LOPD ?? 'NO');
-                            @endphp
+                @foreach ($grupos as $grupo)
+                    <x-interfaz.panel.tarjeta :titulo="$grupo['titulo']">
+                        <div class="mb-4 flex items-center justify-between">
+                            @if ($grupo['esBaja'])
+                                <p class="text-sm text-slate-500">{{ $grupo['alumnos']->count() }} de baja</p>
+                            @else
+                                <p class="text-sm text-slate-500">
+                                    {{ $grupo['alumnos']->count() }}/{{ $plazas['maximo'] }} plazas
+                                    <span class="text-xs">(FUNDAE: {{ $plazas['texto'] }})</span>
+                                </p>
 
-                            <tr class="hover:bg-slate-50">
-                                <td class="px-4 py-3 font-medium text-slate-800">
-                                    {{ $alumno ? $alumno->nombre . ' ' . $alumno->primer_apellido . ' ' . $alumno->segundo_apellido : '—' }}
-                                </td>
-                                <td class="px-4 py-3 font-mono text-slate-700">
-                                    {{ $alumno?->DNI ?? ($alumno?->NIE ?? '—') }}
-                                </td>
-                                <td class="px-4 py-3 text-slate-700">{{ $alumno?->email ?? '—' }}</td>
-                                <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ $alumno?->telefono ?? '—' }}
-                                </td>
-                                <td class="px-4 py-3 whitespace-nowrap text-slate-700">
-                                    {{ $alumno?->fecha_nacimiento ? \Illuminate\Support\Carbon::parse($alumno->fecha_nacimiento)->format('d/m/Y') : '—' }}
-                                </td>
-                                <td class="px-4 py-3 text-slate-700">{{ $alumno?->nacionalidad ?? '—' }}</td>
+                                @if (
+                                    !in_array(
+                                        $curso->estado(),
+                                        [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
+                                        true))
+                                    <a href="{{ route('curso.alumno.agregarAlumno', $curso) }}"
+                                        class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
+                                        + Nuevo alumno
+                                    </a>
+                                @endif
+                            @endif
+                        </div>
 
-                                <td class="px-4 py-3 text-center">
-                                    @if (strtoupper((string) $lopd) === 'SI')
-                                        <span
-                                            class="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">Sí</span>
-                                    @else
-                                        <span
-                                            class="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">No</span>
-                                    @endif
-                                </td>
+                        <x-tabla.tabla :vacio="$grupo['vacio']" :columnas="[
+                            'Nombre',
+                            'DNI / NIE',
+                            'Email',
+                            'Teléfono',
+                            'Nacimiento',
+                            'Nacionalidad',
+                            ['LOPD', 'center'],
+                            ['Acciones', 'center'],
+                        ]">
+                            @foreach ($grupo['alumnos'] as $cursoAlumno)
+                                @php
+                                    $alumno = $cursoAlumno->persona;
+                                    $lopd = $alumno?->LOPD?->value ?? ($alumno?->LOPD ?? 'NO');
+                                @endphp
 
-                                <td class="px-4 py-3 text-center whitespace-nowrap">
-                                    @unless ($bloqueado)
-                                        <div class="inline-flex items-center gap-2">
-                                            <x-tabla.boton-eliminar :action="route('curso.alumno.eliminarAlumno', [
-                                                $curso->id,
-                                                $cursoAlumno->id,
-                                            ])" />
-                                        </div>
-                                    @endunless
-                                </td>
-                            </tr>
-                        @endforeach
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-4 py-3 font-medium text-slate-800">
+                                        {{ $alumno ? $alumno->nombre . ' ' . $alumno->primer_apellido . ' ' . $alumno->segundo_apellido : '—' }}
+                                    </td>
+                                    <td class="px-4 py-3 font-mono text-slate-700">
+                                        {{ $alumno?->DNI ?? ($alumno?->NIE ?? '—') }}
+                                    </td>
+                                    <td class="px-4 py-3 text-slate-700">{{ $alumno?->email ?? '—' }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-slate-700">
+                                        {{ $alumno?->telefono ?? '—' }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-slate-700">
+                                        {{ $alumno?->fecha_nacimiento ? \Illuminate\Support\Carbon::parse($alumno->fecha_nacimiento)->format('d/m/Y') : '—' }}
+                                    </td>
+                                    <td class="px-4 py-3 text-slate-700">{{ $alumno?->nacionalidad ?? '—' }}</td>
 
-                    </x-tabla.tabla>
-                </x-interfaz.panel.tarjeta>
+                                    <td class="px-4 py-3 text-center">
+                                        @if (strtoupper((string) $lopd) === 'SI')
+                                            <span
+                                                class="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">Sí</span>
+                                        @else
+                                            <span
+                                                class="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">No</span>
+                                        @endif
+                                    </td>
+
+                                    <td class="px-4 py-3 text-center whitespace-nowrap">
+                                        @unless ($bloqueado)
+                                            @if ($grupo['esBaja'])
+                                                <form method="POST"
+                                                    action="{{ route('curso.alumno.altaAlumno', [$curso->id, $cursoAlumno->id]) }}"
+                                                    onsubmit="return confirm('¿Seguro que quieres dar de alta a este alumno?')">
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    <button type="submit"
+                                                        class="rounded-lg bg-green-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-green-800">
+                                                        Dar de alta
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <x-tabla.boton-eliminar :action="route('curso.alumno.bajaAlumno', [
+                                                    $curso->id,
+                                                    $cursoAlumno->id,
+                                                ])" texto="Baja Alumno"
+                                                    mensaje="¿Seguro que quieres dar de baja a este alumno?" />
+                                            @endif
+                                        @endunless
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </x-tabla.tabla>
+                    </x-interfaz.panel.tarjeta>
+                @endforeach
+
                 @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoAlumno')
             </x-slot:alumnos>
             <x-slot:docentes title="Docentes">
-                <x-interfaz.panel.tarjeta titulo="Docentes trabajando">
-                    <div class="mb-4 flex items-center justify-between">
-                        <p class="text-sm text-slate-500">{{ $curso->docentes->count() }} registrados</p>
-                        @if (
-                            !in_array(
-                                $curso->estado(),
-                                [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
-                                true))
-                            <a href="{{ route('curso.docente.agregarDocente', $curso) }}"
-                                class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
-                                + Nuevo docente
-                            </a>
-                        @endif
-                    </div>
+                @php
+                    [$docentesBaja, $docentesActivos] = $curso->docentes->partition(
+                        fn($cd) => strtoupper((string) $cd->baja_docente) === 'SI',
+                    );
 
-                    <x-tabla.tabla vacio="Todavía no hay docentes en este curso." :columnas="[
-                        'Nombre',
-                        'DNI / NIE',
-                        'Email',
-                        'Teléfono',
-                        'Nacimiento',
-                        'Nacionalidad',
-                        ['LOPD', 'center'],
-                        ['Acciones', 'center'],
-                    ]">
+                    $gruposDocentes = [
+                        [
+                            'titulo' => 'Docentes trabajando',
+                            'docentes' => $docentesActivos,
+                            'vacio' => 'Todavía no hay docentes en este curso.',
+                            'esBaja' => false,
+                        ],
+                        [
+                            'titulo' => 'Docentes de baja',
+                            'docentes' => $docentesBaja,
+                            'vacio' => 'No hay docentes de baja en este curso.',
+                            'esBaja' => true,
+                        ],
+                    ];
+                @endphp
 
-                        @foreach ($curso->docentes as $cursoDocente)
-                            @php
-                                $docente = $cursoDocente->persona;
-                                $lopd = $docente?->LOPD?->value ?? ($docente?->LOPD ?? 'NO');
-                            @endphp
+                @foreach ($gruposDocentes as $grupo)
+                    <x-interfaz.panel.tarjeta :titulo="$grupo['titulo']">
+                        <div class="mb-4 flex items-center justify-between">
+                            <p class="text-sm text-slate-500">{{ $grupo['docentes']->count() }} registrados</p>
 
-                            <tr class="hover:bg-slate-50">
-                                <td class="px-4 py-3 font-medium text-slate-800">
-                                    {{ $docente ? $docente->nombre . ' ' . $docente->primer_apellido . ' ' . $docente->segundo_apellido : '—' }}
-                                </td>
-                                <td class="px-4 py-3 font-mono text-slate-700">
-                                    {{ $docente?->DNI ?? ($docente?->NIE ?? '—') }}
-                                </td>
-                                <td class="px-4 py-3 text-slate-700">{{ $docente?->email ?? '—' }}</td>
-                                <td class="px-4 py-3 whitespace-nowrap text-slate-700">
-                                    {{ $docente?->telefono ?? '—' }}
-                                </td>
-                                <td class="px-4 py-3 whitespace-nowrap text-slate-700">
-                                    {{ $docente?->fecha_nacimiento ? \Illuminate\Support\Carbon::parse($docente->fecha_nacimiento)->format('d/m/Y') : '—' }}
-                                </td>
-                                <td class="px-4 py-3 text-slate-700">{{ $docente?->nacionalidad ?? '—' }}</td>
+                            @if (
+                                !$grupo['esBaja'] &&
+                                    !in_array(
+                                        $curso->estado(),
+                                        [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
+                                        true))
+                                <a href="{{ route('curso.docente.agregarDocente', $curso) }}"
+                                    class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
+                                    + Nuevo docente
+                                </a>
+                            @endif
+                        </div>
 
-                                <td class="px-4 py-3 text-center">
-                                    @if (strtoupper((string) $lopd) === 'SI')
-                                        <span
-                                            class="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">Sí</span>
-                                    @else
-                                        <span
-                                            class="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">No</span>
-                                    @endif
-                                </td>
+                        <x-tabla.tabla :vacio="$grupo['vacio']" :columnas="[
+                            'Nombre',
+                            'DNI / NIE',
+                            'Email',
+                            'Teléfono',
+                            'Nacimiento',
+                            'Nacionalidad',
+                            ['LOPD', 'center'],
+                            ['Acciones', 'center'],
+                        ]">
+                            @foreach ($grupo['docentes'] as $cursoDocente)
+                                @php
+                                    $docente = $cursoDocente->persona;
+                                    $lopd = $docente?->LOPD?->value ?? ($docente?->LOPD ?? 'NO');
+                                @endphp
 
-                                <td class="px-4 py-3 text-center whitespace-nowrap">
-                                    <div class="inline-flex items-center gap-2">
-                                    </div>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </x-tabla.tabla>
-                </x-interfaz.panel.tarjeta>
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-4 py-3 font-medium text-slate-800">
+                                        {{ $docente ? $docente->nombre . ' ' . $docente->primer_apellido . ' ' . $docente->segundo_apellido : '—' }}
+                                    </td>
+                                    <td class="px-4 py-3 font-mono text-slate-700">
+                                        {{ $docente?->DNI ?? ($docente?->NIE ?? '—') }}</td>
+                                    <td class="px-4 py-3 text-slate-700">{{ $docente?->email ?? '—' }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-slate-700">
+                                        {{ $docente?->telefono ?? '—' }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-slate-700">
+                                        {{ $docente?->fecha_nacimiento ? \Illuminate\Support\Carbon::parse($docente->fecha_nacimiento)->format('d/m/Y') : '—' }}
+                                    </td>
+                                    <td class="px-4 py-3 text-slate-700">{{ $docente?->nacionalidad ?? '—' }}</td>
 
+                                    <td class="px-4 py-3 text-center">
+                                        @if (strtoupper((string) $lopd) === 'SI')
+                                            <span
+                                                class="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">Sí</span>
+                                        @else
+                                            <span
+                                                class="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">No</span>
+                                        @endif
+                                    </td>
+
+                                    <td class="px-4 py-3 text-center whitespace-nowrap">
+                                        @unless ($bloqueado)
+                                            @php
+                                                $accion = $grupo['esBaja'] ? 'altaDocente' : 'bajaDocente';
+                                            @endphp
+                                            <form method="POST"
+                                                action="{{ route('curso.docente.' . $accion, [$curso->id, $cursoDocente->id]) }}"
+                                                onsubmit="return confirm('¿Seguro que quieres continuar?')">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit"
+                                                    class="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition {{ $grupo['esBaja'] ? 'bg-green-700 hover:bg-green-800' : 'bg-red-700 hover:bg-red-800' }}">
+                                                    {{ $grupo['esBaja'] ? 'Dar de alta' : 'Dar de baja' }}
+                                                </button>
+                                            </form>
+                                        @endunless
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </x-tabla.tabla>
+                    </x-interfaz.panel.tarjeta>
+                @endforeach
+                @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoDocente')
                 @if ($coordinacion && $curso->tieneTeleformacion())
                     @include('curso.partials.tutorias')
                 @endif

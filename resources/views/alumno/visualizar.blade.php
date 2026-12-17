@@ -31,7 +31,7 @@
         if ($c->fecha_inicio->gt($hoy)) {
             return ['Próximo', 'bg-sky-100 text-sky-800'];
         }
-        return ['En marcha', 'bg-green-100 text-green-800'];
+        return ['De alta', 'bg-green-100 text-green-800'];
     };
 
     $genero = $persona->genero->value ?? $persona->genero;
@@ -86,12 +86,17 @@
                 class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                 ← Volver a alumnos
             </a>
-            @php $deBaja = $persona->estaDeBajaComo(\App\Models\Enums\TipoRol::Alumno); @endphp
-            <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold {{ $deBaja ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
+            @php
+                $bajaEnMisCursos ??= false;
+                $deBaja = $bajaEnMisCursos || $persona->estaDeBajaComo(\App\Models\Enums\TipoRol::Alumno);
+            @endphp
+            <span
+                class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold {{ $deBaja ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
                 {{ $deBaja ? 'De baja' : 'De alta' }}
             </span>
-            <form method="POST" action="{{ route($deBaja ? 'alumno.reactivar' : 'alumno.baja', $persona) }}" class="inline"
-                  @unless ($deBaja) onsubmit="return confirm('¿Dar de baja a este alumno? Sus cursos se conservan y no aparecerá para añadirlo a cursos nuevos.')" @endunless>
+            <form method="POST" action="{{ route($deBaja ? 'alumno.reactivar' : 'alumno.baja', $persona) }}"
+                class="inline"
+                @unless ($deBaja) onsubmit="return confirm('¿Dar de baja a este alumno? Sus cursos se conservan y no aparecerá para añadirlo a cursos nuevos.')" @endunless>
                 @csrf
                 <button type="submit"
                     class="inline-flex items-center rounded-lg px-4 py-2 text-sm font-semibold {{ $deBaja ? 'bg-marca-800 text-white hover:bg-marca-900' : 'border border-red-300 bg-white text-red-700 hover:bg-red-50' }}">
@@ -102,10 +107,12 @@
     </x-interfaz.panel.cabecera>
 
     @if (session('ok'))
-        <div role="status" class="mb-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('ok') }}</div>
+        <div role="status" class="mb-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">
+            {{ session('ok') }}</div>
     @endif
     @if (session('error'))
-        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+        <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {{ session('error') }}</div>
     @endif
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
@@ -195,8 +202,12 @@
                         </td>
                         <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ $fecha($i->curso?->fecha_inicio) }} –
                             {{ $fecha($i->curso?->fecha_fin) }}</td>
-                        <td class="px-4 py-3"><span
-                                class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $colorEstado }}">{{ $textoEstado }}</span>
+                        <td class="px-4 py-3">
+                            @php $inscripcionDeBaja = $deBaja || ($i->baja_alumno->value ?? $i->baja_alumno) === 'SI'; @endphp
+                            <span
+                                class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $inscripcionDeBaja ? 'bg-red-100 text-red-800' : $colorEstado }}">
+                                {{ $inscripcionDeBaja ? 'De baja' : $textoEstado }}
+                            </span>
                         </td>
                         <td class="px-4 py-3 text-slate-700">{{ $i->empresa?->nombre ?? '—' }}</td>
                         <td class="px-4 py-3 text-slate-700">

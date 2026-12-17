@@ -32,6 +32,7 @@ class CursoDocente extends Model
         'horas_presenciales',
         'horas_virtuales',
         'contrato_docente_id',
+        'baja_docente'
     ];
 
     // No devolver el IBAN en las respuestas JSON
@@ -71,5 +72,9 @@ class CursoDocente extends Model
     {
         return $this->hasMany(CursoDocenteModificacion::class, 'curso_docente_id', 'id')
             ->orderByDesc('fecha_efecto')->orderByDesc('id');
+    }
+    public function registros(): HasMany
+    {
+        return $this->hasMany(CursoDocentePersonaRegistro::class, 'curso_docente_id', 'id');
     }
 }

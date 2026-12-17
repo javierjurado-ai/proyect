@@ -31,12 +31,15 @@ class DocenteController extends Controller
     {
         $this->soloAdministradorYCoordinador();
 
+        $personaId = Auth::user()->persona_id;
+        $coordinadorId = \App\Models\Rol::principal($personaId) === 'COORDINADOR' ? $personaId : null;
+
         try {
             return view('docente.indice', $this->docenteService->datosindice(
                 trim((string) $request->query('buscar', '')),
                 $request->integer('curso') ?: null,
-                // Filtros nuevos de la barra (fechas, formación, empresa...)
-                $this->docenteService->filtrosDe($request)
+                $this->docenteService->filtrosDe($request),
+                $coordinadorId
             ));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar el listado de docentes.');
@@ -47,18 +50,27 @@ class DocenteController extends Controller
     {
         $this->soloAdministradorYCoordinador();
 
+        $personaId = Auth::user()->persona_id;
+        $coordinadorId = \App\Models\Rol::principal($personaId) === 'COORDINADOR' ? $personaId : null;
+
         try {
-            $datos = $this->docenteService->datosVisualizar($persona);
+            $datos = $this->docenteService->datosVisualizar($persona, $coordinadorId);
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar la ficha del docente.');
         }
 
+        // Si el docente no está en ningún curso del coordinador, da 404
         abort_if($datos['asignaciones']->isEmpty(), 404);
+
+        $actuales = $datos['asignaciones']->filter(fn($a) => $a->fecha_fin->gte(today()));
+
+        $datos['bajaEnMisCursos'] = $coordinadorId && $actuales->isNotEmpty()
+            && $actuales->every(fn($a) => $a->baja_docente === 'SI');
 
         return view('docente.visualizar', $datos);
     }
 
-    
+
 
     /* ------------------------------------------------------------------ */
     /*  Contratos: modificar horas                                         */
@@ -173,19 +185,40 @@ class DocenteController extends Controller
     public function darDeBaja(Persona $persona, EstadoRolService $estados): RedirectResponse
     {
         $this->soloAdministradorYCoordinador();
+        $coordinadorId = $this->coordinadorId();
 
-        return $this->cambiarEstado(fn () => $estados->darDeBaja($persona, TipoRol::Docente),
-            'Docente dado de baja. Sus cursos se conservan y ya no aparecerá para añadirlo a cursos nuevos.');
+        return $this->cambiarEstado(
+            fn() => $coordinadorId
+                ? $this->marcarEnMisCursos($persona, $coordinadorId, 'SI')
+                : $estados->darDeBaja($persona, TipoRol::Docente),
+            $coordinadorId ? 'Docente dado de baja en tus cursos.' : 'Docente dado de baja.'
+        );
     }
 
     public function reactivar(Persona $persona, EstadoRolService $estados): RedirectResponse
     {
         $this->soloAdministradorYCoordinador();
+        $coordinadorId = $this->coordinadorId();
 
-        return $this->cambiarEstado(fn () => $estados->darDeAlta($persona, TipoRol::Docente),
-            'Docente dado de alta de nuevo.');
+        return $this->cambiarEstado(
+            fn() => $coordinadorId
+                ? $this->marcarEnMisCursos($persona, $coordinadorId, 'NO')
+                : $estados->darDeAlta($persona, TipoRol::Docente),
+            $coordinadorId ? 'Docente dado de alta en tus cursos.' : 'Docente dado de alta de nuevo.'
+        );
     }
+    private function marcarEnMisCursos(Persona $persona, int $coordinadorId, string $baja): void
+    {
+        $cambiadas = CursoDocente::where('persona_id', $persona->id)
+            ->whereDate('fecha_fin', '>=', today()) // en marcha o previstas
+            ->whereHas('curso', fn($c) => $c->vigentes()
+                ->whereHas('contactos', fn($x) => $x->where('persona_id', $coordinadorId)))
+            ->update(['baja_docente' => $baja]);
 
+        if ($cambiadas === 0) {
+            throw new \DomainException('No hay cursos en marcha o previstos que cambiar.');
+        }
+    }
     private function cambiarEstado(\Closure $accion, string $ok): RedirectResponse
     {
         try {
@@ -212,5 +245,11 @@ class DocenteController extends Controller
         report($e);
 
         abort(500, $mensaje);
+    }
+    private function coordinadorId(): ?int
+    {
+        $personaId = Auth::user()->persona_id;
+
+        return Rol::principal($personaId) === 'COORDINADOR' ? $personaId : null;
     }
 }

@@ -1,18 +1,30 @@
+@php
+    $curso->alumnos->loadMissing('persona', 'registros.persona.usuario');
+
+    $registros = $curso->alumnos
+        ->flatMap(fn ($ca) => $ca->registros->map(fn ($r) => $r->setRelation('cursoAlumno', $ca)))
+        ->sortByDesc(fn ($r) => $r->fecha->format('Y-m-d') . ' ' . $r->tiempo);
+
+    $colores = [
+        'MODIFICACION' => 'bg-amber-100 text-amber-800',
+        'ALTA' => 'bg-green-100 text-green-800',
+        'BAJA' => 'bg-rose-100 text-rose-800',
+    ];
+@endphp
+
 <x-interfaz.panel.tarjeta titulo="Registro de actividad">
-    <x-tabla.tabla vacio="Sin registros." :columnas="['Tipo', 'Fecha', 'Hora', 'Realizado por']">
-        @foreach ($cursoAlumno->registros as $registro)
+    <x-tabla.tabla vacio="Sin registros." :columnas="['Alumno', 'Tipo', 'Fecha', 'Hora', 'Realizado por']">
+        @foreach ($registros as $registro)
             @php
-                $colores = [
-                    'MODIFICACION' => 'bg-amber-100 text-amber-800',
-                    'ALTA' => 'bg-green-100 text-green-800',
-                    'BAJA' => 'bg-rose-100 text-rose-800',
-                ];
                 $tipo = $registro->tipo_registro->value;
+                $alumno = $registro->cursoAlumno->persona;
             @endphp
             <tr>
+                <td class="px-4 py-3 text-slate-700">
+                    {{ $alumno ? $alumno->nombre . ' ' . $alumno->primer_apellido . ' ' . $alumno->segundo_apellido : '—' }}
+                </td>
                 <td class="px-4 py-3">
-                    <span
-                        class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $colores[$tipo] ?? 'bg-stone-100 text-slate-600' }}">
+                    <span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $colores[$tipo] ?? 'bg-stone-100 text-slate-600' }}">
                         {{ ucfirst(strtolower(str_replace('_', ' ', $tipo))) }}
                     </span>
                 </td>
@@ -20,8 +32,7 @@
                 <td class="px-4 py-3 text-slate-700">{{ $registro->tiempo }}</td>
                 <td class="px-4 py-3 whitespace-nowrap">
                     @if ($registro->persona)
-                        <a href="{{ route('persona.visualizar', $registro->persona) }}"
-                            class="text-teal-800 hover:underline">
+                        <a href="{{ route('persona.visualizar', $registro->persona) }}" class="text-teal-800 hover:underline">
                             {{ $registro->persona->nombre_completo }}
                         </a>
                         @if ($registro->persona->usuario)

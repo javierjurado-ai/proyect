@@ -295,4 +295,11 @@ class Curso extends Model
     {
         return CursoContacto::where('curso_id', $cursoId)->where('persona_id', $personaId)->exists();
     }
+    public function scopeVigentes($query)
+    {
+        return $query->whereNull('curso.cancelado_at')
+            ->whereNull('curso.cerrado_at')
+            ->where(fn($q) => $q->whereNull('curso.fecha_fin')
+                ->orWhereDate('curso.fecha_fin', '>=', today()));
+    }
 }

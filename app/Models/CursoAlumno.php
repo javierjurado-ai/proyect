@@ -42,6 +42,7 @@ class CursoAlumno extends Model
         'diploma_entregado',
         'cuestionario_entregado',
         'cuestionario_recibido',
+        'baja_alumno'
     ];
 
     // Grupos de cotización a la Seguridad Social (dato del participante para FUNDAE)
@@ -112,6 +113,7 @@ class CursoAlumno extends Model
             ->orderByDesc('fecha')
             ->orderByDesc('tiempo');
     }
+    
     // Textos de datosQueFaltan() que se completan en la pestaña FUNDAE del curso
     public const FALTA_CCC = 'cuenta de cotización';
     public const FALTA_CCC_ALTA = 'cuenta de cotización sin alta en FUNDAE';

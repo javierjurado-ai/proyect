@@ -24,31 +24,38 @@ class AlumnoService
     /* ------------------------------------------------------------------ */
 
     // Datos de la vista alumno.indice. $filtros (opcional) sale de filtrosDe(): fechas, formación, empresa y diploma
-    public function datosindice(string $buscar, ?int $cursoId, array $filtros = []): array
+    public function datosindice(string $buscar, ?int $cursoId, array $filtros = [], ?int $coordinadorId = null): array
     {
         $f = $filtros + ['situacion' => '', 'fInicio' => '', 'fFin' => '', 'formacionNombre' => '', 'empresaNombre' => '', 'diploma' => ''];
 
+        $misCursos = fn($q) => $q->when($coordinadorId, fn($s) => $s->whereHas(
+            'curso',
+            fn($c) => $c->vigentes()
+                ->whereHas('contactos', fn($x) => $x->where('persona_id', $coordinadorId))
+        ));
+
         // Inscripciones que cumplen los filtros: todos deben cumplirse en la misma inscripción
         $inscripciones = CursoAlumno::select('persona_id')
-            ->when($cursoId, fn ($q) => $q->where('curso_id', $cursoId))
-            ->when($f['diploma'] !== '', fn ($q) => $q->where('diploma', $f['diploma']))
-            ->when($f['empresaNombre'] !== '', fn ($q) => $q->whereHas('empresa', fn ($e) => $e->where('nombre', 'like', "%{$f['empresaNombre']}%")))
-            ->when($f['fInicio'] !== '' || $f['fFin'] !== '' || $f['formacionNombre'] !== '', fn ($q) => $q->whereHas('curso', function ($c) use ($f) {
+            ->tap($misCursos)
+            ->when($cursoId, fn($q) => $q->where('curso_id', $cursoId))
+            ->when($f['diploma'] !== '', fn($q) => $q->where('diploma', $f['diploma']))
+            ->when($f['empresaNombre'] !== '', fn($q) => $q->whereHas('empresa', fn($e) => $e->where('nombre', 'like', "%{$f['empresaNombre']}%")))
+            ->when($f['fInicio'] !== '' || $f['fFin'] !== '' || $f['formacionNombre'] !== '', fn($q) => $q->whereHas('curso', function ($c) use ($f) {
                 // Mismo criterio de fechas que en Cursos: el curso se solapa con el periodo
-                $c->when($f['fInicio'] !== '', fn ($s) => $s->whereDate('fecha_fin', '>=', $f['fInicio']))
-                    ->when($f['fFin'] !== '', fn ($s) => $s->whereDate('fecha_inicio', '<=', $f['fFin']))
-                    ->when($f['formacionNombre'] !== '', fn ($s) => $s->whereHas('formacion', fn ($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")));
+                $c->when($f['fInicio'] !== '', fn($s) => $s->whereDate('fecha_fin', '>=', $f['fInicio']))
+                    ->when($f['fFin'] !== '', fn($s) => $s->whereDate('fecha_inicio', '<=', $f['fFin']))
+                    ->when($f['formacionNombre'] !== '', fn($s) => $s->whereHas('formacion', fn($x) => $x->where('nombre', 'like', "%{$f['formacionNombre']}%")));
             }));
 
         $alumnos = Persona::query()
             // Solo las personas que están en curso_alumno (que cumplan los filtros, si hay)
             ->whereIn('id', $inscripciones)
             // Situación: por defecto solo los de alta
-            ->tap(fn ($q) => app(EstadoRolService::class)->filtrarSituacion($q, TipoRol::Alumno, $f['situacion']))
-            ->when($buscar !== '', fn ($q) => $this->filtroBusqueda($q, $buscar))
-            ->withCount(['cursoAlumno as cursos_count'])
-            ->withCount(['cursoAlumno as diplomas_count' => fn ($q) => $q->where('diploma', 'SI')])
-            ->with(['empresasComoAlumno:id,nombre', 'roles' => fn ($q) => $q->where('rol.rol', 'ALUMNO')])
+            ->tap(fn($q) => app(EstadoRolService::class)->filtrarSituacion($q, TipoRol::Alumno, $f['situacion']))
+            ->when($buscar !== '', fn($q) => $this->filtroBusqueda($q, $buscar))
+            ->withCount(['cursoAlumno as cursos_count' => $misCursos])
+            ->withCount(['cursoAlumno as diplomas_count' => fn($q) => $misCursos($q)->where('diploma', 'SI')])
+            ->with(['empresasComoAlumno:id,nombre', 'roles' => fn($q) => $q->where('rol.rol', 'ALUMNO')])
             ->orderBy('primer_apellido')->orderBy('segundo_apellido')->orderBy('nombre')
             ->paginate(Paginacion::POR_PAGINA)
             ->withQueryString();
@@ -56,9 +63,10 @@ class AlumnoService
         $cursos = $this->cursosParaFiltro();
 
         // Opciones de los desplegables: solo formaciones y empresas que tienen alumnos
-        $formacionesFiltro = Formacion::whereHas('cursos', fn ($c) => $c->whereIn('id', CursoAlumno::select('curso_id')))
+        $formacionesFiltro = Formacion::whereHas('cursos', fn($c) => $c->whereIn('id', CursoAlumno::select('curso_id')->tap($misCursos)))
             ->orderBy('nombre')->pluck('nombre');
-        $empresasFiltro = Empresa::whereIn('id', CursoAlumno::select('empresa_id'))->orderBy('nombre')->pluck('nombre');
+        $empresasFiltro = Empresa::whereIn('id', CursoAlumno::select('empresa_id')->tap($misCursos))
+            ->orderBy('nombre')->pluck('nombre');
 
         return array_merge(compact('alumnos', 'cursos', 'buscar', 'cursoId', 'formacionesFiltro', 'empresasFiltro'), $f);
     }
@@ -77,15 +85,19 @@ class AlumnoService
     }
 
     // Cursos en los que está apuntada la persona, del más reciente al más antiguo
-    public function inscripciones(Persona $persona): Collection
+    public function inscripciones(Persona $persona, ?int $coordinadorId = null): Collection
     {
         return CursoAlumno::where('persona_id', $persona->id)
+            ->when($coordinadorId, fn($q) => $q->whereHas(
+                'curso',
+                fn($c) => $c->vigentes()
+                    ->whereHas('contactos', fn($x) => $x->where('persona_id', $coordinadorId))
+            ))
             ->with(['curso.formacion', 'curso.calendario', 'empresa'])
             ->get()
-            ->sortByDesc(fn ($i) => $i->curso?->fecha_inicio)
+            ->sortByDesc(fn($i) => $i->curso?->fecha_inicio)
             ->values();
     }
-
     /* ------------------------------------------------------------------ */
     /*  Auxiliares                                                         */
     /* ------------------------------------------------------------------ */
@@ -95,7 +107,7 @@ class AlumnoService
     {
         $like = '%' . $buscar . '%';
 
-        return $q->where(fn ($w) => $w
+        return $q->where(fn($w) => $w
             ->where('nombre', 'like', $like)
             ->orWhere('primer_apellido', 'like', $like)
             ->orWhere('segundo_apellido', 'like', $like)
@@ -112,6 +124,6 @@ class AlumnoService
             ->whereIn('id', CursoAlumno::select('curso_id'))
             ->orderByDesc('fecha_inicio')
             ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => $c->codigo_accion . '/' . $c->codigo_grupo . ' · ' . ($c->formacion?->nombre ?? 'Sin formación')]);
+            ->mapWithKeys(fn($c) => [$c->id => $c->codigo_accion . '/' . $c->codigo_grupo . ' · ' . ($c->formacion?->nombre ?? 'Sin formación')]);
     }
 }
