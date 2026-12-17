@@ -17,6 +17,11 @@ use App\Models\Persona;
 use App\Models\Presupuesto;
 use App\Models\PresupuestoPersona;
 use App\Models\Rol;
+use App\Models\Usuario;
+use App\Models\Enums\EstadoUsuario;
+use App\Notifications\CursoPendienteDeCrear;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -392,7 +397,8 @@ class PresupuestoService
     }
     public function guardarFirmado(Presupuesto $presupuesto, UploadedFile $archivo): void
     {
-        $anterior = $presupuesto->presupuesto_firmado;
+        $anterior    = $presupuesto->presupuesto_firmado;
+        $yaAceptado  = $presupuesto->estado_presupuesto === EstadoPresupuesto::Aceptado;
 
         $presupuesto->update([
             'presupuesto_firmado' => $archivo->store('presupuestos-firmados', 'local'),
@@ -403,5 +409,25 @@ class PresupuestoService
         if ($anterior) {
             Storage::disk('local')->delete($anterior);
         }
+
+        // Recién aceptado: el coordinador tiene que crear el curso
+        if (! $yaAceptado) {
+            $this->avisarCursoPorCrear($presupuesto);
+        }
+    }
+
+    // Avisa al coordinador asignado al presupuesto (si no tiene, a todos los coordinadores), menos a quien lo ha aceptado
+    public function avisarCursoPorCrear(Presupuesto $presupuesto): void
+    {
+        $coordinadores = $this->coordinadores()->keys();
+        $asignados     = PresupuestoPersona::where('presupuesto_id', $presupuesto->id)
+            ->whereIn('persona_id', $coordinadores)->pluck('persona_id');
+
+        $destinatarios = Usuario::whereIn('persona_id', $asignados->isNotEmpty() ? $asignados : $coordinadores)
+            ->where('estado_usuario', EstadoUsuario::Alta)
+            ->where('persona_id', '!=', Auth::user()?->persona_id ?? 0)
+            ->get();
+
+        Notification::send($destinatarios, new CursoPendienteDeCrear($presupuesto));
     }
 }

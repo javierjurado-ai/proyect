@@ -43,6 +43,7 @@ use App\Models\PeticionProducto;
 use App\Models\Presupuesto;
 use App\Models\PresupuestoPersona;
 use App\Models\Rol;
+use App\Notifications\CursoPendienteDeCrear;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -351,6 +352,7 @@ class CursoService
 
             // La empresa del presupuesto entra en el curso con el precio pactado
             $this->comercial->vincularPresupuesto($curso);
+            CursoPendienteDeCrear::marcarHecho($curso->presupuesto_id);
 
             // Comunicación de inicio a FUNDAE (pendiente, con su fecha límite)
             $this->fundae->alCrear($curso);
@@ -398,6 +400,7 @@ class CursoService
 
             if ($curso->wasChanged('presupuesto_id')) {
                 $this->comercial->vincularPresupuesto($curso);
+                CursoPendienteDeCrear::marcarHecho($curso->presupuesto_id);
             }
 
             // Primero se ajustan los días que ya había y luego se añaden los nuevos

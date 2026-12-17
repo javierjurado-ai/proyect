@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Enums\EstadoUsuario;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
-use App\Models\Enums\EstadoUsuario;
 
 /** Inicio y cierre de sesión */
 class LoginTest extends TestCase

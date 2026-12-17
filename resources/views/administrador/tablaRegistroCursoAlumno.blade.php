@@ -9,7 +9,7 @@
                 ];
                 $tipo = $registro->tipo_registro->value;
             @endphp
-              <tr>
+            <tr>
                 <td class="px-4 py-3 text-slate-700">{{ $registro->cursoAlumno?->persona?->nombre_completo ?? '—' }}</td>
                 <td class="px-4 py-3">
                     <span

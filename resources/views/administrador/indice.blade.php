@@ -56,6 +56,12 @@
         $revisar[] = ['FUNDAE', 'rojo', $fundaeVencidas . ' comunicaci' . ($fundaeVencidas > 1 ? 'ones vencidas' : 'ón vencida'),
             'La fecha límite ya ha pasado y no se ha enviado', 'Ver', $ruta('fundae.indice')];
     }
+    if ($empresasPorCompletar->isNotEmpty()) {
+        $n = $empresasPorCompletar->count();
+        $revisar[] = ['Empresas', 'ambar', $n . ' empresa' . ($n > 1 ? 's' : '') . ' por completar',
+            'Creada' . ($n > 1 ? 's' : '') . ' por un comercial con el formulario rápido: falta CIF, plantilla, CCC…',
+            'Completar', $empresasPorCompletar->first()->data['url'] ?? null];
+    }
     if ($empresasSinCredito->isNotEmpty()) {
         $revisar[] = ['Créditos', 'ambar', $empresasSinCredito->count() . ' empresa' . ($empresasSinCredito->count() > 1 ? 's' : '') . ' sin crédito ' . $anio,
             $empresasSinCredito->take(2)->implode(', ') . ($empresasSinCredito->count() > 2 ? ' y ' . ($empresasSinCredito->count() - 2) . ' más' : ''),

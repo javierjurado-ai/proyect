@@ -405,6 +405,7 @@
                         bubbles: true
                     }));
                     dlg.close();
+                    if (data.mensaje) alert(data.mensaje);
                 } catch (e) {
                     mostrarError('Error de conexión. Inténtalo de nuevo.');
                 } finally {
