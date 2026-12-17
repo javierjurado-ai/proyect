@@ -398,28 +398,23 @@
                         ],
                     ];
                 @endphp
-
                 @foreach ($grupos as $grupo)
-                    <x-interfaz.panel.tarjeta :titulo="$grupo['titulo']">
+                    <x-interfaz.panel.tarjeta titulo="Alumnos matriculados">
                         <div class="mb-4 flex items-center justify-between">
-                            @if ($grupo['esBaja'])
-                                <p class="text-sm text-slate-500">{{ $grupo['alumnos']->count() }} de baja</p>
-                            @else
-                                <p class="text-sm text-slate-500">
-                                    {{ $grupo['alumnos']->count() }}/{{ $plazas['maximo'] }} plazas
-                                    <span class="text-xs">(FUNDAE: {{ $plazas['texto'] }})</span>
-                                </p>
-
-                                @if (
-                                    !in_array(
-                                        $curso->estado(),
-                                        [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
-                                        true))
-                                    <a href="{{ route('curso.alumno.agregarAlumno', $curso) }}"
-                                        class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
-                                        + Nuevo alumno
-                                    </a>
-                                @endif
+                            <p class="text-sm text-slate-500">
+                                {{ $curso->alumnos->count() }} registrados ·
+                                {{ $curso->alumnos->count() }}/{{ $plazas['maximo'] }} plazas
+                                <span class="text-xs">(FUNDAE: {{ $plazas['texto'] }})</span>
+                            </p>
+                            @if (
+                                !in_array(
+                                    $curso->estado(),
+                                    [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
+                                    true))
+                                <a href="{{ route('curso.alumno.agregarAlumno', $curso) }}"
+                                    class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
+                                    + Nuevo alumno
+                                </a>
                             @endif
                         </div>
 
@@ -491,18 +486,10 @@
                         </x-tabla.tabla>
                     </x-interfaz.panel.tarjeta>
                 @endforeach
-
-                    </x-tabla.tabla>
-                </x-interfaz.panel.tarjeta>
-                @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoAlumno', [
-                    'registros' => $curso->alumnos
-                        ->loadMissing('registros.persona.usuario')
-                        ->flatMap(fn ($a) => $a->registros->each->setRelation('cursoAlumno', $a))
-                        ->sortByDesc(fn ($r) => $r->fecha->format('Y-m-d') . ' ' . $r->tiempo),
-                ])
+                @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoAlumno')
             </x-slot:alumnos>
             <x-slot:docentes title="Docentes">
-                @php
+               @php
                     [$docentesBaja, $docentesActivos] = $curso->docentes->partition(
                         fn($cd) => strtoupper((string) $cd->baja_docente) === 'SI',
                     );
@@ -604,6 +591,7 @@
                     </x-interfaz.panel.tarjeta>
                 @endforeach
                 @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoDocente')
+
                 @if ($coordinacion && $curso->tieneTeleformacion())
                     @include('curso.partials.tutorias')
                 @endif
