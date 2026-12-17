@@ -148,6 +148,7 @@ class PresupuestoService
 
     public function crear(array $datos, int $personaId): Presupuesto
     {
+        $datos = $this->conDatosDeFormacion($datos);
         $coordinador = $datos['coordinador_id'] ?? null;
         unset($datos['coordinador_id']);
         $datos['estado_presupuesto'] = EstadoPresupuesto::Pendiente;
@@ -170,9 +171,10 @@ class PresupuestoService
 
     public function actualizar(Presupuesto $presupuesto, array $datos, int $personaId): void
     {
+        $datos = $this->conDatosDeFormacion($datos);
         $coordinador = $datos['coordinador_id'] ?? null;
         unset($datos['coordinador_id']);
-
+        
         DB::transaction(function () use ($presupuesto, $datos, $coordinador, $personaId) {
             $presupuesto->update($datos);
             $this->asignar($presupuesto, $coordinador, $personaId);
@@ -403,5 +405,28 @@ class PresupuestoService
         if ($anterior) {
             Storage::disk('local')->delete($anterior);
         }
+    }
+
+    // La modalidad, el nivel y las horas no las elige el comercial: vienen de la acción formativa.
+    private function conDatosDeFormacion(array $datos): array
+    {
+        $formacion = Formacion::findOrFail($datos['formacion_id']);
+
+        if (! $formacion->tieneDatosDeAccion()) {
+            throw new \DomainException(
+                'La acción formativa «' . $formacion->nombre . '» no tiene modalidad, nivel ni horas. Completa esa formación en Formaciones antes de usarla en un presupuesto.'
+            );
+        }
+
+        $datos['modalidad'] = $formacion->modalidad->value;
+        $datos['nivel'] = $formacion->nivelCurso() === 1
+            ? NivelFormacion::Superior->value
+            : NivelFormacion::Basico->value;
+        $datos['horas_totales'] = (float) $formacion->horas_totales;
+        $datos['horas_teleformacion'] = $formacion->modalidad === Modalidad::Presencial
+            ? null
+            : (float) $formacion->horas_teleformacion;
+
+        return $datos;
     }
 }

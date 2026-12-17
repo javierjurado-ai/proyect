@@ -14,6 +14,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use App\Models\Enums\RolEmpresa;
 
 /**
  * Listado, ficha, alta, edición y baja de los centros y alta de sus contactos.
@@ -101,7 +102,10 @@ class CentroService
     public function desplegables($rol): array
     {
         // Solo las empresas que ve su rol (coordinador: formadoras y clientes; administrador: todas)
-        $empresas = Empresa::visiblesPara($rol)->orderBy('nombre')->pluck('nombre', 'id');
+        $empresas = Empresa::where('activo', true)
+            ->conRol(RolEmpresa::Formadora)
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id');
 
         $tiposCentro = $this->opciones(TipoCentro::class);
 
@@ -149,11 +153,7 @@ class CentroService
     {
         // Si no llega, se conserva el que tenía
         $datos['numero_total_aula'] ??= $centro->numero_total_aula ?? 0;
-
-        if (($datos['tipo_centro'] ?? '') === 'INTERNO') {
-            $datos['empresa_id'] = null;
-        }
-
+      
         DB::transaction(function () use ($centro, $datos, $personaId) {
             $centro->update($datos + ['updated_at' => now()]);
 
