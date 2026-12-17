@@ -58,7 +58,7 @@
 
                     <x-formulario.selector
                         name="empresa_id"
-                        label="Empresa (obligatoria si es externo)"
+                        label="Empresa Asociada"
                         placeholder="Busca una empresa..."
                         :options="$empresas"
                         contenedor="md:col-span-2"
