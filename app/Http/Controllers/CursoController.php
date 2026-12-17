@@ -332,13 +332,18 @@ class CursoController extends Controller
     }
     ///////////////////Formulario de curso////////////////////////
 
-    public function crearFormulario()
+    public function crearFormulario(Request $request)
     {
         try {
+            $desplegables = $this->cursoService->datosDesplegables(Auth::user()->persona_id);
+
+            // Desde el aviso «Crear curso» (?presupuesto=ID): formación y presupuesto ya elegidos, si es uno de los suyos
+            $presupuestoInicial = collect($desplegables['presupuestosFormacion'])->firstWhere('id', $request->integer('presupuesto'));
+
             return view('curso.formulario', array_merge(
-                $this->cursoService->datosDesplegables(Auth::user()->persona_id),
+                $desplegables,
                 $this->datosUsuario(),
-                ['aulas' => $this->cursoService->aulasParaFormulario()]
+                ['aulas' => $this->cursoService->aulasParaFormulario(), 'presupuestoInicial' => $presupuestoInicial]
             ));
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido abrir el formulario del curso.');

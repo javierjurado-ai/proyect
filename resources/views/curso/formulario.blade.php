@@ -81,7 +81,7 @@
                 </legend>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
                      <x-formulario.selector name="formacion_id" label="Formación *" placeholder="Busca una formación..."
-                        :options="$formaciones" :value="$curso->formacion_id ?? ''" />
+                        :options="$formaciones" :value="$curso->formacion_id ?? ($presupuestoInicial['formacion_id'] ?? '')" />
 
                     <x-formulario.seleccion name="presupuesto_id" id="presupuesto_id" label="Presupuesto *"
                         placeholder="-- Primero selecciona una formación --" :options="[]" :value="$curso->presupuesto_id ?? ''" required/>       
@@ -473,7 +473,7 @@
         });
         const todosLosPresupuestos = @json($presupuestosFormacion ?? []);
         const selectPresupuesto = document.getElementById('presupuesto_id');
-        const presupuestoIdActual = @json(old('presupuesto_id', $curso->presupuesto_id ?? ''));
+        const presupuestoIdActual = @json(old('presupuesto_id', $curso->presupuesto_id ?? ($presupuestoInicial['id'] ?? '')));
 
         const obtenerFormacionId = () => document.querySelector('[name="formacion_id"]')?.value ?? '';
 
@@ -544,6 +544,7 @@
 
         actualizarPresupuestos();
         selectPresupuesto?.addEventListener('change', aplicarFechasPresupuesto);
+        selectPresupuesto?.addEventListener('change', () => aplicarDatosPresupuesto());
 
         // -------------------------------------------------------------
         // Datos de la acción formativa: el grupo hereda código, modalidad, nivel, horas, objetivos y contenidos
@@ -584,7 +585,42 @@
             } else {
                 avisoAccion.classList.add('hidden');
             }
+
+            aplicarDatosPresupuesto();
         };
+
+        // Curso nuevo desde un presupuesto: modalidad, nivel y horas son los que ha pedido el cliente.
+        // Si no coinciden con la formación, al guardar el curso va a una acción formativa con esos datos
+        // (CursoService::conAccionDelPresupuesto); la formación original no cambia.
+        const textoAccion = d => {
+            const pres = parseFloat(d.horas_presenciales) || 0, tele = parseFloat(d.horas_teleformacion) || 0;
+            const horas = d.modalidad === 'PRESENCIAL' ? pres + ' h presenciales'
+                : d.modalidad === 'TELEFORMACION' ? tele + ' h de teleformación'
+                : pres + ' h presenciales + ' + tele + ' h de teleformación';
+            return horas + ', nivel ' + (String(d.nivel_formacion) === '1' ? 'superior' : 'básico');
+        };
+
+        function aplicarDatosPresupuesto() {
+            if (!esNuevoCurso || !selectPresupuesto) return;
+            const p = todosLosPresupuestos.find(x => String(x.id) === String(selectPresupuesto.value || ''));
+            const accion = datosAcciones[obtenerFormacionId()] || null;
+            if (!p || !p.accion || !accion || !accion.modalidad) return;
+
+            ['modalidad', 'nivel_formacion', 'horas_presenciales', 'horas_teleformacion'].forEach(nombre => {
+                const campo = document.querySelector(`[name="${nombre}"]`);
+                if (campo) campo.value = p.accion[nombre] ?? '';
+            });
+            modalidad.dispatchEvent(new Event('change'));
+
+            const igual = ['modalidad', 'nivel_formacion', 'horas_presenciales', 'horas_teleformacion']
+                .every(n => String(parseFloat(p.accion[n]) || p.accion[n] || 0) === String(parseFloat(accion[n]) || accion[n] || 0));
+
+            if (!igual) {
+                avisoAccion.textContent = 'El presupuesto pide ' + textoAccion(p.accion) + ', y la acción formativa es de ' + textoAccion(accion)
+                    + '. El curso se creará con los datos del presupuesto en su propia acción formativa (copia de esta, con otro código de acción). La formación original no cambia.';
+                avisoAccion.classList.remove('hidden');
+            }
+        }
 
         let accionPrevia = null;
         setInterval(() => {

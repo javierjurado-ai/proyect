@@ -6,6 +6,7 @@ use App\Models\Empresa;
 use App\Models\EmpresaCcc;
 use App\Models\Persona;
 use App\Models\Rol;
+use App\Models\Enums\TipoRol;
 use App\Services\EmpresaService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -311,7 +312,12 @@ class EmpresaController extends Controller
         ]);
 
         $empresa = $this->empresaService->crearRapida($datos);
+        $esAdmin = $this->rolActual() === TipoRol::Administrador->value;
 
-        return response()->json(['id' => $empresa->id, 'nombre' => $empresa->nombre], 201);
+        return response()->json([
+            'id'      => $empresa->id,
+            'nombre'  => $empresa->nombre,
+            'mensaje' => $esAdmin ? null : 'Empresa creada. Se ha avisado al administrador para que complete el resto de datos.',
+        ], 201);
     }
 }

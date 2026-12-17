@@ -19,6 +19,8 @@
     </button>
 
     <div class="ml-auto flex shrink-0 items-center gap-3">
+        <x-interfaz.layout.notificaciones />
+
         <div class="hidden text-right sm:block">
             <p class="text-sm font-semibold text-slate-900">{{ $nombre }}</p>
             @if ($nombreRol)

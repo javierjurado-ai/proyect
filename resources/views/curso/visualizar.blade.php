@@ -492,7 +492,14 @@
                     </x-interfaz.panel.tarjeta>
                 @endforeach
 
-                @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoAlumno')
+                    </x-tabla.tabla>
+                </x-interfaz.panel.tarjeta>
+                @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoAlumno', [
+                    'registros' => $curso->alumnos
+                        ->loadMissing('registros.persona.usuario')
+                        ->flatMap(fn ($a) => $a->registros->each->setRelation('cursoAlumno', $a))
+                        ->sortByDesc(fn ($r) => $r->fecha->format('Y-m-d') . ' ' . $r->tiempo),
+                ])
             </x-slot:alumnos>
             <x-slot:docentes title="Docentes">
                 @php

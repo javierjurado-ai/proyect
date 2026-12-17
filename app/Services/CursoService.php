@@ -27,6 +27,7 @@ use App\Models\Enums\EstadoLogistica;
 use App\Models\Enums\EstadoPresupuesto;
 use App\Models\Enums\LOPD;
 use App\Models\Enums\Modalidad;
+use App\Models\Enums\NivelFormacion;
 use App\Models\Enums\NivelEstudio;
 use App\Models\Enums\RolEmpresa;
 use App\Models\Enums\TipoContrato;
@@ -43,6 +44,7 @@ use App\Models\PeticionProducto;
 use App\Models\Presupuesto;
 use App\Models\PresupuestoPersona;
 use App\Models\Rol;
+use App\Notifications\CursoPendienteDeCrear;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -335,6 +337,7 @@ class CursoService
         }
 
         return DB::transaction(function () use ($datos, $cal, $personaId) {
+            $datos = $this->conAccionDelPresupuesto($datos);
             $datos = $this->conDatosDeAccion($datos);
             $curso = Curso::create(
                 collect($datos)->except(['coordinador', 'actividad'])->all()
@@ -352,6 +355,7 @@ class CursoService
 
             // La empresa del presupuesto entra en el curso con el precio pactado
             $this->comercial->vincularPresupuesto($curso);
+            CursoPendienteDeCrear::marcarHecho($curso->presupuesto_id);
 
             // Comunicación de inicio a FUNDAE (pendiente, con su fecha límite)
             $this->fundae->alCrear($curso);
@@ -399,6 +403,7 @@ class CursoService
 
             if ($curso->wasChanged('presupuesto_id')) {
                 $this->comercial->vincularPresupuesto($curso);
+                CursoPendienteDeCrear::marcarHecho($curso->presupuesto_id);
             }
 
             // Primero se ajustan los días que ya había y luego se añaden los nuevos
@@ -430,6 +435,107 @@ class CursoService
      * nivel u horas (grupos de antes de este cambio), no se le cambian en silencio: DomainException.
      * Para arreglarlo, se crea una acción con los datos del grupo y se elige en el formulario.
      */
+    /**
+     * El curso se crea con lo que el cliente ha pedido en el presupuesto (modalidad, nivel y horas).
+     * En FUNDAE esos datos son de la acción formativa: si no coinciden con los de la formación elegida,
+     * el grupo va a una acción formativa con esos datos (la reutiliza o la crea copiando la original).
+     * La formación original no se modifica.
+     */
+    private function conAccionDelPresupuesto(array $datos): array
+    {
+        $presupuesto = ! empty($datos['presupuesto_id']) ? Presupuesto::find($datos['presupuesto_id']) : null;
+        $formacion   = ! empty($datos['formacion_id']) ? Formacion::find($datos['formacion_id']) : null;
+
+        if (! $presupuesto || ! $formacion) {
+            return $datos;
+        }
+
+        $accion = $this->accionParaPresupuesto($formacion, $presupuesto);
+
+        if ($accion->id !== $formacion->id) {
+            // El código de grupo no se repite dentro de la acción en la que acaba el curso
+            if (! empty($datos['codigo_grupo']) && Curso::where('formacion_id', $accion->id)->where('codigo_grupo', $datos['codigo_grupo'])->exists()) {
+                throw new \DomainException('Ya existe el grupo ' . $datos['codigo_grupo'] . ' en la acción formativa ' . $accion->codigo_accion
+                    . ' («' . $accion->nombre . '», ' . mb_strtolower($accion->describir()) . '). Usa otro código de grupo.');
+            }
+            $datos['formacion_id'] = $accion->id;
+            unset($datos['codigo_accion']); // lo pone la acción
+        }
+
+        return $datos;
+    }
+
+    // Modalidad, nivel y horas del presupuesto, con los nombres de columna de formación (null si el presupuesto no los tiene)
+    public function datosDeAccionDelPresupuesto(Presupuesto $presupuesto): ?array
+    {
+        $modalidad = $presupuesto->modalidad?->value;
+        $total     = (float) $presupuesto->horas_totales;
+
+        if (! $modalidad || $total <= 0) {
+            return null;
+        }
+
+        $tele = match ($modalidad) {
+            Modalidad::Presencial->value    => 0.0,
+            Modalidad::Teleformacion->value => $total,
+            default                         => min((float) $presupuesto->horas_teleformacion, $total),
+        };
+
+        return [
+            'modalidad'           => $modalidad,
+            'nivel'               => $presupuesto->nivel?->value ?? NivelFormacion::Basico->value,
+            'horas_presenciales'  => $modalidad === Modalidad::Teleformacion->value ? null : $total - $tele,
+            'horas_teleformacion' => $modalidad === Modalidad::Presencial->value ? null : $tele,
+            'horas_totales'       => $total,
+        ];
+    }
+
+    // La acción formativa que corresponde al presupuesto: la elegida si coincide; si no, una con sus datos
+    public function accionParaPresupuesto(Formacion $formacion, Presupuesto $presupuesto): Formacion
+    {
+        $pedido = $this->datosDeAccionDelPresupuesto($presupuesto);
+
+        // Presupuesto sin datos, o formación aún sin datos de acción (se completa como siempre en conDatosDeAccion)
+        if (! $pedido || ! $formacion->tieneDatosDeAccion()) {
+            return $formacion;
+        }
+
+        $mismaFirma = fn (Formacion $f) => $f->modalidad?->value === $pedido['modalidad']
+            && $f->nivel?->value === $pedido['nivel']
+            && round((float) $f->horas_presenciales, 2) === round((float) $pedido['horas_presenciales'], 2)
+            && round((float) $f->horas_teleformacion, 2) === round((float) $pedido['horas_teleformacion'], 2);
+
+        if ($mismaFirma($formacion)) {
+            return $formacion;
+        }
+
+        // ¿Ya hay una acción con el mismo nombre y esos datos? (otro presupuesto igual): se reutiliza
+        $existente = Formacion::where('nombre', $formacion->nombre)->where('id', '!=', $formacion->id)
+            ->where('modalidad', $pedido['modalidad'])->get()->first($mismaFirma);
+
+        if ($existente) {
+            return $existente;
+        }
+
+        // Nueva acción: copia de la original (nombre, objetivos, contenidos, área, grupo) con los datos del presupuesto
+        $nueva = $formacion->replicate();
+        $nueva->fill($pedido + [
+            'codigo_accion' => $this->siguienteCodigoAccion(),
+            'activo'        => true,
+        ])->save();
+
+        return $nueva;
+    }
+
+    // Siguiente código de acción libre (los códigos son números: 1001, 1002…)
+    private function siguienteCodigoAccion(): string
+    {
+        $maximo = Formacion::lockForUpdate()->pluck('codigo_accion')
+            ->filter(fn ($c) => is_numeric($c))->map(fn ($c) => (int) $c)->max();
+
+        return (string) (($maximo ?? 1000) + 1);
+    }
+
     private function conDatosDeAccion(array $datos, ?Curso $curso = null): array
     {
         $formacion = Formacion::findOrFail($datos['formacion_id']);
@@ -1162,7 +1268,8 @@ class CursoService
             ->get()
             ->map(fn($p) => [
                 'id'           => $p->id,
-                'formacion_id' => $p->formacion_id,
+                // Al editar, su presupuesto va con la acción del curso (puede ser la creada con los datos del presupuesto)
+                'formacion_id' => $curso && $p->id === $curso->presupuesto_id ? $curso->formacion_id : $p->formacion_id,
                 'texto'        => $p->numero
                     . ($p->empresa ? ' · ' . $p->empresa->nombre : '')
                     . ' · ' . $p->numero_alumnos . ' alumnos'
@@ -1170,6 +1277,13 @@ class CursoService
                     . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €',
                 'fecha_inicio' => $p->fecha_inicio_prevista?->toDateString(),
                 'fecha_fin'    => $p->fecha_fin_prevista?->toDateString(),
+                // Lo que ha pedido el cliente: el curso se crea con esto (ver conAccionDelPresupuesto)
+                'accion'       => ($a = $this->datosDeAccionDelPresupuesto($p)) ? [
+                    'modalidad'           => $a['modalidad'],
+                    'nivel_formacion'     => $a['nivel'] === NivelFormacion::Superior->value ? 1 : 0,
+                    'horas_presenciales'  => $a['horas_presenciales'],
+                    'horas_teleformacion' => $a['horas_teleformacion'],
+                ] : null,
             ])
             ->all();
 

@@ -26,6 +26,8 @@ use App\Models\Rol;
 use App\Models\Usuario;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use App\Notifications\EmpresaPendienteDeCompletar;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Datos de la página de inicio: cada rol tiene su propio panel (views/<rol>/indice.blade.php).
@@ -162,6 +164,7 @@ class InicioService
             'personasSinUsuario' => $personasSinUsuario,
             'usuariosSinRol'     => $usuariosSinRol,
             'empresasSinCredito' => $empresasSinCredito,
+            'empresasPorCompletar' => Auth::user()?->unreadNotifications()->where('type', EmpresaPendienteDeCompletar::class)->get() ?? collect(),
         ];
     }
 
@@ -198,6 +201,13 @@ class InicioService
 
         // --- Requiere tu atención ---
         $tareas = [];
+
+        // 0. Presupuestos aceptados que esperan su curso (avisos sin leer)
+        $porCrear = Auth::user()?->unreadNotifications()->where('type', \App\Notifications\CursoPendienteDeCrear::class)->get() ?? collect();
+        foreach ($porCrear as $aviso) {
+            $tareas[] = ['etiqueta' => 'Nuevo curso', 'color' => 'azul', 'titulo' => $aviso->data['titulo'] ?? 'Crear curso',
+                'detalle' => $aviso->data['detalle'] ?? '', 'accion' => 'Crear curso', 'url' => $aviso->data['url'] ?? route('curso.crearFormulario')];
+        }
 
         // 1. Comunicaciones FUNDAE sin enviar, de la más urgente a la menos
         foreach ($pendientesFundae->take(6) as $c) {

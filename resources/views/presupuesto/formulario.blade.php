@@ -66,11 +66,13 @@
                         :value="$presupuesto->formacion_id ?? ''" />
                     <x-formulario.seleccion name="modalidad" label="Modalidad *" :options="$modalidades"
                         :value="$presupuesto?->modalidad?->value ?? 'PRESENCIAL'" />
-                    <x-formulario.seleccion name="nivel" label="Nivel *" :options="$niveles" :value="$presupuesto?->nivel?->value ?? 'BASICO'" />
+                    <x-formulario.seleccion name="nivel" label="Nivel *" :options="$niveles"
+                        :value="$presupuesto?->nivel?->value ?? 'BASICO'" />
                     <x-formulario.entrada name="numero_alumnos" label="Alumnos *" type="number" min="1"
                         step="1" :value="$presupuesto->numero_alumnos ?? ''" />
-                    <x-formulario.entrada name="horas_totales" label="Horas totales *" type="number" min="1"
-                        step="0.5" :value="$num($presupuesto?->horas_totales)" />
+                    <x-formulario.entrada name="horas_totales" label="Horas totales *" type="number"
+                        min="1" step="0.5" :value="$num($presupuesto?->horas_totales)" />
+
                     <x-formulario.entrada name="horas_teleformacion" label="De ellas, teleformación" type="number"
                         min="0" step="0.5" contenedor="campo-mixta" :value="$num($presupuesto?->horas_teleformacion)" />
                 </div>
@@ -405,6 +407,7 @@
                         bubbles: true
                     }));
                     dlg.close();
+                    if (data.mensaje) alert(data.mensaje);
                 } catch (e) {
                     mostrarError('Error de conexión. Inténtalo de nuevo.');
                 } finally {

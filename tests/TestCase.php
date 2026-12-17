@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Models\Enums\EstadoUsuario;
 use App\Models\Usuario;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -22,6 +23,9 @@ abstract class TestCase extends BaseTestCase
     protected function entrarComo(string $usuario): Usuario
     {
         $u = Usuario::where('usuario', $usuario)->firstOrFail();
+        // Los tests usan la BD de trabajo: si alguien ha dado de baja a este usuario desde la app, se reactiva
+        // (va dentro de la transacción del test, así que se deshace al acabar)
+        $u->forceFill(['estado_usuario' => EstadoUsuario::Alta])->save();
         $this->actingAs($u);
 
         return $u;

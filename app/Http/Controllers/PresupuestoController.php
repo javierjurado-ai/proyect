@@ -280,6 +280,8 @@ class PresupuestoController extends Controller
             'contacto_id'           => ['nullable', 'integer', Rule::exists('empresa_contacto', 'id')->where('empresa_id', $request->input('empresa_id'))],
             'coordinador_id'        => ['nullable', 'integer', Rule::in($this->presupuestoService->coordinadores()->keys()->all())],
             'formacion_id'          => ['required', 'integer', 'exists:formacion,id'],
+            // Modalidad, nivel y horas: los copia el formulario de la formación, pero el comercial los ajusta a lo que pide el cliente.
+            // La formación no cambia; al crear el curso, CursoService::conAccionDelPresupuesto usa estos datos.
             'modalidad'             => ['required', Rule::enum(Modalidad::class)],
             'nivel'                 => ['required', Rule::enum(NivelFormacion::class)],
             'horas_totales'         => ['required', 'numeric', 'min:1', 'max:2000'],
