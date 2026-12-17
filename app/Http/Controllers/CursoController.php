@@ -70,7 +70,9 @@ class CursoController extends Controller
     {
         try {
             ['rol' => $rol, 'nombre' => $nombre] = $this->datosUsuario();
-
+            if ($rol === 'SUPERADMINISTRADOR') {
+                $rol = 'ADMINISTRADOR';
+            }
             return view('curso.visualizar', array_merge(
                 $this->cursoService->datosVisualizacion($curso, $rol, $request->integer('sesion')),
                 compact('nombre')
