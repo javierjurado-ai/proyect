@@ -87,6 +87,13 @@
             .calendario-marca .fc-col-header-cell.fc-day-sat .fc-col-header-cell-cushion,
             .calendario-marca .fc-col-header-cell.fc-day-sun .fc-col-header-cell-cushion { color: #1D5C63; }
 
+            /* Días de teleformación en cursos mixtos */
+            .calendario-marca .fc-event.dia-teleformacion { background: #F5EBD9; border-color: #B7791F; color: #78350F; }
+            .calendario-marca .fc-event.dia-teleformacion .fc-event-main,
+            .calendario-marca .fc-daygrid-event.dia-teleformacion .fc-event-time,
+            .calendario-marca .fc-daygrid-event.dia-teleformacion .fc-event-title { color: #78350F; }
+            .calendario-marca .fc-daygrid-dot-event.dia-teleformacion .fc-daygrid-event-dot { border-color: #B7791F; }
+
             /* Periodo del curso (evento de fondo) */
             .calendario-marca .fc-bg-event.periodo-curso { background: #EEF6F6; opacity: 1; }
             .calendario-marca .fc-day-today .fc-daygrid-day-number { background: #0E3B41; color: #fff; }

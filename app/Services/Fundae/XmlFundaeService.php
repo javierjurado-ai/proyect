@@ -273,7 +273,11 @@ class XmlFundaeService
             $this->hijo($doc, $g, 'responsable', mb_substr($responsable, 0, 100));
             $this->hijo($doc, $g, 'telefonoContacto', $telefono);
 
-            $dias = $this->dias($c);
+            // Curso mixto: cada día del calendario es presencial o de teleformación (curso_calendario.modalidad)
+            $sesionesPresenciales = $c->calendario->reject(fn ($d) => $d->esTeleformacion($c));
+            $sesionesTele = $modalidad === 'MIXTA' ? $c->calendario->filter(fn ($d) => $d->esTeleformacion($c)) : collect();
+            // (en teleformación pura todos los días son de teleformación: los días de la semana salen de todo el calendario)
+            $dias = $modalidad === 'TELEFORMACION' ? $this->dias($c) : $this->dias($c, $sesionesPresenciales);
 
             if (in_array($modalidad, ['PRESENCIAL', 'MIXTA'], true)) {
                 $p = $this->hijo($doc, $g, 'jornadaPresencial');
@@ -287,7 +291,8 @@ class XmlFundaeService
 
                 $this->horario($doc, $p, (float) $c->horas_presenciales, $c, $dias);
 
-                foreach ($c->calendario->sortBy('fecha') as $dia) {
+                // Solo los días presenciales: los de teleformación no tienen lugar de impartición
+                foreach ($sesionesPresenciales->sortBy('fecha') as $dia) {
                     $cal = $this->hijo($doc, $p, 'calendario');
                     $this->hijo($doc, $cal, 'fecha_imparticion', $dia->fecha->format('d/m/Y'));
                     foreach (['hora_inicio1' => 'horario_inicio_tramo1', 'hora_fin1' => 'horario_fin_tramo1', 'hora_inicio2' => 'horario_inicio_tramo2', 'hora_fin2' => 'horario_fin_tramo2'] as $campo => $etiqueta) {
@@ -304,7 +309,8 @@ class XmlFundaeService
 
             if (in_array($modalidad, ['TELEFORMACION', 'MIXTA'], true)) {
                 $t = $this->hijo($doc, $g, 'distanciaTeleformacion');
-                $this->horario($doc, $t, (float) $c->horas_teleformacion, $c, $dias ?: 'LMXJV');
+                $diasTele = $sesionesTele->isNotEmpty() ? $this->dias($c, $sesionesTele) : $dias;
+                $this->horario($doc, $t, (float) $c->horas_teleformacion, $c, $diasTele ?: 'LMXJV');
                 $tutorias = DocenteTutoria::whereIn('curso_docente_id', $c->docentes->pluck('id'))->get()->groupBy('curso_docente_id');
                 foreach ($this->tutores($c, 'tele') as [$cd, $horas]) {
                     $tu = $this->hijo($doc, $t, 'Tutor');
@@ -614,9 +620,9 @@ class XmlFundaeService
     }
 
     // Días de la semana con sesión, en el orden de FUNDAE (LMXJVSD)
-    private function dias(Curso $c): string
+    private function dias(Curso $c, ?\Illuminate\Support\Collection $sesiones = null): string
     {
-        return $c->calendario->map(fn ($d) => $d->fecha->dayOfWeekIso)->unique()->sort()
+        return ($sesiones ?? $c->calendario)->map(fn ($d) => $d->fecha->dayOfWeekIso)->unique()->sort()
             ->map(fn ($n) => self::DIAS[$n])->implode('');
     }
 

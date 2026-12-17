@@ -28,6 +28,8 @@
 
             // Datos que usa la barra de acciones al seleccionar el día (con las horas del día)
             $horasDia = $dia->horas();
+            // Curso mixto: el día es presencial o de teleformación (se pinta de otro color)
+            $teleDia = $curso->modalidad === \App\Models\Enums\Modalidad::Mixta && $dia->esTeleformacion($curso);
             $datosDia = [
                 'dia' => $dia->id,
                 'horario' =>
@@ -37,16 +39,18 @@
                     ' h' .
                     ($horasDiaMaximas && $horasDia > $horasDiaMaximas
                         ? ' (más de ' . $horasDiaMaximas . ' h: FUNDAE no lo admite)'
-                        : ''),
+                        : '') .
+                    ($curso->modalidad === \App\Models\Enums\Modalidad::Mixta ? ($teleDia ? ' · Teleformación' : ' · Presencial') : ''),
                 'editar' => $bloqueado ? null : route('curso.calendario.editarDia', [$curso, $dia]),
                 'cancelar' => $bloqueado ? null : route('curso.calendario.eliminarDia', [$curso, $dia]),
             ];
 
             return $tramos->map(
                 fn($t) => [
-                    'title' => substr($t[0], 0, 5) . ' – ' . substr($t[1], 0, 5),
+                    'title' => substr($t[0], 0, 5) . ' – ' . substr($t[1], 0, 5) . ($teleDia ? ' · Tele' : ''),
                     'start' => $fecha . 'T' . substr($t[0], 0, 5),
                     'end' => $fecha . 'T' . substr($t[1], 0, 5),
+                    'classNames' => $teleDia ? ['dia-teleformacion'] : [],
                     'extendedProps' => $datosDia,
                 ],
             );
@@ -66,6 +70,10 @@
     $eventosCalendario = $eventosCalendario->all();
     $diasConSesion = $curso->calendario->count();
     $horasCalendario = $curso->calendario->sum(fn($d) => $d->horas());
+    // Curso mixto: horas del calendario por modalidad del día
+    $horasTeleCalendario = $curso->modalidad === \App\Models\Enums\Modalidad::Mixta
+        ? $curso->calendario->filter(fn($d) => $d->esTeleformacion($curso))->sum(fn($d) => $d->horas())
+        : null;
 @endphp
 <x-interfaz.layout.app titulo="Curso {{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }}" :rol="$rol"
     :usuario="$nombre" :contadores="$contadores ?? []">
@@ -398,23 +406,28 @@
                         ],
                     ];
                 @endphp
+
                 @foreach ($grupos as $grupo)
-                    <x-interfaz.panel.tarjeta titulo="Alumnos matriculados">
+                    <x-interfaz.panel.tarjeta :titulo="$grupo['titulo']">
                         <div class="mb-4 flex items-center justify-between">
-                            <p class="text-sm text-slate-500">
-                                {{ $curso->alumnos->count() }} registrados ·
-                                {{ $curso->alumnos->count() }}/{{ $plazas['maximo'] }} plazas
-                                <span class="text-xs">(FUNDAE: {{ $plazas['texto'] }})</span>
-                            </p>
-                            @if (
-                                !in_array(
-                                    $curso->estado(),
-                                    [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
-                                    true))
-                                <a href="{{ route('curso.alumno.agregarAlumno', $curso) }}"
-                                    class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
-                                    + Nuevo alumno
-                                </a>
+                            @if ($grupo['esBaja'])
+                                <p class="text-sm text-slate-500">{{ $grupo['alumnos']->count() }} de baja</p>
+                            @else
+                                <p class="text-sm text-slate-500">
+                                    {{ $grupo['alumnos']->count() }}/{{ $plazas['maximo'] }} plazas
+                                    <span class="text-xs">(FUNDAE: {{ $plazas['texto'] }})</span>
+                                </p>
+
+                                @if (
+                                    !in_array(
+                                        $curso->estado(),
+                                        [\App\Models\Enums\EstadoCurso::Finalizado, \App\Models\Enums\EstadoCurso::Cancelado],
+                                        true))
+                                    <a href="{{ route('curso.alumno.agregarAlumno', $curso) }}"
+                                        class="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-900">
+                                        + Nuevo alumno
+                                    </a>
+                                @endif
                             @endif
                         </div>
 
@@ -486,10 +499,16 @@
                         </x-tabla.tabla>
                     </x-interfaz.panel.tarjeta>
                 @endforeach
-                @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoAlumno')
+
+                @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoAlumno', [
+                    'registros' => $curso->alumnos
+                        ->loadMissing('registros.persona.usuario')
+                        ->flatMap(fn ($a) => $a->registros->each->setRelation('cursoAlumno', $a))
+                        ->sortByDesc(fn ($r) => $r->fecha->format('Y-m-d') . ' ' . $r->tiempo),
+                ])
             </x-slot:alumnos>
             <x-slot:docentes title="Docentes">
-               @php
+                @php
                     [$docentesBaja, $docentesActivos] = $curso->docentes->partition(
                         fn($cd) => strtoupper((string) $cd->baja_docente) === 'SI',
                     );
@@ -591,7 +610,6 @@
                     </x-interfaz.panel.tarjeta>
                 @endforeach
                 @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoDocente')
-
                 @if ($coordinacion && $curso->tieneTeleformacion())
                     @include('curso.partials.tutorias')
                 @endif
@@ -603,7 +621,11 @@
                 {{ $diasConSesion }} {{ $diasConSesion === 1 ? 'sesión' : 'sesiones' }} ·
                 {{ rtrim(rtrim(number_format($horasCalendario, 2, ',', '.'), '0'), ',') }} h en el calendario
 
-                @if ($curso->horas_presenciales)
+                @if ($horasTeleCalendario !== null)
+                    ({{ rtrim(rtrim(number_format($horasCalendario - $horasTeleCalendario, 2, ',', '.'), '0'), ',') }} de {{ (float) $curso->horas_presenciales }} h presenciales
+                    y {{ rtrim(rtrim(number_format($horasTeleCalendario, 2, ',', '.'), '0'), ',') }} de {{ (float) $curso->horas_teleformacion }} h de teleformación;
+                    <span class="font-medium text-amber-800">los días de teleformación salen en otro color</span>)
+                @elseif ($curso->horas_presenciales)
                     de {{ (float) $curso->horas_presenciales }} h presenciales
                 @endif
                 @if ($horasDiaMaximas)
