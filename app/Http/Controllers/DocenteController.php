@@ -237,7 +237,7 @@ class DocenteController extends Controller
     private function soloAdministradorYCoordinador(): void
     {
         $rol = Rol::principal(Auth::user()->persona_id);
-        abort_unless(in_array($rol, ['ADMINISTRADOR', 'COORDINADOR'], true), 403, 'No tienes acceso a los datos de los docentes.');
+        abort_unless(in_array($rol, ['ADMINISTRADOR', 'COORDINADOR','SUPERADMINISTRADOR'], true), 403, 'No tienes acceso a los datos de los docentes.');
     }
 
     private function errorVista(Throwable $e, string $mensaje): never

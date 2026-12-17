@@ -15,7 +15,7 @@ class DesactivarDebugbarAdmin
 
     if (
         class_exists(\Fruitcake\LaravelDebugbar\Facades\Debugbar::class)
-        && (! $usuario || Rol::principal($usuario->persona_id) !== 'ADMINISTRADOR')
+        && (! $usuario || Rol::principal($usuario->persona_id) !== 'SUPERADMINISTRADOR')
     ) {
         \Fruitcake\LaravelDebugbar\Facades\Debugbar::disable();
     }

@@ -7,7 +7,7 @@
 
     <x-interfaz.panel.cabecera titulo="Agenda comercial" subtitulo="{{ $total }} acciones pendientes en los próximos 30 días">
         <x-slot:acciones>
-            @if ($rol === 'ADMINISTRADOR')
+            @if ($rol === 'ADMINISTRADOR' || 'SUPERADMINISTRADOR')
                 <a href="{{ route('comercial.agenda', ['todos' => $todos ? 0 : 1]) }}"
                    class="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-marca-950 hover:bg-stone-50">
                     {{ $todos ? 'Solo las mías' : 'De todos los comerciales' }}

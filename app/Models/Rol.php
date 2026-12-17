@@ -35,7 +35,7 @@ class Rol extends Model
 
     // Roles que dan acceso a la aplicación, por orden de prioridad.
     // Si una persona tiene varios, entra con el primero de esta lista.
-    public const ROLES_DE_ACCESO = ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL', 'LOGISTA'];
+    public const ROLES_DE_ACCESO = ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL', 'LOGISTA','SUPERADMINISTRADOR'];
 
     public function personas(): BelongsToMany
     {

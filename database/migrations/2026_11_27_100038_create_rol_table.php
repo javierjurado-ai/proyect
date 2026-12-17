@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('rol', function (Blueprint $table) {
             $table->integer('id', true);
-            $table->enum('rol', ['ADMINISTRADOR', 'COMERCIAL', 'COORDINADOR', 'LOGISTA', 'DOCENTE', 'ALUMNO'])->nullable();
+            $table->enum('rol', ['ADMINISTRADOR', 'COMERCIAL', 'COORDINADOR', 'LOGISTA', 'DOCENTE', 'ALUMNO','SUPERADMINISTRADOR'])->nullable();
             $table->enum('rol_empresa', ['FORMADORA', 'CLIENTEL', 'PROVEEDORA', 'CLIENTE', 'PROVEEDOR'])->nullable();
         });
     }

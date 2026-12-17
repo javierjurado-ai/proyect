@@ -12,7 +12,7 @@
         <span class="flex flex-col leading-none">Savia<span class="mt-1 text-[11px] font-medium text-marca-100">Formación bonificada</span></span>
     </a>
 
-    @if (strtoupper($rol) === 'ADMINISTRADOR')
+    @if (strtoupper($rol) === 'ADMINISTRADOR' || 'SUPERADMINISTRADOR')
     {{-- Menú del ADMINISTRADOR: cada sección es un desplegable --}}
     <nav aria-label="Menú principal" class="flex flex-1 flex-col">
         <x-interfaz.layout.menu-enlace :rol="$rol" ruta="inicio.indice">Inicio</x-interfaz.layout.menu-enlace>

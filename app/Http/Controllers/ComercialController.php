@@ -152,7 +152,7 @@ class ComercialController extends Controller
     {
         try {
             [$rol, $nombre] = $this->rolYNombre();
-            $todos = $rol === 'ADMINISTRADOR' && $request->boolean('todos', true);
+            $todos = ($rol === 'ADMINISTRADOR' || 'SUPERADMINISTRADOR')  && $request->boolean('todos', true);
             $datos = $this->crm->datosAgenda($rol, Auth::user()->persona_id, $todos);
         } catch (Throwable $e) {
             $this->errorVista($e, 'No se ha podido cargar la agenda.');
@@ -205,7 +205,7 @@ class ComercialController extends Controller
     private function comprobarCliente(?Empresa $empresa, bool $editar = true): void
     {
         abort_unless($empresa && $empresa->tieneRol(RolEmpresa::Cliente), 404);
-        $roles = $editar ? ['ADMINISTRADOR', 'COMERCIAL'] : ['ADMINISTRADOR', 'COMERCIAL', 'COORDINADOR'];
+        $roles = $editar ? ['ADMINISTRADOR', 'COMERCIAL','SUPERADMINISTRADOR'] : ['ADMINISTRADOR', 'COMERCIAL', 'COORDINADOR','SUPERADMINISTRADOR'];
         abort_unless(in_array(Rol::principal(Auth::user()->persona_id), $roles, true), 403);
     }
 

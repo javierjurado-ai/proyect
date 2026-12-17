@@ -226,7 +226,7 @@ class CursoService
         $carrito = $this->resumenCarrito($curso, $peticionSinEstado, $productos, $puedePedirMaterial);
 
         $empresasCurso = $this->empresasDelCurso($curso);
-        $puedeEditarEmpresas = in_array($rol, ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL'], true);
+        $puedeEditarEmpresas = in_array($rol, ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL','SUPERADMINISTRADOR'], true);
 
         $opcionesEmpresas = $puedeEditarEmpresas
             ? Empresa::where('activo', true)->conRol(RolEmpresa::Cliente)

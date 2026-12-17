@@ -5,15 +5,19 @@ namespace App\Http\Controllers;
 use App\Services\InicioService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
-use Illuminate\Routing\Controller;
+
 /**
  * Página de inicio: cada rol tiene su propio panel (views/<rol>/indice.blade.php).
+ * El superadministrador puede ver cualquiera con ?vista=ROL.
  * La lógica, en InicioService.
  */
 class InicioController extends Controller
 {
+    private const SUPERADMIN = 'SUPERADMINISTRADOR';
+
     // Vista del panel de cada rol (los demás roles ven panel.inicio)
     private const VISTAS = [
         'ADMINISTRADOR' => 'administrador.indice',
@@ -43,6 +47,15 @@ class InicioController extends Controller
         $rol    = $usuario['rol'];
         $nombre = $usuario['nombre'];
 
+        $esSuperadmin = $rol === self::SUPERADMIN;
+
+        if ($esSuperadmin) {
+            $rol = $this->vistaElegida($request);
+        }
+
+        // Lo usa el layout para mostrar el selector de paneles
+        view()->share('esSuperadmin', $esSuperadmin);
+
         // Rol sin panel propio: inicio genérico
         if (! isset(self::VISTAS[$rol])) {
             return view('panel.inicio', compact('rol', 'nombre'));
@@ -58,6 +71,14 @@ class InicioController extends Controller
     }
 
     ///////////////////Auxiliares////////////////////////
+
+    // Panel que quiere ver el superadministrador (por defecto, el de administrador)
+    private function vistaElegida(Request $request): string
+    {
+        $vista = $request->query('vista');
+
+        return is_string($vista) && isset(self::VISTAS[$vista]) ? $vista : 'SUPERADMINISTRADOR';
+    }
 
     // Usuario sin rol o sin persona: se cierra la sesión y se manda al login
     private function sinAcceso(Request $request): RedirectResponse

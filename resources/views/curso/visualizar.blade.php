@@ -489,7 +489,7 @@
                 @includeWhen($rol === 'ADMINISTRADOR', 'administrador.tablaRegistroCursoAlumno')
             </x-slot:alumnos>
             <x-slot:docentes title="Docentes">
-               @php
+                @php
                     [$docentesBaja, $docentesActivos] = $curso->docentes->partition(
                         fn($cd) => strtoupper((string) $cd->baja_docente) === 'SI',
                     );
