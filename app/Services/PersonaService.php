@@ -68,7 +68,7 @@ class PersonaService
     // Solo administrador y coordinador ven los datos personales (igual que en la vista de curso)
     public function puedeVerPersonas(?int $personaId): bool
     {
-        return in_array($this->rol($personaId), [TipoRol::Administrador->value, TipoRol::Coordinador->value], true);
+        return in_array($this->rol($personaId), [TipoRol::Administrador->value,TipoRol::SuperAdministrador->value, TipoRol::Coordinador->value], true);
     }
 
     // Datos de la vista persona.visualizar
