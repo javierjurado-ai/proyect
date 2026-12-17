@@ -15,25 +15,25 @@
     <nav aria-label="Menú principal" class="flex flex-col">
         <x-interfaz.layout.menu-enlace :rol="$rol" ruta="inicio" icono="inicio">Inicio</x-interfaz.layout.menu-enlace>
 
-        <x-interfaz.layout.menu-seccion titulo="Formación" :rol="$rol" roles="ADMINISTRADOR,COORDINADOR,COMERCIAL">
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="curso.crearTablaCurso" icono="libro" roles="ADMINISTRADOR,COORDINADOR,COMERCIAL">Cursos</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="formacion.indice" icono="libro" roles="ADMINISTRADOR,COORDINADOR">Formaciones</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="aula.indice" icono="edificio" roles="ADMINISTRADOR,COORDINADOR">Aulas</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="centro.indice" icono="edificio" roles="ADMINISTRADOR,COORDINADOR">Centros</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="alumno.indice" icono="personas" roles="ADMINISTRADOR,COORDINADOR">Alumnos</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="docente.indice" icono="personas" roles="ADMINISTRADOR,COORDINADOR">Docentes</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="logistica.indice" icono="caja" roles="ADMINISTRADOR,COORDINADOR" :contador="$contadores['logistica'] ?? null">Logística</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="fundae.indice" icono="mensaje" roles="ADMINISTRADOR,COORDINADOR" :contador="$contadores['fundae'] ?? null">Comunicaciones FUNDAE</x-interfaz.layout.menu-enlace>
+        <x-interfaz.layout.menu-seccion titulo="Formación" :rol="$rol" roles="ADMINISTRADOR,COORDINADOR,COMERCIAL,SUPERADMINISTRADOR">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="curso.crearTablaCurso" icono="libro" roles="ADMINISTRADOR,COORDINADOR,COMERCIAL,SUPERADMINISTRADOR">Cursos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="formacion.indice" icono="libro" roles="ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR">Formaciones</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="aula.indice" icono="edificio" roles="ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR">Aulas</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="centro.indice" icono="edificio" roles="ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR">Centros</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="alumno.indice" icono="personas" roles="ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR">Alumnos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="docente.indice" icono="personas" roles="ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR">Docentes</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="logistica.indice" icono="caja" roles="ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR" :contador="$contadores['logistica'] ?? null">Logística</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="fundae.indice" icono="mensaje" roles="ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR" :contador="$contadores['fundae'] ?? null">Comunicaciones FUNDAE</x-interfaz.layout.menu-enlace>
         </x-interfaz.layout.menu-seccion>
 
-        <x-interfaz.layout.menu-seccion titulo="Comercial" :rol="$rol" roles="ADMINISTRADOR,COMERCIAL">
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.indice" icono="edificio" roles="ADMINISTRADOR,COMERCIAL">Empresas</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="presupuesto.indice" icono="dinero" roles="ADMINISTRADOR,COMERCIAL" :contador="$contadores['presupuestos'] ?? null">Presupuestos</x-interfaz.layout.menu-enlace>
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.indice" icono="dinero" roles="ADMINISTRADOR,COMERCIAL">Créditos</x-interfaz.layout.menu-enlace>
+        <x-interfaz.layout.menu-seccion titulo="Comercial" :rol="$rol" roles="ADMINISTRADOR,COMERCIAL,SUPERADMINISTRADOR">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="empresa.indice" icono="edificio" roles="ADMINISTRADOR,COMERCIAL,SUPERADMINISTRADOR">Empresas</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="presupuesto.indice" icono="dinero" roles="ADMINISTRADOR,COMERCIAL,SUPERADMINISTRADOR" :contador="$contadores['presupuestos'] ?? null">Presupuestos</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="credito.indice" icono="dinero" roles="ADMINISTRADOR,COMERCIAL,SUPERADMINISTRADOR">Créditos</x-interfaz.layout.menu-enlace>
         </x-interfaz.layout.menu-seccion>
 
-        <x-interfaz.layout.menu-seccion titulo="Administración" :rol="$rol" roles="ADMINISTRADOR">
-            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="usuario.indice" icono="ajustes" roles="ADMINISTRADOR" :contador="$contadores['usuarios'] ?? null">Usuarios y roles</x-interfaz.layout.menu-enlace>
+        <x-interfaz.layout.menu-seccion titulo="Administración" :rol="$rol" roles="ADMINISTRADOR,SUPERADMINISTRADOR">
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="usuario.indice" icono="ajustes" roles="ADMINISTRADOR,SUPERADMINISTRADOR" :contador="$contadores['usuarios'] ?? null">Usuarios y roles</x-interfaz.layout.menu-enlace>
         </x-interfaz.layout.menu-seccion>
     </nav>
 </aside>

@@ -96,7 +96,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
     | Formación, empresas y administración (todos menos LOGISTA)
     |----------------------------------------------------------------------
     */
-    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL,SUPERADMINISTRADOR')->group(function () {
         // Ruta de pruebas: solo el administrador (bórrala antes de entregar)
         Route::get('/probar-logistica', function () {
             abort_unless(\App\Models\Rol::principal(auth()->user()->persona_id) === 'ADMINISTRADOR', 403);
@@ -202,7 +202,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
     | Peticiones de logística (el comercial no las ve)
     |----------------------------------------------------------------------
     */
-    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,LOGISTA')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,LOGISTA,SUPERADMINISTRADOR')->group(function () {
         // Material que se queda el alumno: entregas y recibí firmado (FUNDAE)
         Route::get('/view/recibis', [MaterialAlumnosController::class, 'indice'])->name('materialAlumnos.indice');
         Route::get('/view/curso/{curso}/material-alumnos', [MaterialAlumnosController::class, 'ver'])->name('materialAlumnos.ver');
@@ -221,7 +221,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
     |   ADMINISTRADOR todas · COORDINADOR formadoras y clientes · COMERCIAL clientes · LOGISTA proveedores
     |----------------------------------------------------------------------
     */
-    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL,LOGISTA')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL,LOGISTA,SUPERADMINISTRADOR')->group(function () {
         Route::get('/view/listadoEmpresa', [EmpresaController::class, 'indice'])->name('empresa.indice');
         Route::get('/view/empresa/{empresa}', [EmpresaController::class, 'visualizarEmpresa'])->name('empresa.visualizar')->whereNumber('empresa');
         Route::get('/view/formulario/crearEmpresa', [EmpresaController::class, 'mostrarFormulario'])->name('empresa.formularioEmpresa');
@@ -242,7 +242,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
     | Almacén: pedidos de cursos, traspasos, almacenes, artículos y movimientos (solo LOGISTA y ADMINISTRADOR)
     |----------------------------------------------------------------------
     */
-    Route::middleware('rol:ADMINISTRADOR,LOGISTA')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,LOGISTA,SUPERADMINISTRADOR')->group(function () {
         // Vistas
         Route::get('/view/pedidosLogistica', [PeticionesLogisticaController::class, 'vistaPedidos'])->name('pedidosLogistica.indice');
         Route::get('/view/pedidosLogistica/{id}', [PeticionesLogisticaController::class, 'vistaPeticion'])->name('pedidosLogistica.visualizar')->whereNumber('id');
@@ -323,7 +323,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
     });
 
     // Facturas emitidas a clientes (LOGISTA no las ve)
-    Route::middleware('rol:ADMINISTRADOR,COMERCIAL')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COMERCIAL,SUPERADMINISTRADOR')->group(function () {
         // Pantallas de facturación
 
         Route::post('/view/facturas/alquiler/{curso}', [FacturacionController::class, 'crearAlquiler'])->name('facturacion.crearAlquiler')->whereNumber('curso');
@@ -367,7 +367,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
     });
 
     // XML de FUNDAE de cada curso (pestaña FUNDAE del curso)
-    Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR')->group(function () {
         Route::post('/view/facturas/curso/{curso}/empresa/{empresa}', [FacturacionController::class, 'crearCurso'])->name('facturacion.crearCurso')->whereNumber(['curso', 'empresa']);
         Route::get('/view/fundae/exportar', [FundaeExportacionController::class, 'indice'])->name('fundae.exportar');
         #Route::post('/view/fundae/exportar', [FundaeExportacionController::class, 'descargar'])->name('fundae.exportar.descargar');
@@ -383,7 +383,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
 
     // Créditos formativos FUNDAE (pantalla web): también el coordinador.
     // Van en /view/creditos para no chocar con la API JSON /credito
-    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,COMERCIAL,SUPERADMINISTRADOR')->group(function () {
         Route::get('/view/creditos', [CreditoFormativoController::class, 'indice'])->name('credito.indice');
         Route::get('/view/creditos/crear', [CreditoFormativoController::class, 'crearFormulario'])->name('credito.formularioCredito');
         Route::post('/view/creditos', [CreditoFormativoController::class, 'guardarCredito'])->name('credito.guardarCredito');
@@ -394,7 +394,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
 
 
     // Trabajo del coordinador dentro del curso: FUNDAE, asistencia, cierre, diplomas y expediente
-    Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR')->group(function () {
         Route::patch('/curso/{curso}/fundae/{comunicacion}/enviada', [CursoCoordinacionController::class, 'enviarComunicacion'])->name('curso.fundae.enviar');
         Route::post('/curso/{curso}/fundae', [CursoCoordinacionController::class, 'nuevaComunicacion'])->name('curso.fundae.nueva');
         Route::delete('/curso/{curso}/fundae/{comunicacion}', [CursoCoordinacionController::class, 'borrarComunicacion'])->name('curso.fundae.borrar');
@@ -418,7 +418,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
         Route::delete('/curso/{curso}/documentos/{documento}', [CursoCoordinacionController::class, 'borrarDocumento'])->name('curso.documento.borrar');
     });
 
-    Route::middleware('rol:ADMINISTRADOR,COORDINADOR')->group(function () {
+    Route::middleware('rol:ADMINISTRADOR,COORDINADOR,SUPERADMINISTRADOR')->group(function () {
 
         // Personas
         Route::get('/view/persona', [PersonaController::class, 'indice'])->name('persona.indice');

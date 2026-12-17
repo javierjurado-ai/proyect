@@ -169,12 +169,12 @@ class EmpresaService
 
         // Parte comercial: solo para clientes y para quien vende o administra
         $esCliente = $empresa->tieneRol(RolEmpresa::Cliente);
-        $verComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL', 'COORDINADOR'], true);
-        $puedeEditarComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL'], true);
+        $verComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL', 'COORDINADOR','SUPERADMINISTRADOR'], true);
+        $puedeEditarComercial = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COMERCIAL','SUPERADMINISTRADOR'], true);
         $comercial = $verComercial ? $this->datosComerciales($empresa) : [];
 
         // Cuentas de cotización: las gestionan quienes preparan la formación bonificada de los clientes
-        $puedeEditarCcc = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL'], true);
+        $puedeEditarCcc = $esCliente && in_array($rol, ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL','SUPERADMINISTRADOR'], true);
 
         return compact('empresa', 'alumnos', 'puedeVerAlumnos', 'creditoActual', 'verComercial', 'puedeEditarComercial', 'comercial', 'puedeEditarCcc');
     }

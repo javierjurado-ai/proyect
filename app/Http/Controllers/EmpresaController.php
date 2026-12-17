@@ -263,7 +263,7 @@ class EmpresaController extends Controller
     private function comprobarCcc(Empresa $empresa, ?EmpresaCcc $ccc = null): void
     {
         $this->comprobarVisible($empresa);
-        abort_unless(in_array($this->rolActual(), ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL'], true), 403);
+        abort_unless(in_array($this->rolActual(), ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL','SUPERADMINISTRADOR'], true), 403);
         abort_if($ccc && (int) $ccc->empresa_id !== (int) $empresa->id, 404);
     }
 

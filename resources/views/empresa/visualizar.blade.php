@@ -211,7 +211,7 @@
 
         {{-- Crédito formativo por año --}}
         <x-slot:creditos title="Créditos">
-            <x-interfaz.panel.tarjeta titulo="Crédito formativo por año" :enlace="in_array($rol, ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL'], true)
+            <x-interfaz.panel.tarjeta titulo="Crédito formativo por año" :enlace="in_array($rol, ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL','SUPERADMINISTRADOR'], true)
                 ? route('credito.formularioCredito', ['empresa_id' => $empresa->id])
                 : null"
                 texto-enlace="Registrar crédito">

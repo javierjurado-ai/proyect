@@ -3,7 +3,16 @@
 @endphp
 
 <x-interfaz.layout.app titulo="Inicio" :rol="$rol" :usuario="$nombre" :contadores="['pedidos' => $porServir ?: null, 'traspasos' => $traspasosPorEnviar ?: null]">
-
+    @if ($esSuperadmin ?? false)
+    <nav class="mb-4 flex gap-2">
+        @foreach (['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL', 'LOGISTA'] as $opcion)
+            <a href="{{ route('inicio.indice', ['vista' => $opcion]) }}"
+                class="rounded-lg border px-3 py-1.5 text-sm {{ $rol === $opcion ? 'bg-marca-800 text-white' : 'bg-white text-slate-700' }}">
+                {{ ucfirst(strtolower($opcion)) }}
+            </a>
+        @endforeach
+    </nav>
+@endif
     <x-interfaz.panel.cabecera :titulo="'Hola, ' . $primerNombre"
         :subtitulo="($porServir || $traspasosPorEnviar)
             ? 'Tienes ' . $porServir . ($porServir === 1 ? ' petición de curso' : ' peticiones de cursos') . ' y ' . $traspasosPorEnviar . ($traspasosPorEnviar === 1 ? ' traspaso' : ' traspasos') . ' por enviar'

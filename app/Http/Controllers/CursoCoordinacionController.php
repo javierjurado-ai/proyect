@@ -274,7 +274,7 @@ class CursoCoordinacionController extends Controller
 
     public function reabrir(Curso $curso)
     {
-        abort_unless(Rol::principal(Auth::user()->persona_id) === 'ADMINISTRADOR', 403);
+        abort_unless(Rol::principal(Auth::user()->persona_id) === 'ADMINISTRADOR' || 'SUPERADMINISTRADOR', 403);
 
         try {
             $this->coordinacion->reabrir($curso);

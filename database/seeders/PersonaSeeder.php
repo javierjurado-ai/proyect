@@ -21,6 +21,8 @@ class PersonaSeeder extends Seeder
      * Personal con acceso. Se conservan los mismos usuarios y contraseñas de siempre.
      */
     public const PERSONAL = [
+        'superadministrador' => ['Laura', 'Gómez', 'Ruiz', 'MUJER', '1984-03-12', 'admin@aulaactiva.test', 'SUPERADMINISTRADOR',
+            '$2y$12$JRBZ585AJVjxOEtTFJvQouUqI6xllbPW1ZVTfjnuxuqhBLLnVfBjq'],
         'admin' => ['Laura', 'Gómez', 'Ruiz', 'MUJER', '1984-03-12', 'admin@aulaactiva.test', 'ADMINISTRADOR',
             '$2y$12$JRBZ585AJVjxOEtTFJvQouUqI6xllbPW1ZVTfjnuxuqhBLLnVfBjq'],
         'coordinador' => ['Carlos', 'Martín', 'Prieto', 'HOMBRE', '1979-11-02', 'coordinador@aulaactiva.test', 'COORDINADOR',

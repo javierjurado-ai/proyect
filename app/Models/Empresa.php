@@ -187,7 +187,7 @@ class Empresa extends Model
     // Tipos de empresa (RolEmpresa) que puede ver y asignar quien tiene ese rol
     public static function tiposVisiblesPara(?string $rol): array
     {
-        if ($rol === 'ADMINISTRADOR') {
+        if ($rol === 'ADMINISTRADOR' || 'SUPERADMINISTRADOR') {
             return array_map(fn(RolEmpresa $r) => $r->value, RolEmpresa::cases());
         }
 
@@ -197,7 +197,7 @@ class Empresa extends Model
     // Empresa::visiblesPara($rol)->orderBy('nombre')->get()
     public function scopeVisiblesPara(Builder $query, ?string $rol): Builder
     {
-        if ($rol === 'ADMINISTRADOR') {
+        if ($rol === 'ADMINISTRADOR' || 'SUPERADMINISTRADOR') {
             return $query;
         }
 

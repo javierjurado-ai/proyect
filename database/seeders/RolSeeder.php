@@ -12,6 +12,11 @@ class RolSeeder extends Seeder
         DB::table('rol')->insert([
             [
                 'id'          => 1,
+                'rol'         => 'SUPERADMINISTRADOR',
+                'rol_empresa' => null,
+            ],
+            [
+                'id'          => 1,
                 'rol'         => 'ADMINISTRADOR',
                 'rol_empresa' => null,
             ],
