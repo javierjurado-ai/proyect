@@ -65,14 +65,21 @@
                         placeholder="-- Elige la formación --" :options="$formaciones" contenedor="md:col-span-3"
                         :value="$presupuesto->formacion_id ?? ''" />
                     <x-formulario.seleccion name="modalidad" label="Modalidad *" :options="$modalidades"
-                        :value="$presupuesto?->modalidad?->value ?? 'PRESENCIAL'" />
-                    <x-formulario.seleccion name="nivel" label="Nivel *" :options="$niveles" :value="$presupuesto?->nivel?->value ?? 'BASICO'" />
+                        :value="$presupuesto?->modalidad?->value ?? 'PRESENCIAL'"
+                        disabled class="bg-slate-100 cursor-not-allowed" />
+
+                    <x-formulario.seleccion name="nivel" label="Nivel *" :options="$niveles"
+                        :value="$presupuesto?->nivel?->value ?? 'BASICO'"
+                        disabled class="bg-slate-100 cursor-not-allowed" />
                     <x-formulario.entrada name="numero_alumnos" label="Alumnos *" type="number" min="1"
                         step="1" :value="$presupuesto->numero_alumnos ?? ''" />
-                    <x-formulario.entrada name="horas_totales" label="Horas totales *" type="number" min="1"
-                        step="0.5" :value="$num($presupuesto?->horas_totales)" />
+                    <x-formulario.entrada name="horas_totales" label="Horas totales *" type="number"
+                        min="1" step="0.5" :value="$num($presupuesto?->horas_totales)"
+                        readonly class="bg-slate-100 cursor-not-allowed" />
+
                     <x-formulario.entrada name="horas_teleformacion" label="De ellas, teleformación" type="number"
-                        min="0" step="0.5" contenedor="campo-mixta" :value="$num($presupuesto?->horas_teleformacion)" />
+                        min="0" step="0.5" contenedor="campo-mixta" :value="$num($presupuesto?->horas_teleformacion)"
+                        readonly class="bg-slate-100 cursor-not-allowed" />
                 </div>
             </section>
 

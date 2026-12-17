@@ -144,7 +144,9 @@
                     </div>
                     <div>
                         <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Horas teleformación</dt>
-                        <dd class="mt-1 font-medium text-slate-900">{{ $presupuesto->horas_teleformacion ?? '—' }}</dd>
+                        <dd class="mt-1 font-medium text-slate-900">
+                            {{ $presupuesto->horas_teleformacion !== null ? (float) $presupuesto->horas_teleformacion . ' h' : '—' }}
+                        </dd>
                     </div>
                     <div>
                         <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Inicio previsto</dt>

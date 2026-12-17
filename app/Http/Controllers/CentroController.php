@@ -208,7 +208,7 @@ class CentroController extends Controller
     {
         return [
             // Los centros internos son propios; los externos pertenecen a una empresa cliente
-            'empresa_id'        => 'nullable|required_if:tipo_centro,EXTERNO|integer|exists:empresa,id',
+            'empresa_id' => 'nullable|integer|exists:empresa,id',
             'nombre'            => 'required|string|max:45',
             'tipo_centro'       => ['required', Rule::enum(TipoCentro::class)],
             'direccion'         => 'required|string|max:45',
