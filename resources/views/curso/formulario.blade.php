@@ -81,7 +81,7 @@
                 </legend>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
                      <x-formulario.selector name="formacion_id" label="Formación *" placeholder="Busca una formación..."
-                        :options="$formaciones" :value="$curso->formacion_id ?? ''" />
+                        :options="$formaciones" :value="$curso->formacion_id ?? ($presupuestoInicial['formacion_id'] ?? '')" />
 
                     <x-formulario.seleccion name="presupuesto_id" id="presupuesto_id" label="Presupuesto *"
                         placeholder="-- Primero selecciona una formación --" :options="[]" :value="$curso->presupuesto_id ?? ''" required/>       
@@ -473,7 +473,7 @@
         });
         const todosLosPresupuestos = @json($presupuestosFormacion ?? []);
         const selectPresupuesto = document.getElementById('presupuesto_id');
-        const presupuestoIdActual = @json(old('presupuesto_id', $curso->presupuesto_id ?? ''));
+        const presupuestoIdActual = @json(old('presupuesto_id', $curso->presupuesto_id ?? ($presupuestoInicial['id'] ?? '')));
 
         const obtenerFormacionId = () => document.querySelector('[name="formacion_id"]')?.value ?? '';
 

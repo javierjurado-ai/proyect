@@ -74,8 +74,8 @@ class CursoParticipantesTest extends TestCase
         $curso->update(['cancelado_at' => now(), 'motivo_cancelacion' => 'Prueba']);
 
         $this->expectException(\DomainException::class);
-        $this->cursos->matricularAlumnos($curso->fresh(), [], $this->adminId);   
- }
+        $this->cursos->matricularAlumnos($curso->fresh(), [], $this->adminId);
+    }
 
     public function test_a_un_curso_que_no_ha_empezado_si_se_anade_gente(): void
     {

@@ -14,6 +14,11 @@ use App\Models\Enums\TipoRegistro;
 use App\Models\Enums\TipoRol;
 use App\Models\Persona;
 use App\Models\Rol;
+use App\Models\Usuario;
+use App\Models\Enums\EstadoUsuario;
+use App\Notifications\EmpresaPendienteDeCompletar;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -73,14 +78,49 @@ class EmpresaService
             ->paginate($porPagina)
             ->withQueryString();
     }
-    public function crearRapida(array $datos): Empresa
+    public function crearRapida(array $datos, ?int $personaId = null): Empresa
     {
-        return $this->crear([
+        $personaId ??= Auth::user()?->persona_id;
+
+        $empresa = $this->crear([
             'nombre'        => $datos['nombre'],
             'direccion'     => $datos['direccion'] ?? null,
             'codigo_postal' => $datos['codigo_postal'] ?? null,
             'roles'         => [RolEmpresa::Cliente->value],
-        ]);
+        ], $personaId);
+
+        // Si la crea un comercial, se avisa a los administradores para que terminen de rellenarla
+        if (Rol::principal($personaId) === TipoRol::Comercial->value) {
+            $this->avisarEmpresaPorCompletar($empresa, $personaId);
+        }
+
+        return $empresa;
+    }
+
+    // Manda el aviso a todos los administradores con el usuario de alta
+    public function avisarEmpresaPorCompletar(Empresa $empresa, ?int $personaId): void
+    {
+        $creadaPor = $personaId ? Persona::find($personaId)?->nombre_completo : null;
+
+        Notification::send($this->administradores(), new EmpresaPendienteDeCompletar($empresa, $creadaPor));
+    }
+
+    // Usuarios de alta cuyo rol principal es ADMINISTRADOR
+    public function administradores(): Collection
+    {
+        return Usuario::where('estado_usuario', EstadoUsuario::Alta)->get()
+            ->filter(fn (Usuario $u) => Rol::principal($u->persona_id) === TipoRol::Administrador->value)
+            ->values();
+    }
+
+    // El administrador ya ha completado la empresa: sus avisos pendientes (de todos los admins) se dan por leídos
+    public function marcarEmpresaCompletada(Empresa $empresa): int
+    {
+        return DatabaseNotification::query()
+            ->where('type', EmpresaPendienteDeCompletar::class)
+            ->whereNull('read_at')
+            ->where('data->empresa_id', $empresa->id)
+            ->update(['read_at' => now()]);
     }
     // Filtros nuevos de la barra (tipo ya lo recibe listado), ya limpios
     public function filtrosDe(Request $request): array
@@ -305,6 +345,10 @@ class EmpresaService
                 'empresa_id'    => $empresa->id,
                 'persona_id'    => $personaId,
             ]);
+
+            if ($rol === TipoRol::Administrador->value) {
+                $this->marcarEmpresaCompletada($empresa);
+            }
         });
     }
 
