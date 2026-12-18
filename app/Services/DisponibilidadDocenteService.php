@@ -6,15 +6,18 @@ use App\Models\Curso;
 use App\Models\CursoDocente;
 use App\Models\Enums\DiaSemana;
 use App\Models\Enums\Turno;
+use DomainException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Disponibilidad de los docentes al asignarlos a un curso.
  *
  * Compara las sesiones del curso (curso_calendario) con las sesiones de los otros cursos que la persona
- * ya imparte en esas fechas. Si una asignación tiene horario semanal (docente_calendario), solo cuentan
- * los días de ese horario y dentro de sus horas; si no lo tiene, cuentan todas las sesiones del curso.
+ * ya imparte en esas fechas. Si una asignación tiene sesiones fecha a fecha (docente_sesion), cuentan esas
+ * tal cual. Si no, y tiene horario semanal (docente_calendario), solo cuentan los días de ese horario y
+ * dentro de sus horas; si no tiene ninguno, cuentan todas las sesiones del curso.
  *
  * Las horas van siempre como texto "HH:MM" (se comparan bien como cadenas).
  * Los días de la semana van como número ISO: 1 = lunes … 7 = domingo.
@@ -65,6 +68,105 @@ class DisponibilidadDocenteService
         $ocupadas      = $this->ocupadas($curso, [$personaId], $sesionesCurso)[$personaId] ?? [];
 
         return $this->choques($this->sesionesDocente($sesionesCurso, $dias, $ini, $fin), $ocupadas);
+    }
+
+    /**
+     * Choques de unas sesiones concretas del docente (fecha a fecha) con lo que ya da en otros cursos.
+     *
+     * @param  array  $sesiones  [{fecha, dow, ini, fin}] (lo que devuelve sesionesElegidas)
+     * @return array [{fecha, dow, ini, fin, curso}]
+     */
+    public function choquesDeSesiones(Curso $curso, int $personaId, array $sesiones): array
+    {
+        $ocupadas = $this->ocupadas($curso, [$personaId])[$personaId] ?? [];
+
+        return $this->choques($sesiones, $ocupadas);
+    }
+
+    /**
+     * Sesiones que da el docente, elegidas fecha a fecha en "Agregar docentes".
+     * Entrada (JSON o array): [{fecha: "Y-m-d", tramos: [["HH:MM", "HH:MM"], …]}, …]
+     *
+     * Cada fecha tiene que ser una sesión del curso dentro de las fechas del docente, y cada tramo tiene que
+     * caber en el horario del curso ese día y no pisarse con el otro tramo. Si algo no cuadra, DomainException.
+     *
+     * @return array [{fecha, dow, ini, fin}] ordenadas
+     */
+    public function sesionesElegidas(Curso $curso, mixed $entrada, ?string $desde = null, ?string $hasta = null): array
+    {
+        $lista = is_string($entrada) ? json_decode($entrada, true) : $entrada;
+        if (! is_array($lista)) {
+            throw new DomainException('El horario fecha a fecha no es válido.');
+        }
+
+        $delCurso = collect($this->sesionesCurso($curso))->keyBy('fecha');
+        $hora     = '/^([01]\d|2[0-3]):[0-5]\d$/';
+        $out      = [];
+
+        foreach ($lista as $dia) {
+            $fecha  = is_array($dia) ? (string) ($dia['fecha'] ?? '') : '';
+            $tramos = is_array($dia['tramos'] ?? null) ? $dia['tramos'] : [];
+            $sesion = $delCurso[$fecha] ?? null;
+            $corta  = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) ? Carbon::parse($fecha)->format('d/m') : $fecha;
+
+            if (! $sesion) {
+                throw new DomainException("El {$corta} no es un día de clase del curso.");
+            }
+            if (($desde && $fecha < $desde) || ($hasta && $fecha > $hasta)) {
+                throw new DomainException("El {$corta} está fuera de las fechas del docente.");
+            }
+            if ($tramos === [] || count($tramos) > 2) {
+                throw new DomainException("Revisa las horas del {$corta}.");
+            }
+
+            $delDia = [];
+            foreach ($tramos as $t) {
+                [$ini, $fin] = [is_array($t) ? (string) ($t[0] ?? '') : '', is_array($t) ? (string) ($t[1] ?? '') : ''];
+                if (! preg_match($hora, $ini) || ! preg_match($hora, $fin) || $ini >= $fin) {
+                    throw new DomainException("Revisa las horas del {$corta}: la de fin tiene que ser posterior a la de inicio.");
+                }
+                $cabe = collect($sesion['tramos'])->contains(fn ($c) => $c[0] <= $ini && $fin <= $c[1]);
+                if (! $cabe) {
+                    $horario = collect($sesion['tramos'])->map(fn ($c) => "{$c[0]}–{$c[1]}")->implode(' y ');
+                    throw new DomainException("El {$corta} el curso es de {$horario}: el docente no puede dar clase fuera de ese horario.");
+                }
+                foreach ($delDia as $otro) {
+                    if ($ini < $otro['fin'] && $otro['ini'] < $fin) {
+                        throw new DomainException("Los dos tramos del {$corta} se pisan.");
+                    }
+                }
+                $delDia[] = ['fecha' => $fecha, 'dow' => $sesion['dow'], 'ini' => $ini, 'fin' => $fin];
+            }
+
+            if (isset($out[$fecha])) {
+                throw new DomainException("El {$corta} está repetido.");
+            }
+            $out[$fecha] = $delDia;
+        }
+
+        if ($out === []) {
+            throw new DomainException('Marca al menos una sesión que dé el docente.');
+        }
+
+        ksort($out);
+
+        return array_merge(...array_values($out));
+    }
+
+    /** Filas de docente_calendario (resumen por día de la semana) a partir de las sesiones fecha a fecha. */
+    public function filasCalendarioDeSesiones(int $cursoDocenteId, array $sesiones): array
+    {
+        return collect($sesiones)->groupBy('dow')->sortKeys()->map(function ($delDia, $dow) use ($cursoDocenteId) {
+            $ini = $delDia->min('ini');
+
+            return [
+                'curso_docente_id' => $cursoDocenteId,
+                'dia_semana'       => DiaSemana::from(self::DIAS[$dow])->value,
+                'turno'            => $this->turno($ini)->value,
+                'hora_inicio'      => $ini . ':00',
+                'hora_fin'         => $delDia->max('fin') . ':00',
+            ];
+        })->values()->all();
     }
 
     /** Solo las sesiones entre dos fechas "Y-m-d" (incluidas). Sin fecha, sin límite por ese lado. */
@@ -210,6 +312,16 @@ class DisponibilidadDocenteService
             return [];
         }
 
+        // Sesiones fecha a fecha (docente_sesion): si una asignación las tiene, son exactas y mandan sobre el horario semanal
+        $exactas = [];
+        if (Schema::hasTable('docente_sesion')) {
+            foreach (DB::table('docente_sesion')->whereIn('curso_docente_id', $asignaciones->pluck('id'))
+                ->whereBetween('fecha', [$desde, $hasta])->orderBy('fecha')->orderBy('hora_inicio')
+                ->get(['curso_docente_id', 'fecha', 'hora_inicio', 'hora_fin']) as $fila) {
+                $exactas[$fila->curso_docente_id][] = $fila;
+            }
+        }
+
         // Horario semanal de cada asignación: [curso_docente_id => [dow => [[ini, fin], …]]]
         $horarios = [];
         foreach (DB::table('docente_calendario')->whereIn('curso_docente_id', $asignaciones->pluck('id'))
@@ -234,6 +346,18 @@ class DisponibilidadDocenteService
             $inicioA = $a->fecha_inicio?->toDateString() ?? $desde;
             $finA    = $a->fecha_fin?->toDateString() ?? $hasta;
             $semana  = $horarios[$a->id] ?? null;
+
+            if (isset($exactas[$a->id])) {
+                foreach ($exactas[$a->id] as $fila) {
+                    $fecha = Carbon::parse($fila->fecha);
+                    $ini   = substr($fila->hora_inicio, 0, 5);
+                    $fin   = substr($fila->hora_fin, 0, 5);
+                    if ($ini < $fin) {
+                        $ocupadas[$a->persona_id][] = ['fecha' => $fecha->toDateString(), 'dow' => $fecha->isoWeekday(), 'ini' => $ini, 'fin' => $fin, 'curso' => $nombre];
+                    }
+                }
+                continue;
+            }
 
             foreach ($sesionesPorCurso[$a->curso_id] ?? [] as $fila) {
                 $s = $this->sesion($fila);

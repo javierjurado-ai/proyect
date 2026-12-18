@@ -233,15 +233,25 @@ class CursoService
             ->whereNotIn('id', $empresasCurso->pluck('empresa.id'))->orderBy('nombre')->pluck('nombre', 'id')
             : collect();
 
+        // Presupuestos para añadir empresas al curso:
+        //  - el del propio curso (curso.presupuesto_id) siempre, aunque su formación no coincida, y el primero;
+        //  - los aceptados de la misma formación que no estén ya en otro curso ni sean de una empresa que ya está en este.
         $presupuestosLibres = $puedeEditarEmpresas
             ? Presupuesto::with('empresa:id,nombre')
-            ->whereIn('estado_presupuesto', [EstadoPresupuesto::Aceptado, EstadoPresupuesto::Aceptado])
+            ->where('estado_presupuesto', EstadoPresupuesto::Aceptado)
             ->whereNotNull('empresa_id')
-            ->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
-            ->where('formacion_id', $curso->formacion_id)
+            ->where(fn($q) => $q
+                ->where('id', $curso->presupuesto_id)
+                ->orWhere(fn($q) => $q
+                    ->where('formacion_id', $curso->formacion_id)
+                    ->whereNotIn('empresa_id', $empresasCurso->pluck('empresa.id'))
+                    ->whereNotIn('id', Curso::whereNotNull('presupuesto_id')->where('id', '!=', $curso->id)->select('presupuesto_id'))))
+            ->orderByRaw('id = ? desc', [(int) $curso->presupuesto_id])
             ->orderByDesc('id')
             ->get()
-            ->mapWithKeys(fn($p) => [$p->id => $p->numero . ' · ' . $p->empresa->nombre . ' · ' . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €'])
+            ->mapWithKeys(fn($p) => [$p->id => $p->numero . ' · ' . ($p->empresa?->nombre ?? 'sin empresa') . ' · '
+                . number_format((float) $p->importe_bonificado, 2, ',', '.') . ' €'
+                . ($p->id === $curso->presupuesto_id ? ' · presupuesto de este curso' : '')])
             : collect();
 
         $coordinacion = $puedeVerPersonas ? $this->datosCoordinacion($curso, $rol, $sesionId) : null;
@@ -807,16 +817,27 @@ class CursoService
                     continue;
                 }
 
-                // Horario del docente en este curso: no puede pisarse con otro curso que ya imparta
-                $dias = $this->disponibilidadDocente->diasDesdeTexto($datos['horario_dias'] ?? '');
-                $ini  = $datos['horario_inicio'];
-                $fin  = $datos['horario_fin'];
+                $persona = Persona::find($datos['persona_id']);
+                $nombre  = trim(($persona?->nombre ?? '') . ' ' . ($persona?->primer_apellido ?? ''));
 
-                $choques = $this->disponibilidadDocente->choquesDe($curso, (int) $datos['persona_id'], $dias, $ini, $fin);
+                // Horario del docente en este curso: fecha a fecha (sesiones) o, si no llega, semanal (días + horas).
+                // No puede pisarse con otro curso que ya imparta.
+                $sesiones = null;
+                if (! empty($datos['sesiones'])) {
+                    try {
+                        $sesiones = $this->disponibilidadDocente->sesionesElegidas($curso, $datos['sesiones'], $datos['fecha_inicio'] ?? null, $datos['fecha_fin'] ?? null);
+                    } catch (\DomainException $e) {
+                        throw new \DomainException("{$nombre}: " . $e->getMessage());
+                    }
+                    $choques = $this->disponibilidadDocente->choquesDeSesiones($curso, (int) $datos['persona_id'], $sesiones);
+                } else {
+                    $dias = $this->disponibilidadDocente->diasDesdeTexto($datos['horario_dias'] ?? '');
+                    $ini  = $datos['horario_inicio'];
+                    $fin  = $datos['horario_fin'];
+                    $choques = $this->disponibilidadDocente->choquesDe($curso, (int) $datos['persona_id'], $dias, $ini, $fin);
+                }
+
                 if ($choques !== []) {
-                    $persona = Persona::find($datos['persona_id']);
-                    $nombre  = trim(($persona?->nombre ?? '') . ' ' . ($persona?->primer_apellido ?? ''));
-
                     // DomainException: el controlador enseña este mensaje y la transacción se deshace
                     throw new \DomainException("{$nombre} ya tiene clase a esa hora: "
                         . $this->disponibilidadDocente->textoChoques($choques) . '.');
@@ -841,9 +862,22 @@ class CursoService
                     'fecha_fin'          => $datos['fecha_fin'],
                 ]);
 
-                DB::table('docente_calendario')->insert(
-                    $this->disponibilidadDocente->filasCalendario($cursoDocente->id, $dias, $ini, $fin)
-                );
+                if ($sesiones !== null) {
+                    // Las sesiones exactas y, en docente_calendario, el resumen por día de la semana
+                    DB::table('docente_sesion')->insert(array_map(fn ($s) => [
+                        'curso_docente_id' => $cursoDocente->id,
+                        'fecha'            => $s['fecha'],
+                        'hora_inicio'      => $s['ini'] . ':00',
+                        'hora_fin'         => $s['fin'] . ':00',
+                    ], $sesiones));
+                    DB::table('docente_calendario')->insert(
+                        $this->disponibilidadDocente->filasCalendarioDeSesiones($cursoDocente->id, $sesiones)
+                    );
+                } else {
+                    DB::table('docente_calendario')->insert(
+                        $this->disponibilidadDocente->filasCalendario($cursoDocente->id, $dias, $ini, $fin)
+                    );
+                }
 
                 // Al contrato en vigor que tenga con esa empresa o, si no tiene, a uno nuevo
                 $this->contratosDocente->asignarContrato($cursoDocente);

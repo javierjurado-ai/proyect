@@ -162,21 +162,14 @@ class MaterialAlumnosController extends Controller
 
         try {
             DB::transaction(function () use ($curso, $datos, $ruta, $personaActual) {
-                $recibi = RecibiMaterial::create([
+                // Quién la sube y cuándo ya queda en recibi_material (subido_por y fecha_subida)
+                RecibiMaterial::create([
                     'curso_id'      => $curso->id,
                     'documento'     => $ruta,
                     'fecha_firma'   => $datos['fecha_firma'],
                     'observaciones' => $datos['observaciones'] ?? null,
                     'subido_por'    => $personaActual,
                     'fecha_subida'  => now(),
-                ]);
-
-                EntregaMaterialPersonaRegistro::create([
-                    'tipo_registro'      => TipoRegistro::Entregado,
-                    'fecha'              => now()->toDateString(),
-                    'tiempo'             => now()->format('H:i:s'),
-                    'recibi_material_id' => $recibi->id,
-                    'persona_id'         => $personaActual,
                 ]);
             });
         } catch (\Throwable $e) {

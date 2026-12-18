@@ -319,7 +319,11 @@ class ContratoDocenteService
                     'fecha_fin'          => $finNuevo,
                 ]);
 
-                // docente_calendario no tiene fechas: se sustituye por el horario nuevo
+                // docente_calendario no tiene fechas: se sustituye por el horario nuevo.
+                // Las sesiones fecha a fecha dejan de valer: a partir de ahora manda el horario semanal.
+                if (Schema::hasTable('docente_sesion')) {
+                    DB::table('docente_sesion')->where('curso_docente_id', $asignacion->id)->delete();
+                }
                 DB::table('docente_calendario')->where('curso_docente_id', $asignacion->id)->delete();
                 DB::table('docente_calendario')->insert($this->disponibilidad->filasCalendario($asignacion->id, $dias, $ini, $fin));
 
