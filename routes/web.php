@@ -438,6 +438,7 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
         Route::get('/view/formulario/crearTablaAlumno/{id}', [CursoController::class, 'crearTablaPorAlumno'])->name('curso.crearTablaPorAlumno');
         Route::get('/curso/{curso}/alumnos', [CursoController::class, 'agregarAlumnos'])->name('curso.alumno.agregarAlumno');
         Route::post('/curso/{curso}/alumnos', [CursoController::class, 'guardarAlumnos'])->name('curso.alumno.guardarAlumno');
+        Route::post('/curso/{curso}/alumnos/importar', [CursoController::class, 'importarAlumnos'])->name('curso.alumno.importarAlumnos');
         Route::delete('/curso/{curso}/alumno/{cursoAlumno}', [CursoController::class, 'bajaAlumno'])->name('curso.alumno.bajaAlumno');
         Route::patch('/curso/{cursoId}/alumno/{cursoAlumnoId}/alta', [CursoController::class, 'altaAlumno'])->name('curso.alumno.altaAlumno');
 

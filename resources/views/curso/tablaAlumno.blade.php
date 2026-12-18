@@ -36,6 +36,38 @@
         <div role="alert" class="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
     @endif
 
+    {{-- Importar desde Excel: personas nuevas se dan de alta y todas se matriculan --}}
+    <x-interfaz.panel.tarjeta titulo="Importar alumnos desde Excel" class="mb-6">
+        @if ($errors->has('excel'))
+            <div role="alert" class="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                <p class="mb-2 font-semibold">No se ha importado ningún alumno. Corrige el archivo y vuelve a subirlo:</p>
+                <ul class="list-disc space-y-1 pl-5">
+                    @foreach ($errors->get('excel') as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <p class="mb-4 text-sm text-slate-600">
+            Una fila por alumno. Se buscan por DNI/NIE: si la persona no existe se da de alta con los datos del
+            Excel; si ya existe, solo hace falta el DNI/NIE, la empresa (CIF o nombre) y los datos de matrícula.
+        </p>
+
+        <form method="POST" action="{{ route('curso.alumno.importarAlumnos', $curso) }}" enctype="multipart/form-data"
+            class="flex flex-wrap items-center gap-3">
+            @csrf
+            <input type="file" name="excel" required accept=".xlsx,.csv"
+                class="block text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-stone-200">
+            <button type="submit"
+                class="inline-flex items-center rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
+                Importar
+            </button>
+            <a href="{{ asset('plantillas/plantilla_alumnos.xlsx') }}" download
+                class="text-sm font-semibold text-marca-800 hover:underline">Descargar plantilla</a>
+        </form>
+    </x-interfaz.panel.tarjeta>
+
     {{-- Estado compartido entre el formulario principal y la ventana emergente --}}
     <div x-data="{
         personas: @js($lista),
@@ -84,7 +116,7 @@
         {{-- FORMULARIO PRINCIPAL: solo envía los alumnos ya completados --}}
         <form method="POST" action="{{ $action }}">
             @csrf
-            @if ($errors->any())
+            @if ($errors->any() && ! $errors->has('excel'))
                 <div class="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                     <ul class="list-disc pl-5">
                         @foreach ($errors->all() as $error)
