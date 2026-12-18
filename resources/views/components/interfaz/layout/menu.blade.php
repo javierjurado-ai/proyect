@@ -49,6 +49,8 @@
         {{-- Sistema: fijo abajo del todo --}}
         <x-interfaz.layout.menu-seccion titulo="Sistema" desplegable >
             <x-interfaz.layout.menu-enlace :rol="$rol" ruta="persona.indice" :contador="$contadores['usuarios'] ?? null">Usuarios</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="rol.indice" >Roles</x-interfaz.layout.menu-enlace>
+            <x-interfaz.layout.menu-enlace :rol="$rol" ruta="permiso.indice" >Permisos</x-interfaz.layout.menu-enlace>
         </x-interfaz.layout.menu-seccion>
     </nav>
     @elseif (strtoupper($rol) === 'COORDINADOR')
