@@ -74,6 +74,9 @@
                                 <span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold {{ $estado->chip() }}">
                                     {{ $estado->texto() }}
                                 </span>
+                @if ($p->estaPagado())
+                    <span class="whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 ml-1" title="Pagado el {{ $p->fecha_pago->format('d/m/Y') }}">Pagado</span>
+                @endif
                             @else
                                 <span class="text-xs text-slate-400">Sin estado</span>
                             @endif
@@ -90,9 +93,9 @@
                                     </form>
                                 @endif
 
-                                @if ($estado?->puedePagarse())
+                                @if ($p->puedePagarse())
                                     <form method="POST" action="{{ route('presupuesto.pagar', $p) }}"
-                                          onsubmit="return confirm('¿Marcar este presupuesto como pagado?')">
+                                          onsubmit="return confirm('¿Marcar este presupuesto como pagado? Se descontarán {{ $euros($p->importe_bonificado) }} del crédito de la empresa.')">
                                         @csrf @method('PATCH')
                                         <button type="submit" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
                                             Pagar
@@ -102,7 +105,7 @@
 
                                 @if ($estado?->puedeCancelarse())
                                     <form method="POST" action="{{ route('presupuesto.cancelar', $p) }}"
-                                          onsubmit="return confirm('¿Cancelar este presupuesto?')">
+                                          onsubmit="return confirm('{{ $p->estaPagado() ? '¿Cancelar este presupuesto? Ya está pagado: se devolverá el importe al crédito de la empresa.' : '¿Cancelar este presupuesto?' }}')">
                                         @csrf @method('PATCH')
                                         <button type="submit" class="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-stone-50">
                                             Cancelar
@@ -110,7 +113,7 @@
                                     </form>
                                 @endif
 
-                                @if (! $estado?->puedeAceptarse() && ! $estado?->puedePagarse() && ! $estado?->puedeCancelarse())
+                                @if (! $estado?->puedeAceptarse() && ! $p->puedePagarse() && ! $estado?->puedeCancelarse())
                                     <span class="text-xs text-slate-400">—</span>
                                 @endif
                             </div>

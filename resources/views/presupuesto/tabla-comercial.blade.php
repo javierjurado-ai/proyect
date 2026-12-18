@@ -71,6 +71,9 @@
                 @elseif ($estado)
                     <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $estado->chip() }}">{{ $estado->texto() }}</span>
                 @endif
+                @if ($p->estaPagado())
+                    <span class="whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 ml-1" title="Pagado el {{ $p->fecha_pago->format('d/m/Y') }}">Pagado</span>
+                @endif
                 @if ($curso)
                     <span class="mt-1 block text-xs text-slate-500">Curso {{ $curso->codigo_accion }}/{{ $curso->codigo_grupo }}</span>
                 @endif
