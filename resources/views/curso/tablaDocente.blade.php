@@ -149,10 +149,10 @@
                         class="rounded-lg px-2 py-1 text-xl leading-none text-slate-500 hover:bg-stone-100">×</button>
                 </div>
 
-                <form x-ref="mform" @submit.prevent="confirmar()" class="px-6 py-5">
+                <form x-ref="mform" @submit.prevent="confirmar()" @change="leerFechas()" class="px-6 py-5">
                     @include('curso.formularioDocente', ['incrustado' => true])
 
-                    @include('curso.partials.horarioDocente')
+                    @include('curso.partials.horarioDocenteFechas')
 
                     <p x-show="error" x-text="error" class="mb-4 text-sm font-semibold text-red-700"></p>
 

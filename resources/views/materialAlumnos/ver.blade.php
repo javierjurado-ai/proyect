@@ -15,6 +15,12 @@
         <x-slot:acciones>
             <a href="{{ route('materialAlumnos.imprimir', $curso) }}" target="_blank" rel="noopener"
                 class="inline-flex items-center rounded-lg bg-marca-800 px-4 py-2 text-sm font-semibold text-white hover:bg-marca-900">Imprimir hoja de recibí</a>
+            @if (in_array($rol, ['ADMINISTRADOR', 'SUPERADMINISTRADOR', 'COORDINADOR'], true))
+                <a href="{{ route('curso.visualizar', $curso) }}"
+                    class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-50">
+                    Volver al curso
+                </a>
+            @endif
         </x-slot:acciones>
     </x-interfaz.panel.cabecera>
 

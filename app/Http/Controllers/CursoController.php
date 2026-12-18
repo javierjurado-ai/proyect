@@ -284,7 +284,10 @@ class CursoController extends Controller
             'docentes.*.horario_dias'       => ['required', 'string', 'regex:/^(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO)(,(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO))*$/'],
             'docentes.*.horario_inicio'     => ['required', 'date_format:H:i'],
             'docentes.*.horario_fin'        => ['required', 'date_format:H:i', 'after:docentes.*.horario_inicio'],
+            // Sesiones que da, fecha a fecha (JSON). Se comprueban a fondo en DisponibilidadDocenteService::sesionesElegidas
+            'docentes.*.sesiones'           => ['nullable', 'json'],
         ], [
+            'docentes.*.sesiones.json'            => 'El horario fecha a fecha no es válido.',
             'docentes.*.horario_dias.required'    => 'Elige al menos un día de clase para cada docente.',
             'docentes.*.horario_dias.regex'       => 'Los días del horario no son válidos.',
             'docentes.*.horario_inicio.*'         => 'La hora de inicio del horario no es válida.',

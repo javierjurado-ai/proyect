@@ -147,8 +147,13 @@
         };
     }
 
-    // Pantalla "Agregar docentes": lista de personas y ventana emergente con el formulario
+    // Pantalla "Agregar docentes": lista de personas y ventana emergente con el formulario.
+    // El horario del docente va FECHA A FECHA (filas): qué sesiones del curso da y con qué horas.
     function docentesCurso(cfg) {
+        const DIAS = { 1: 'LUNES', 2: 'MARTES', 3: 'MIERCOLES', 4: 'JUEVES', 5: 'VIERNES', 6: 'SABADO', 7: 'DOMINGO' };
+        const CORTO = { 1: 'Lun', 2: 'Mar', 3: 'Mié', 4: 'Jue', 5: 'Vie', 6: 'Sáb', 7: 'Dom' };
+        const tramosDe = (f) => [[f.h1, f.f1], [f.h2, f.f2]].filter(([a, b]) => a || b);
+
         return mezclarAlpine(horarioDocente(), {
             personas: cfg.personas,
             sesionesCurso: cfg.sesionesCurso,
@@ -163,10 +168,12 @@
             pendiente: null, // persona cuyo formulario está abierto
             error: '',
             horario: { dias: [], ini: '', fin: '' },
+            filas: [],       // [{ fecha, dow, curso: [[ini, fin]…], clase, h1, f1, h2, f2 }]
+            aplicar: { ini: '', fin: '' },
             requeridos: [
                 'empresa_id', 'catagoria', 'tipo_contrato', 'convenio', 'IBAN',
                 'numero_horas', 'fecha_inicio', 'fecha_fin',
-                'horario_dias', 'horario_inicio', 'horario_fin'
+                'sesiones', 'horario_dias', 'horario_inicio', 'horario_fin'
             ],
 
             get disponibles() {
@@ -183,14 +190,131 @@
                 this.pendiente = p;
                 this.error = '';
                 this.$refs.mform.reset();
-                this.horario = { dias: [...this.horarioCurso.dias], ini: this.horarioCurso.ini, fin: this.horarioCurso.fin };
+                this.filas = this.sesionesCurso.map(s => ({
+                    fecha: s.fecha, dow: s.dow, curso: s.tramos, clase: true,
+                    h1: s.tramos[0]?.[0] ?? '', f1: s.tramos[0]?.[1] ?? '',
+                    h2: s.tramos[1]?.[0] ?? '', f2: s.tramos[1]?.[1] ?? '',
+                }));
+                this.aplicar = { ini: this.horarioCurso.ini ?? '', fin: this.horarioCurso.fin ?? '' };
                 this.abierto = true;
+                this.$nextTick(() => this.leerFechas());
             },
             cerrar() {
                 this.abierto = false;
                 this.pendiente = null;
                 this.error = '';
             },
+
+            /* ---------- Horario fecha a fecha ---------- */
+
+            // Fechas del docente (campos del formulario): las sesiones de fuera no cuentan
+            leerFechas() {
+                const f = this.$refs.mform;
+                this.desde = f?.querySelector('[name="fecha_inicio"]')?.value || '';
+                this.hasta = f?.querySelector('[name="fecha_fin"]')?.value || '';
+            },
+            fueraDeFechas(f) {
+                return (this.desde && f.fecha < this.desde) || (this.hasta && f.fecha > this.hasta);
+            },
+            fechaLarga(f) { return CORTO[f.dow] + ' ' + this.fechaCorta(f.fecha); },
+            textoTramos(tramos) { return tramos.map(([a, b]) => a + '–' + b).join(' y '); },
+
+            // Lo que está mal en una fila marcada (o '' si nada)
+            errorFila(f) {
+                if (!f.clase || this.fueraDeFechas(f)) return '';
+                const tramos = tramosDe(f);
+                if (!f.h1 || !f.f1) return 'Falta el tramo 1';
+                for (const [a, b] of tramos) {
+                    if (!a || !b) return 'Tramo 2 incompleto';
+                    if (a >= b) return 'Fin antes que inicio';
+                    if (!f.curso.some(([x, y]) => x <= a && b <= y)) return 'Fuera del horario del curso';
+                }
+                if (tramos.length === 2 && tramos[0][0] < tramos[1][1] && tramos[1][0] < tramos[0][1]) return 'Los tramos se pisan';
+                return '';
+            },
+            choquesFila(f) { return this.choques.filter(c => c.fecha === f.fecha); },
+            estadoFila(f) {
+                if (this.fueraDeFechas(f)) return { texto: 'Fuera de sus fechas', clase: 'text-slate-400' };
+                if (!f.clase) return { texto: 'No la da', clase: 'text-slate-400' };
+                const error = this.errorFila(f);
+                if (error) return { texto: error, clase: 'text-red-700' };
+                const choques = this.choquesFila(f);
+                if (choques.length) {
+                    return { texto: 'Choca con ' + choques.map(c => c.curso + ' (' + c.ini + '–' + c.fin + ')').join(', '), clase: 'text-red-700' };
+                }
+                const otro = this.ocupadasPendiente.some(o => o.fecha === f.fecha);
+                return otro ? { texto: 'Libre (da otro curso ese día)', clase: 'text-emerald-700' } : { texto: 'Libre', clase: 'text-emerald-700' };
+            },
+
+            // Sesiones que da (sustituye al cálculo semanal de horarioDocente): solo filas marcadas y correctas
+            get sesionesDocente() {
+                const out = [];
+                for (const f of this.filas) {
+                    if (!f.clase || this.fueraDeFechas(f) || this.errorFila(f)) continue;
+                    for (const [ini, fin] of tramosDe(f)) out.push({ fecha: f.fecha, dow: f.dow, ini, fin });
+                }
+                return out;
+            },
+            get sesionesJson() {
+                const porFecha = {};
+                for (const s of this.sesionesDocente) (porFecha[s.fecha] ??= []).push([s.ini, s.fin]);
+                return Object.keys(porFecha).length
+                    ? JSON.stringify(Object.entries(porFecha).map(([fecha, tramos]) => ({ fecha, tramos })))
+                    : '';
+            },
+            // Resumen por día de la semana para docente_calendario (días, primera hora y última)
+            get resumenSemana() {
+                const s = this.sesionesDocente;
+                if (!s.length) return { dias: '', ini: '', fin: '' };
+                const dias = [...new Set(s.map(x => x.dow))].sort((a, b) => a - b).map(d => DIAS[d]).join(',');
+                return {
+                    dias,
+                    ini: s.reduce((m, x) => x.ini < m ? x.ini : m, s[0].ini),
+                    fin: s.reduce((m, x) => x.fin > m ? x.fin : m, s[0].fin),
+                };
+            },
+            get resumenHoras() {
+                return 'Con este horario: ' + this.sesionesCount + ' sesiones, ' + this.horasCalculadas + ' h.';
+            },
+
+            // Atajos
+            get diasConClase() { return [...new Set(this.filas.map(f => f.dow))].sort((a, b) => a - b); },
+            estadoDia(d) {
+                const delDia = this.filas.filter(f => f.dow === d && !this.fueraDeFechas(f));
+                const marcadas = delDia.filter(f => f.clase).length;
+                return marcadas === 0 ? 'nada' : (marcadas === delDia.length ? 'todo' : 'parte');
+            },
+            claseDia(d) {
+                return {
+                    todo: 'border-marca-800 bg-marca-800 text-white',
+                    parte: 'border-marca-800 bg-marca-100 text-marca-900',
+                    nada: 'border-slate-300 bg-white text-slate-600 hover:bg-stone-50',
+                }[this.estadoDia(d)];
+            },
+            cambiarDiaFilas(d) {
+                const marcar = this.estadoDia(d) !== 'todo';
+                this.filas.filter(f => f.dow === d && !this.fueraDeFechas(f)).forEach(f => f.clase = marcar);
+            },
+            marcarTodas(marcar) {
+                this.filas.filter(f => !this.fueraDeFechas(f)).forEach(f => f.clase = marcar);
+            },
+            horarioDelCurso() {
+                this.filas.forEach(f => Object.assign(f, {
+                    h1: f.curso[0]?.[0] ?? '', f1: f.curso[0]?.[1] ?? '',
+                    h2: f.curso[1]?.[0] ?? '', f2: f.curso[1]?.[1] ?? '',
+                }));
+            },
+            aplicarHoras() {
+                const { ini, fin } = this.aplicar;
+                if (!ini || !fin || ini >= fin) {
+                    this.error = 'Para poner un horario en las marcadas, la hora de fin tiene que ser posterior a la de inicio.';
+                    return;
+                }
+                this.error = '';
+                this.filas.filter(f => f.clase && !this.fueraDeFechas(f))
+                    .forEach(f => Object.assign(f, { h1: ini, f1: fin, h2: '', f2: '' }));
+            },
+
             // Misma comprobación que App\Rules\Iban, para avisar antes de enviar
             ibanCorrecto(valor) {
                 const iban = valor.replace(/[\s-]+/g, '').toUpperCase();
@@ -200,6 +324,17 @@
                 return [...cifras].reduce((resto, c) => (resto * 10 + Number(c)) % 97, 0) === 1;
             },
             confirmar() {
+                this.leerFechas();
+                const malas = this.filas.filter(f => this.errorFila(f));
+                if (malas.length) {
+                    this.error = 'Revisa las horas de: ' + malas.slice(0, 4).map(f => this.fechaLarga(f)).join(', ')
+                        + (malas.length > 4 ? ' y ' + (malas.length - 4) + ' más' : '') + '.';
+                    return;
+                }
+                if (!this.sesionesDocente.length) {
+                    this.error = 'Marca al menos una sesión que dé el docente.';
+                    return;
+                }
                 const datos = Object.fromEntries(new FormData(this.$refs.mform));
                 delete datos.curso_id;
                 delete datos._token;
@@ -212,12 +347,8 @@
                     this.error = 'El IBAN no es correcto. Revisa los números.';
                     return;
                 }
-                if (this.horario.ini >= this.horario.fin) {
-                    this.error = 'La hora de fin del horario tiene que ser posterior a la de inicio.';
-                    return;
-                }
                 if (this.choques.length) {
-                    this.error = 'El horario choca con otro curso del docente. Cambia los días o las horas.';
+                    this.error = 'El horario choca con otro curso del docente. Desmarca esas sesiones o cambia sus horas.';
                     return;
                 }
                 this.elegidos.push({ ...this.pendiente, datos });

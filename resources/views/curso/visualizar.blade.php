@@ -209,7 +209,7 @@
                     </div>
                     <div>
                         <dt class="text-slate-500">Empresa formadora</dt>
-                        <dd>{{ $curso->empresa_formadora ?? '—' }}</dd>
+                        <dd>{{ $curso->empresa?->nombre ?? '—' }}</dd>
                     </div>
                     <div>
                         <dt class="text-slate-500">Turno</dt>
