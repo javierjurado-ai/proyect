@@ -321,6 +321,7 @@ class PresupuestoService
                 'org_max'        => $this->comercial->organizacionMaximaPct($plantilla),
                 'credito'        => $credito['registrado'] ? $credito['disponible'] : null,
                 'encomienda'     => $e->tieneEncomienda(),
+                'telefono'       => $e->telefono,
             ]];
         });
         $contactos = EmpresaContacto::whereIn('empresa_id', $empresas->pluck('id'))->orderByDesc('principal')->orderBy('nombre')->get()

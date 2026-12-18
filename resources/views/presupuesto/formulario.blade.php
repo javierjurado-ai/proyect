@@ -45,8 +45,9 @@
                             + Nueva
                         </button>
                     </div>
-                    <x-formulario.seleccion name="contacto_id" label="Contacto" placeholder="-- Sin contacto --"
-                        :options="[]" :value="$presupuesto->contacto_id ?? ''" />
+                    {{-- Teléfono de la ficha de la empresa: se rellena solo al elegirla --}}
+                    <x-formulario.entrada name="telefono_contacto" label="Teléfono de contacto"
+                        placeholder="Sin teléfono" value="" readonly disabled />
 
                     {{-- Coordinador asociado al comercial: se ve pero no se cambia --}}
                     <div>
@@ -186,6 +187,10 @@
                     <input id="neCp" maxlength="5" inputmode="numeric"
                         class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                 </label>
+                <label class="block text-sm font-medium text-slate-700">Teléfono
+                    <input id="neTelefono" maxlength="20" inputmode="tel"
+                        class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </label>
             </div>
 
             <p id="neError" class="mt-3 hidden text-sm text-red-700"></p>
@@ -212,9 +217,7 @@
             const modulos = @json($modulos);
             const reparto = @json($reparto);
             const empresas = @json($infoEmpresas);
-            const contactos = @json($contactos);
             const datosFormaciones = @json($datosFormaciones ?? []);
-            const contactoInicial = @json((string) old('contacto_id', $presupuesto->contacto_id ?? ''));
 
             const $ = id => document.getElementById(id);
             const val = id => parseFloat(($(id)?.value || '').replace(',', '.')) || 0;
@@ -224,12 +227,12 @@
                 useGrouping: 'always'
             }) + ' €';
 
+            // Muestra el teléfono guardado en la ficha de la empresa elegida
             function rellenarContactos() {
-                const sel = $('contacto_id');
-                const lista = contactos[$('empresa_id').value] || [];
-                const actual = sel.value || contactoInicial;
-                sel.innerHTML = '<option value="">-- Sin contacto --</option>';
-                lista.forEach(c => sel.add(new Option(c.nombre, c.id, false, String(c.id) === actual)));
+                const sel = $('empresa_id');
+                const emp = empresas[sel.value];
+                const telefono = emp ? emp.telefono : sel.selectedOptions[0]?.dataset.telefono;
+                $('telefono_contacto').value = telefono || '';
             }
 
             function calcular() {
@@ -351,7 +354,7 @@
         (() => {
             const $ = id => document.getElementById(id);
             const dlg = $('dlgEmpresa');
-            const campos = ['neNombre', 'neDireccion', 'neCp'];
+            const campos = ['neNombre', 'neDireccion', 'neCp', 'neTelefono'];
 
             const mostrarError = msg => {
                 $('neError').textContent = msg;
@@ -389,6 +392,7 @@
                             nombre: $('neNombre').value.trim(),
                             direccion: $('neDireccion').value.trim(),
                             codigo_postal: $('neCp').value.trim() || null,
+                            telefono: $('neTelefono').value.trim() || null,
                         }),
                     });
                     const data = await r.json();
@@ -402,7 +406,9 @@
 
                     // La añade al desplegable, la selecciona y avisa a la lógica existente (contactos y cálculo)
                     const sel = $('empresa_id');
-                    sel.add(new Option(data.nombre, data.id, true, true));
+                    const opcion = new Option(data.nombre, data.id, true, true);
+                    opcion.dataset.telefono = data.telefono || '';
+                    sel.add(opcion);
                     sel.dispatchEvent(new Event('change', {
                         bubbles: true
                     }));
