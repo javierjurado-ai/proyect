@@ -35,7 +35,7 @@ class Rol extends Model
 
     // Roles que dan acceso a la aplicación, por orden de prioridad.
     // Si una persona tiene varios, entra con el primero de esta lista.
-    public const ROLES_DE_ACCESO = ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL', 'LOGISTA','SUPERADMINISTRADOR'];
+    public const ROLES_DE_ACCESO = ['ADMINISTRADOR', 'COORDINADOR', 'COMERCIAL', 'LOGISTA', 'SUPERADMINISTRADOR'];
 
     public function personas(): BelongsToMany
     {
@@ -73,7 +73,7 @@ class Rol extends Model
     {
         $suyos = self::dePersona($personaId);
 
-        return collect(self::ROLES_DE_ACCESO)->first(fn ($r) => $suyos->contains($r));
+        return collect(self::ROLES_DE_ACCESO)->first(fn($r) => $suyos->contains($r));
     }
 
     /* =========================================================
@@ -96,5 +96,16 @@ class Rol extends Model
 
         return self::where('rol_empresa', $valor)->whereNull('rol')->value('id')
             ?? self::create(['rol' => null, 'rol_empresa' => $valor])->id;
+    }
+    // En Rol.php
+    public function permisos(): BelongsToMany
+    {
+        return $this->belongsToMany(Permiso::class, 'rol_permiso', 'rol_id', 'permiso_id');
+    }
+
+    // En Permiso.php
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Rol::class, 'rol_permiso', 'permiso_id', 'rol_id');
     }
 }

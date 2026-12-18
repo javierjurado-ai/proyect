@@ -33,6 +33,8 @@ use App\Http\Controllers\FacturaController;
 use App\Http\Controllers\FacturaEmpresaProveedoraController;
 use App\Http\Controllers\FundaeExportacionController;
 use App\Http\Controllers\MensajeController;
+use App\Http\Controllers\PermisoController;
+use App\Http\Controllers\RolController;
 use App\Http\Middleware\DesactivarDebugbarAdmin;
 use App\Models\PeticionMensajes;
 use App\Models\PeticionTicket;
@@ -320,6 +322,13 @@ Route::middleware(['auth', 'activo', DesactivarDebugbarAdmin::class])->group(fun
     Route::middleware('rol:ADMINISTRADOR,SUPERADMINISTRADOR')->group(function () {
         Route::get('/view/objetivos-comerciales', [ComercialController::class, 'objetivos'])->name('comercial.objetivos');
         Route::post('/view/objetivos-comerciales', [ComercialController::class, 'guardarObjetivos'])->name('comercial.objetivos.guardar');
+        Route::get('/view/permiso/indice', [PermisoController::class, 'indice'])->name('permiso.indice');
+        Route::post('/view/permiso/guardar', [PermisoController::class, 'guardar'])->name('permiso.guardar');
+        Route::put('/view/permiso/editar/{permiso}', [PermisoController::class, 'actualizar'])->name('permiso.actualizar');
+        Route::get('/view/rol/indice', [RolController::class, 'indice'])->name('rol.indice');
+        Route::post('/view/rol/guardar', [RolController::class, 'guardar'])->name('rol.guardar');
+        Route::get('/view/rol/{rol}/permisos', [RolController::class, 'permisos'])->name('rol.permisos');
+        Route::put('/view/rol/{rol}/permisos', [RolController::class, 'sincronizarPermisos'])->name('rol.sincronizarPermisos');
     });
 
     // Facturas emitidas a clientes (LOGISTA no las ve)
