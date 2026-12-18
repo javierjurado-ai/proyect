@@ -22,6 +22,8 @@ use App\Models\Enums\UsoAula;
 use App\Models\Persona;
 use App\Rules\Iban;
 use App\Services\CursoService;
+use App\Services\ImportacionAlumnosService;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -223,6 +225,36 @@ class CursoController extends Controller
         } catch (Throwable $e) {
             return $this->errorAtras($e, 'No se han podido agregar los alumnos.');
         }
+    }
+
+    // Matricula alumnos desde un Excel/CSV. Las personas que no existen se crean.
+    public function importarAlumnos(Request $request, Curso $curso, ImportacionAlumnosService $importacion)
+    {
+        $request->validate([
+            'excel' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:5120'],
+        ], [
+            'excel.required' => 'Elige el archivo Excel con los alumnos.',
+            'excel.mimes'    => 'El archivo tiene que ser un Excel (.xlsx) o un CSV.',
+            'excel.max'      => 'El archivo no puede pasar de 5 MB.',
+        ]);
+
+        try {
+            $r = $importacion->importar($curso, $request->file('excel'), Auth::user()->persona_id);
+        } catch (ValidationException $e) {
+            throw $e; // errores por fila: se muestran en la lista de errores
+        } catch (Throwable $e) {
+            return $this->errorAtras($e, 'No se ha podido importar el Excel.');
+        }
+
+        $mensaje = $r['matriculados'] === 1 ? '1 alumno matriculado' : "{$r['matriculados']} alumnos matriculados";
+        if ($r['nuevas']) {
+            $mensaje .= $r['nuevas'] === 1 ? ' (1 persona nueva dada de alta)' : " ({$r['nuevas']} personas nuevas dadas de alta)";
+        }
+        if ($r['ya_estaban']) {
+            $mensaje .= ". {$r['ya_estaban']} ya estaban en el curso y no se han tocado";
+        }
+
+        return redirect()->route('curso.visualizar', $curso)->with('ok', $mensaje . '.');
     }
 
     public function guardarDocentes(Request $request, Curso $curso)

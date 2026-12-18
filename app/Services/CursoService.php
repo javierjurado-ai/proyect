@@ -743,6 +743,8 @@ class CursoService
                     'certificado_afectado_terrorismo'       => $datos['certificado_afectado_terrorismo'],
                     'certificado_afectado_violencia_genero' => $datos['certificado_afectado_violencia_genero'],
                     'grupo_cotizacion'                      => ($datos['grupo_cotizacion'] ?? '') !== '' ? (int) $datos['grupo_cotizacion'] : null,
+                    // Explícito: si la columna es ENUM('SI','NO') sin valor por defecto, MySQL pone 'SI' y entraría de baja
+                    'baja_alumno'                           => 'NO',
                 ]);
 
                 CursoAlumnoPersonaRegitro::create([
