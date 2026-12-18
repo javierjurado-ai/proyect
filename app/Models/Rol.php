@@ -22,7 +22,7 @@ class Rol extends Model
     protected $table = 'rol';
     protected $primaryKey = 'id';
     public $timestamps = false;
-
+public const SIN_RESTRICCION = ['SUPERADMINISTRADOR', 'ADMINISTRADOR'];
     protected $fillable = [
         'rol',
         'rol_empresa',

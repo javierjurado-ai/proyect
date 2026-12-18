@@ -4,6 +4,7 @@ use App\Http\Middleware\ComprobarRol;
 use App\Http\Middleware\ComprobarUsuarioActivo;
 use App\Http\Middleware\CursoEditable;
 use App\Http\Middleware\TokenTemporal;
+use App\Http\Middleware\VerificarPermiso;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,7 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'token.temporal' => TokenTemporal::class,
             'rol'            => ComprobarRol::class,
             'curso.editable' => CursoEditable::class,
-            'activo'         => ComprobarUsuarioActivo::class
+            'activo'         => ComprobarUsuarioActivo::class,
+            'permiso'        => VerificarPermiso::class,
         ]);
 
         // El coordinador solo entra en sus propios cursos

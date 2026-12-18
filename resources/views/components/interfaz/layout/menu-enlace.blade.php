@@ -1,16 +1,15 @@
 
 @props([
     'ruta',
-    'roles' => null,
     'rol' => '',
     'contador' => null,
 ])
 
 @php
-    $visible = $roles === null || in_array(strtoupper($rol), explode(',', strtoupper($roles)), true);
+    // inicio.indice lo ve cualquier usuario con sesión (no está protegido por permiso)
+    $visible = $ruta === 'inicio.indice' || (auth()->user()?->tienePermiso($ruta) ?? false);
     $existe = \Illuminate\Support\Facades\Route::has($ruta);
     $activo = $existe && request()->routeIs($ruta);
-    // Misma familia de pantallas (p. ej. presupuesto.ver para presupuesto.indice): abre su sección sin resaltar el enlace
     $familia = ! $activo && $existe && str_contains($ruta, '.') && request()->routeIs(\Illuminate\Support\Str::before($ruta, '.') . '.*');
 @endphp
 

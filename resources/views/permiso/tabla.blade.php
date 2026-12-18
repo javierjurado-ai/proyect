@@ -1,4 +1,4 @@
-<x-tabla.tabla vacio="Todavía no hay permisos guardados." :columnas="[['Permiso', 'left'], 'Acciones']">
+<x-tabla.tabla vacio="Todavía no hay permisos guardados." :columnas="[['Permiso', 'left'], ['Método', 'left'], 'Acciones']">
     @foreach ($permisos as $permiso)
         @php $editando = old('editando') == $permiso->id; @endphp
         <tr class="hover:bg-stone-50" data-fila>
@@ -9,8 +9,7 @@
                     @csrf
                     @method('PUT')
                     <input type="hidden" name="editando" value="{{ $permiso->id }}">
-                    <input name="permiso" type="text"
-                        value="{{ $editando ? old('permiso') : $permiso->permiso }}"
+                    <input name="permiso" type="text" value="{{ $editando ? old('permiso') : $permiso->permiso }}"
                         class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-marca-700">
                     @if ($editando)
                         @error('permiso')
@@ -18,6 +17,21 @@
                         @enderror
                     @endif
                 </form>
+            </td>
+            <td class="px-4 py-3 text-left whitespace-nowrap">
+                @php
+                    $colorMetodo = match ($permiso->tipo_peticion) {
+                        'GET' => 'bg-blue-100 text-blue-800',
+                        'POST' => 'bg-green-100 text-green-800',
+                        'PUT' => 'bg-amber-100 text-amber-800',
+                        'PATCH' => 'bg-violet-100 text-violet-800',
+                        'DELETE' => 'bg-red-100 text-red-800',
+                        default => 'bg-stone-100 text-slate-700',
+                    };
+                @endphp
+                <span class="rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold {{ $colorMetodo }}">
+                    {{ $permiso->tipo_peticion ?: '—' }}
+                </span>
             </td>
             <td class="w-48 px-4 py-3 text-left whitespace-nowrap">
                 <button type="button" data-editar @class([
@@ -37,6 +51,7 @@
                     </button>
                 </div>
             </td>
+
         </tr>
     @endforeach
 </x-tabla.tabla>
