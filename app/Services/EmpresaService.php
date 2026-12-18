@@ -86,6 +86,7 @@ class EmpresaService
             'nombre'        => $datos['nombre'],
             'direccion'     => $datos['direccion'] ?? null,
             'codigo_postal' => $datos['codigo_postal'] ?? null,
+            'telefono'      => $datos['telefono'] ?? null,
             'roles'         => [RolEmpresa::Cliente->value],
         ], $personaId);
 

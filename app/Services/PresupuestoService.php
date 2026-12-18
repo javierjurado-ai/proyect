@@ -243,31 +243,36 @@ class PresupuestoService
         ]);
     }
 
-    // Marca como pagado y descuenta el importe del crédito de la empresa
+    // Descuenta el importe del crédito de la empresa y deja el presupuesto marcado como pagado (solo una vez)
     public function pagar(Presupuesto $presupuesto): void
     {
-        if (! $presupuesto->estado_presupuesto?->puedePagarse()) {
-            throw new \DomainException('Solo se pueden pagar presupuestos aceptados.');
+        if (! $presupuesto->puedePagarse()) {
+            throw new \DomainException($presupuesto->estaPagado()
+                ? 'Este presupuesto ya está pagado.'
+                : 'Solo se pueden pagar presupuestos aceptados.');
         }
 
         if (! $presupuesto->empresa_id) {
             throw new \DomainException('El presupuesto no tiene empresa asignada.');
         }
 
-        // Año del crédito: el de la fecha de bonificación, o el actual si no tiene.
-        $anio = $presupuesto->fecha_bonificado?->year ?? now()->year;
-        $importe = (float) $presupuesto->importe_bonificado;
+        DB::transaction(function () use ($presupuesto) {
+            // Bloquea el presupuesto: dos clics (o dos pestañas) a la vez no pueden pagarlo dos veces.
+            // Se vuelve a comprobar ya bloqueado, porque el de fuera puede estar desactualizado.
+            $bloqueado = Presupuesto::lockForUpdate()->findOrFail($presupuesto->id);
 
-        DB::transaction(function () use ($presupuesto, $anio, $importe) {
-            // Bloquea el presupuesto para evitar que se pague dos veces a la vez.
-            $presupuestoBloqueado = Presupuesto::lockForUpdate()->findOrFail($presupuesto->id);
-
-            if (! $presupuestoBloqueado->estado_presupuesto?->puedePagarse()) {
-                throw new \DomainException('Este presupuesto ya no se puede pagar.');
+            if (! $bloqueado->puedePagarse()) {
+                throw new \DomainException($bloqueado->estaPagado()
+                    ? 'Este presupuesto ya está pagado.'
+                    : 'Este presupuesto ya no se puede pagar.');
             }
 
+            // Año del crédito: el de la fecha de bonificación, o el actual si no tiene.
+            $anio = $bloqueado->fecha_bonificado?->year ?? now()->year;
+            $importe = round((float) $bloqueado->importe_bonificado, 2);
+
             // Crédito de la empresa para ese año, bloqueado mientras se actualiza.
-            $credito = CreditoFormativo::where('empresa_id', $presupuestoBloqueado->empresa_id)
+            $credito = CreditoFormativo::where('empresa_id', $bloqueado->empresa_id)
                 ->where('año', $anio)
                 ->lockForUpdate()
                 ->first();
@@ -278,27 +283,55 @@ class PresupuestoService
 
             $disponible = (float) $credito->importe_total - (float) $credito->importe_consumido;
 
-            if ($importe > $disponible) {
+            if ($importe > $disponible + 0.005) {
                 throw new \DomainException('Crédito insuficiente: quedan ' . number_format($disponible, 2, ',', '.') . ' € disponibles.');
             }
 
             $credito->increment('importe_consumido', $importe);
-            //$presupuestoBloqueado->update([
-            //   'estado_presupuesto' => EstadoPresupuesto::Pagado,
-            //]);
+
+            $bloqueado->update([
+                'fecha_pago'           => today(),
+                'importe_pagado'       => $importe,
+                'credito_formativo_id' => $credito->id,
+            ]);
         });
+
+        $presupuesto->refresh();
     }
 
+    // Cancela el presupuesto. Si ya estaba pagado, devuelve el importe al crédito del que salió.
     public function cancelar(Presupuesto $presupuesto): void
     {
-        if (! $presupuesto->estado_presupuesto?->puedeCancelarse()) {
-            throw new \DomainException('Este presupuesto ya no se puede cancelar.');
-        }
-        if ($presupuesto->cursos()->exists()) {
-            throw new \DomainException('Ya hay un curso creado desde este presupuesto.');
-        }
+        DB::transaction(function () use ($presupuesto) {
+            $bloqueado = Presupuesto::lockForUpdate()->findOrFail($presupuesto->id);
 
-        $presupuesto->update(['estado_presupuesto' => EstadoPresupuesto::Rechazado]);
+            if (! $bloqueado->estado_presupuesto?->puedeCancelarse()) {
+                throw new \DomainException('Este presupuesto ya no se puede cancelar.');
+            }
+            if ($bloqueado->cursos()->exists()) {
+                throw new \DomainException('Ya hay un curso creado desde este presupuesto.');
+            }
+
+            if ($bloqueado->estaPagado()) {
+                $credito = CreditoFormativo::lockForUpdate()->find($bloqueado->credito_formativo_id);
+                if (! $credito) {
+                    throw new \DomainException('No se encuentra el crédito del que se pagó este presupuesto; no se puede devolver el importe.');
+                }
+
+                // Nunca por debajo de 0, por si el crédito se corrigió a mano después del pago
+                $devolver = min((float) $bloqueado->importe_pagado, (float) $credito->importe_consumido);
+                $credito->decrement('importe_consumido', $devolver);
+            }
+
+            $bloqueado->update([
+                'estado_presupuesto'   => EstadoPresupuesto::Rechazado,
+                'fecha_pago'           => null,
+                'importe_pagado'       => null,
+                'credito_formativo_id' => null,
+            ]);
+        });
+
+        $presupuesto->refresh();
     }
 
     /* ------------------------------------------------------------------ */
@@ -321,6 +354,7 @@ class PresupuestoService
                 'org_max'        => $this->comercial->organizacionMaximaPct($plantilla),
                 'credito'        => $credito['registrado'] ? $credito['disponible'] : null,
                 'encomienda'     => $e->tieneEncomienda(),
+                'telefono'       => $e->telefono,
             ]];
         });
         $contactos = EmpresaContacto::whereIn('empresa_id', $empresas->pluck('id'))->orderByDesc('principal')->orderBy('nombre')->get()

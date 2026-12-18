@@ -40,6 +40,9 @@ class Presupuesto extends Model
         'motivo_rechazo',
         'observaciones',
         'presupuesto_firmado',
+        'fecha_pago',             // cuándo se descontó del crédito (null = sin pagar)
+        'importe_pagado',         // lo que se descontó, para devolverlo exacto si se cancela
+        'credito_formativo_id',   // crédito (empresa + año) del que se descontó
         'created_at',
         'updated_at'
     ];
@@ -60,6 +63,8 @@ class Presupuesto extends Model
         'fecha_fin_prevista'    => 'date',
         'validez_hasta'         => 'date',
         'fecha_envio'           => 'date',
+        'fecha_pago'            => 'date',
+        'importe_pagado'        => 'decimal:2',
         'fecha_respuesta'       => 'date',
     ];
 
@@ -109,5 +114,17 @@ class Presupuesto extends Model
     {
         return $this->estado_presupuesto?->value === 'ENVIADO'
             && $this->cursos->isEmpty();
+    }
+
+    // Ya se descontó del crédito de la empresa
+    public function estaPagado(): bool
+    {
+        return $this->fecha_pago !== null;
+    }
+
+    // Solo una vez: aceptado y todavía sin pagar
+    public function puedePagarse(): bool
+    {
+        return (bool) $this->estado_presupuesto?->puedePagarse() && ! $this->estaPagado();
     }
 }
