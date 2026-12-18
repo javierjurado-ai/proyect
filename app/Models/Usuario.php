@@ -69,4 +69,22 @@ class Usuario extends Authenticatable
             return $nuevo;
         });
     }
+    
+    public function tienePermiso(string $ruta): bool
+{
+    if ($this->permisosCache === null) {
+        $this->esSuper = \App\Models\Rol::dePersona($this->persona_id)
+            ->intersect(\App\Models\Rol::SIN_RESTRICCION)
+            ->isNotEmpty();
+
+        $this->permisosCache = $this->esSuper ? [] : \Illuminate\Support\Facades\DB::table('rol_persona')
+            ->join('rol_permiso', 'rol_permiso.rol_id', '=', 'rol_persona.rol_id')
+            ->join('permiso', 'permiso.id', '=', 'rol_permiso.permiso_id')
+            ->where('rol_persona.persona_id', $this->persona_id)
+            ->pluck('permiso.permiso')
+            ->all();
+    }
+
+    return $this->esSuper || in_array($ruta, $this->permisosCache, true);
+}
 }

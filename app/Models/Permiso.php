@@ -13,7 +13,8 @@ class Permiso extends Model
     protected $fillable = [
         'permiso',
         'created_at',
-        'updated_at'
+        'updated_at',
+        'tipo_peticion'
     ];
 
     protected $casts = [
