@@ -41,6 +41,9 @@
                 <span
                     class="whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold {{ $estado->chip() }}">{{ $estado->texto() }}</span>
             @endif
+                @if ($presupuesto->estaPagado())
+                    <span class="whitespace-nowrap rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-800" title="Pagado el {{ $presupuesto->fecha_pago->format('d/m/Y') }}">Pagado</span>
+                @endif
 
             @if ($presupuesto->documento_firmado)
                 <span
