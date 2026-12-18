@@ -307,6 +307,7 @@ class EmpresaController extends Controller
             'nombre'        => ['required', 'string', 'max:150'],
             'direccion'     => ['nullable', 'string', 'max:200'],
             'codigo_postal' => ['nullable', 'regex:/^\d{5}$/'],
+            'telefono'      => ['nullable', 'string', 'max:20'],
         ], [
             'codigo_postal.regex' => 'El código postal debe tener 5 dígitos.',
         ]);
@@ -317,6 +318,7 @@ class EmpresaController extends Controller
         return response()->json([
             'id'      => $empresa->id,
             'nombre'  => $empresa->nombre,
+            'telefono' => $empresa->telefono,
             'mensaje' => $esAdmin ? null : 'Empresa creada. Se ha avisado al administrador para que complete el resto de datos.',
         ], 201);
     }
