@@ -130,7 +130,7 @@
                 @endif
                 <button type="submit"
                     class="rounded-lg bg-marca-800 px-5 py-2 text-sm font-semibold text-white hover:bg-marca-900">
-                    {{ $editando ? 'Guardar cambios' : 'Guardar presupuesto' }}
+                    {{ $editando ? 'Guardar cambios' : 'Enviar a Coordinador' }}
                 </button>
             </div>
         </div>

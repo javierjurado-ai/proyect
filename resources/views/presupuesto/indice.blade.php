@@ -236,10 +236,6 @@
                                                     </form>
                                                 @endif
 
-                                                @if ($estado === \App\Models\Enums\EstadoPresupuesto::Pendiente)
-                                                    <a href="{{ route('presupuesto.editarPresupuesto', $p->id) }}"
-                                                        class="rounded-lg border border-marca-800 bg-white px-3 py-1.5 text-xs font-semibold text-marca-800 hover:bg-stone-50">Modificar</a>
-                                                @endif
                                             @endunless
                                         </div>
                                     </td>
